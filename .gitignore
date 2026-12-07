@@ -22,3 +22,4 @@ build/
 market/postings/*.txt
 lab/population/output/
 .pytest_cache/
+lab/customers/output/

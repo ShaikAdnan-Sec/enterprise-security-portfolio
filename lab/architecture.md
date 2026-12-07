@@ -133,7 +133,7 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 | Groups, OUs, delegations | ~700 groups across department, location, application, file share, mailbox, project, distribution and legacy kinds | Generated from the HR dataset and application catalogue; exact counts in the [workforce summary](population/SUMMARY.md) |
 | Service accounts and app registrations | ~130 | Generated with owners, some of whom have left, and Kerberos SPNs where the application uses them |
 | Activity | Continuous logons, file access, email and web traffic | Scheduled user-simulation agents on WS01, SWS01 and in the cloud |
-| Customers and transactions | 50,000 OrvessaPay accounts and several million transactions | Synthetic records in RDS, generated in the style of PaySim |
+| Customers and transactions | 50,000 OrvessaPay customers, ~1.9 million transactions and ~1.16 million login events over 90 days | [Customer generator](customers/README.md) in the style of PaySim, loaded into RDS |
 
 ## 6. Accounts, tooling and external presence
 

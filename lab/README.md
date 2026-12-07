@@ -15,7 +15,7 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | Component | Purpose | Status |
 |---|---|---|
 | [Synthetic workforce](population/README.md) | HR system of record, lifecycle events and directory plan for 3,636 people | Done |
-| Customer and transaction data | 50,000 OrvessaPay customers and their transactions | Planned |
+| [Customer and transaction data](customers/README.md) | 50,000 OrvessaPay customers, 1.9 million transactions, 1.16 million login events, labelled fraud | Done |
 | Cloud foundation | AWS Organization, Azure subscription, budgets, tagging, guardrails | Planned |
 | Images | Packer builds for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Planned |
 | Zone A | Group data centre: directory, PKI, file services, payment switch, CDE segmentation | Planned |

@@ -1,0 +1,88 @@
+seed: 20261208
+as_of: "2026-12-01"
+launch_date: "2019-06-01"
+
+scales:
+  small: {customers: 2000, merchants: 200, days: 30}
+  standard: {customers: 50000, merchants: 2000, days: 90}
+
+countries:
+  MY:
+    share: 0.85
+    currency: MYR
+    mix: {malay: 0.55, chinese: 0.30, indian: 0.10, international: 0.05}
+    cities: [Kuala Lumpur, Petaling Jaya, Shah Alam, Subang Jaya, Johor Bahru, George Town, Ipoh, Kota Kinabalu, Kuching, Melaka, Seremban, Kuantan, Alor Setar, Kota Bharu, Miri]
+    topup_methods: {CARD: 0.45, FPX: 0.55}
+  SG:
+    share: 0.15
+    currency: SGD
+    mix: {chinese: 0.70, malay: 0.13, indian: 0.10, international: 0.07}
+    cities: [Singapore]
+    topup_methods: {CARD: 0.5, PAYNOW: 0.5}
+
+customer:
+  age_min: 18
+  age_max: 75
+  kyc_full_share: 0.7
+  bnpl_eligible_share: 0.35
+  card_holder_share: 0.6
+  contacts_min: 3
+  contacts_max: 8
+  activity_mean_per_day: 0.35
+  activity_sigma: 0.9
+  starting_balance_mu: 4.0
+  starting_balance_sigma: 0.9
+  platforms: {Android: 0.8, iOS: 0.2}
+  ipv4_share: 0.3
+  login_typo_rate: 0.03
+
+transactions:
+  failure_rate: 0.015
+  auto_topup_share: 0.88
+  types:
+    MERCHANT_PAYMENT: {weight: 0.55, mu: 3.2, sigma: 0.9}
+    P2P_TRANSFER: {weight: 0.2, mu: 3.8, sigma: 1.0}
+    TOPUP: {weight: 0.15, mu: 4.3, sigma: 0.6}
+    BILL_PAYMENT: {weight: 0.05, mu: 4.0, sigma: 0.7}
+    WITHDRAWAL: {weight: 0.03, mu: 4.5, sigma: 0.7}
+    BNPL_REPAYMENT: {weight: 0.02, mu: 4.2, sigma: 0.5}
+  promo:
+    min_topup: 20
+    cashback_rate: 0.05
+    cashback_cap: 10
+
+hour_weights: [1, 0.6, 0.4, 0.3, 0.3, 0.6, 1.5, 3, 4.5, 5, 5.5, 6.5, 8, 7, 6, 5.5, 6, 7, 8, 8.5, 8, 6.5, 4.5, 2.5]
+
+merchants:
+  mccs:
+    - {code: "5411", description: Grocery stores and supermarkets, weight: 0.18, prefix: [Kedai Runcit, Pasar Mini, Mini Market]}
+    - {code: "5812", description: Restaurants, weight: 0.17, prefix: [Restoran, Kedai Makan, Kopitiam]}
+    - {code: "5814", description: Fast food, weight: 0.1, prefix: [Gerai, Food Corner]}
+    - {code: "5499", description: Miscellaneous food stores, weight: 0.06, prefix: [Kedai Roti, Bakery]}
+    - {code: "5912", description: Drug stores and pharmacies, weight: 0.06, prefix: [Farmasi, Pharmacy]}
+    - {code: "5541", description: Service stations, weight: 0.06, prefix: [Stesen Minyak, Fuel Stop]}
+    - {code: "5311", description: Department stores, weight: 0.04, prefix: [Pasaraya, Emporium]}
+    - {code: "5651", description: Family clothing stores, weight: 0.05, prefix: [Butik, Fashion]}
+    - {code: "5732", description: Electronics stores, weight: 0.04, prefix: [Kedai Elektrik, Gadget Hub]}
+    - {code: "7538", description: Automotive service shops, weight: 0.04, prefix: [Bengkel, Auto Service]}
+    - {code: "8011", description: Doctors, weight: 0.04, prefix: [Klinik, Clinic]}
+    - {code: "4111", description: Local commuter transport, weight: 0.04, prefix: [Transit, Bas Ekspres]}
+    - {code: "5999", description: Miscellaneous retail, weight: 0.08, prefix: [Kedai, Trading]}
+    - {code: "4900", description: Utilities, weight: 0.02, prefix: [Utiliti, Utilities], biller: true}
+    - {code: "4814", description: Telecommunication services, weight: 0.02, prefix: [Telco Prabayar, Mobile Reload], biller: true}
+  name_words: [Maju, Jaya, Sentosa, Bahagia, Gemilang, Harmoni, Mesra, Cahaya, Murni, Indah, Seri, Ceria, Bestari, Sinar, Mutiara, Bintang, Kasih, Setia, Utama, Damai]
+
+fraud:
+  account_takeover: {victims_per_10k: 20, transfers_min: 1, transfers_max: 4, drain_min: 0.7, drain_max: 1.0}
+  money_mule: {mules_per_10k: 12, recent_signup_days: 60, forward_min: 0.8, forward_max: 0.95, withdraw_share: 0.5}
+  promo_abuse: {abusers_per_10k: 8, credits_min: 3, credits_max: 8}
+  card_testing: {fraudsters_per_10k: 3, attempts_min: 20, attempts_max: 60, success_rate: 0.15, stolen_cards: 600}
+  credential_stuffing: {campaigns: 2, targets_per_10k: 400, unknown_user_share: 0.3, success_rate: 0.004, attacker_ips: 40}
+
+networks:
+  customer_ipv4: "192.0.2.0/24"
+  ato_ipv4: "198.51.100.0/24"
+  stuffing_ipv4: "203.0.113.0/24"
+  ipv6_prefix: "2001:db8::/32"
+
+test_card_bin: "411111"
