@@ -12,6 +12,10 @@ REPORT = os.path.join(ROOT, "market", "coverage-report.md")
 STOPWORDS = set("""a an and are as at be by for from has have in is it of on or our that the this to we will with you your
 experience strong knowledge ability skills work team years including such across within plus preferred required
 role responsibilities requirements qualifications degree bachelor understanding working using good excellent
+security cyber cybersecurity management risk engineer engineering analyst information technology support
+application applications cloud incident vulnerability threat data network systems system platform platforms
+solutions services operations senior lead team teams process processes environment environments tools
+kuala lumpur singapore malaysia reviews regulatory review requirements
 """.split())
 
 
@@ -34,18 +38,24 @@ def read_postings():
     out = []
     for f in files:
         raw = open(f, encoding="utf-8").read()
-        out.append((os.path.basename(f), raw.lower(), {k: header(raw, k) for k in ("Source", "Title", "Location", "Date")}))
+        body = raw.split("\n\n", 1)[1] if "\n\n" in raw else raw
+        out.append((os.path.basename(f), body.lower(), {k: header(raw, k) for k in ("Source", "Title", "Location", "Date")}))
     return out
 
 
-def unmatched_terms(postings, skills):
-    known = {a.lower() for s in skills for a in s["aliases"]}
+def load_certs():
+    with open(os.path.join(ROOT, "catalog", "certifications.yaml"), encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def unmatched_terms(postings, skills, certs):
+    known = {a.lower() for s in skills for a in s["aliases"]} | {a.lower() for c in certs for a in c["aliases"]}
     counts = collections.Counter()
     for _, text, _ in postings:
         words = re.findall(r"[a-z][a-z0-9+#./-]{2,}", text)
         terms = set(words) | {f"{a} {b}" for a, b in zip(words, words[1:])}
         for t in terms:
-            if t in known or any(w in STOPWORDS for w in t.split()):
+            if t in known or any(w in STOPWORDS for w in t.split()) or any(k in t for k in known) or any(t in k for k in known):
                 continue
             counts[t] += 1
     threshold = max(2, int(len(postings) * 0.2))
@@ -54,6 +64,7 @@ def unmatched_terms(postings, skills):
 
 def main():
     skills = load_skills()
+    certs = load_certs()
     postings = read_postings()
     if not postings:
         print("No postings found in market/postings/. Add one .txt file per job posting.")
@@ -73,10 +84,25 @@ def main():
     for skill, hits, progs in rows:
         if hits:
             L.append(f"| {skill} | {hits} | {hits * 100 // len(postings)}% | {', '.join(progs) or 'Not covered'} |")
+    cert_rows = []
+    for c in certs:
+        pats = [pattern(a) for a in c["aliases"]]
+        hits = sum(1 for _, text, _ in postings if any(p.search(text) for p in pats))
+        if hits:
+            cert_rows.append((c["cert"], hits, c["phase"]))
+    cert_rows.sort(key=lambda r: -r[1])
+    with_cert = sum(1 for _, text, _ in postings
+                    if any(pattern(a).search(text) for c in certs for a in c["aliases"]))
+    L += ["", "## Certifications requested", "",
+          f"{with_cert} of {len(postings)} postings ({with_cert * 100 // len(postings)}%) name at least one certification. "
+          "The portfolio demonstrates the skills; certifications are pursued alongside it, timed to the phase that builds the matching skills.", "",
+          "| Certification | Postings | Share | Aligned phase |", "|---|---|---|---|"]
+    L += [f"| {c} | {n} | {n * 100 // len(postings)}% | {ph} |" for c, n, ph in cert_rows]
     L += ["", "## Frequent terms not in the skills taxonomy", "",
           "Terms that appear in at least 20% of postings but match no skill. Each one is reviewed: added to the taxonomy, "
           "mapped to a program, or recorded as out of scope.", "", "| Term | Postings |", "|---|---|"]
-    L += [f"| {t} | {n} |" for t, n in unmatched_terms(postings, skills)]
+    terms = unmatched_terms(postings, skills, certs)
+    L += [f"| {t} | {n} |" for t, n in terms] or ["| None | — |"]
     L += ["", "## Postings used", "", "| Title | Location | Date | Source |", "|---|---|---|---|"]
     for _, _, meta in postings:
         src = f"[link]({meta['Source']})" if meta["Source"].startswith("http") else meta["Source"]

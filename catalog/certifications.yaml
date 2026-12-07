@@ -1,0 +1,25 @@
+- {cert: "CompTIA Security+", aliases: [security+, comptia security], phase: "3"}
+- {cert: "CompTIA CySA+", aliases: [cysa+], phase: "4"}
+- {cert: "CEH", aliases: [ceh, certified ethical hacker], phase: "7"}
+- {cert: "CHFI", aliases: [chfi], phase: "5"}
+- {cert: "OSCP", aliases: [oscp], phase: "7"}
+- {cert: "OSWE / OSCE / OSWA", aliases: [oswe, osce, oswa, osce3], phase: "8"}
+- {cert: "GIAC offensive (GPEN, GWAPT, GXPN)", aliases: [gpen, gwapt, gxpn], phase: "7"}
+- {cert: "CREST (CRT, CPSA)", aliases: [crest crt, cpsa, crest], phase: "7"}
+- {cert: "GIAC forensics (GCFE, GCFA, GNFA)", aliases: [gcfe, gcfa, gnfa], phase: "5"}
+- {cert: "EnCase / AccessData examiner", aliases: [encase certified examiner, accessdata certified examiner], phase: "5"}
+- {cert: "AWS Certified Security – Specialty", aliases: [aws certified security], phase: "8"}
+- {cert: "Microsoft Azure Security Engineer (AZ-500)", aliases: [azure security engineer, az-500], phase: "8"}
+- {cert: "CCSP / CCSK / CCAK", aliases: [ccsp, ccsk, ccak], phase: "8"}
+- {cert: "CSSLP", aliases: [csslp], phase: "8"}
+- {cert: "CISSP", aliases: [cissp], phase: "15"}
+- {cert: "CISM", aliases: [cism], phase: "15"}
+- {cert: "CISA", aliases: [cisa], phase: "10"}
+- {cert: "CRISC", aliases: [crisc], phase: "10"}
+- {cert: "CGEIT", aliases: [cgeit], phase: "15"}
+- {cert: "ISO 27001 Lead Auditor / Implementer", aliases: [27001 lead auditor, lead implementer], phase: "10"}
+- {cert: "ISO 22301", aliases: [iso 22301], phase: "12"}
+- {cert: "IAPP (CIPP/E, CIPM)", aliases: [cipp/e, cipm, cipp], phase: "10"}
+- {cert: "SABSA", aliases: [sabsa], phase: "6"}
+- {cert: "ITIL", aliases: [itil], phase: "3"}
+- {cert: "Vendor IAM and PAM (SailPoint, CyberArk)", aliases: [sailpoint certified, cyberark certified, cct], phase: "6"}

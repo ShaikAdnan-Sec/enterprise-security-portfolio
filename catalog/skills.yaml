@@ -4,14 +4,14 @@
 - {skill: Detection engineering, programs: ["13"], aliases: [detection engineering, detection rules, sigma, kql, spl, use cases, correlation rules, detection-as-code]}
 - {skill: Threat hunting, programs: ["13", "14"], aliases: [threat hunting, hunt]}
 - {skill: Incident response, programs: ["15"], aliases: [incident response, incident handling, csirt, cert, incident management, ir playbook]}
-- {skill: Digital forensics, programs: ["15"], aliases: [forensics, dfir, memory analysis, disk forensics, volatility, encase, axiom, ftk, velociraptor, kape]}
+- {skill: Digital forensics, programs: ["15"], aliases: [forensics, dfir, memory analysis, disk forensics, volatility, encase, axiom, ftk, velociraptor, kape, forensic, autopsy, x-ways, magnet axiom]}
 - {skill: Malware analysis, programs: ["23"], aliases: [malware analysis, reverse engineering, ghidra, ida pro, x64dbg, sandbox, yara]}
 - {skill: Threat intelligence, programs: ["14"], aliases: [threat intelligence, cti, misp, opencti, recorded future, threat actor, ioc]}
 - {skill: MITRE ATT&CK, programs: ["13", "12", "14"], aliases: [att&ck, mitre attack, mitre att&ck]}
-- {skill: Network security monitoring, programs: ["07", "13"], aliases: [zeek, suricata, snort, ids, ips, ndr, packet analysis, wireshark, pcap]}
+- {skill: Network security monitoring, programs: ["07", "13"], aliases: [zeek, suricata, snort, ids, ips, ndr, packet analysis, wireshark, pcap, syslog, log correlation, network traffic]}
 - {skill: Firewalls, programs: ["07"], aliases: [firewall, palo alto, fortinet, fortigate, check point, ngfw, waf]}
 - {skill: Network security, programs: ["07", "05"], aliases: [network security, segmentation, vlan, tcp/ip, routing, switching, dns, vpn, ipsec, nac, 802.1x]}
-- {skill: Zero trust, programs: ["05", "07", "06"], aliases: [zero trust, ztna, zscaler, netskope, sase, sse]}
+- {skill: Zero trust, programs: ["05", "07", "06"], aliases: [zero trust, ztna, zscaler, netskope, sase, sse, cloudflare, micro-segmentation]}
 - {skill: Email security, programs: ["07"], aliases: [email security, dmarc, spf, dkim, proofpoint, mimecast, phishing analysis, defender for office]}
 - {skill: Endpoint hardening, programs: ["07"], aliases: [hardening, cis benchmark, group policy, gpo, intune, bitlocker, applocker, wdac]}
 - {skill: Patch management, programs: ["07", "11"], aliases: [patch management, patching, wsus, sccm, mecm]}
@@ -20,7 +20,7 @@
 - {skill: Penetration testing, programs: ["12"], aliases: [penetration test, pentest, penetration testing, ethical hacking, burp, metasploit, nmap, oscp, kali]}
 - {skill: Red teaming, programs: ["12"], aliases: [red team, adversary emulation, c2, cobalt strike, sliver, mythic, purple team]}
 - {skill: Active Directory security, programs: ["06", "12"], aliases: [active directory, kerberos, bloodhound, ldap, ad cs, tiering, domain controller]}
-- {skill: Identity and access management, programs: ["06"], aliases: [iam, identity and access, identity management, access management, sso, saml, oauth, oidc, okta, entra, azure ad, ping identity]}
+- {skill: Identity and access management, programs: ["06"], aliases: [iam, identity and access, identity management, access management, sso, saml, oauth, oidc, okta, entra, azure ad, ping identity, rbac, ldap]}
 - {skill: Privileged access management, programs: ["06"], aliases: [pam, privileged access, cyberark, beyondtrust, delinea, thycotic]}
 - {skill: Identity governance, programs: ["06"], aliases: [iga, identity governance, sailpoint, saviynt, access review, access certification, joiner mover leaver, jml]}
 - {skill: MFA and passwordless, programs: ["06"], aliases: [mfa, multi-factor, passwordless, fido2, passkey, conditional access]}
@@ -28,8 +28,8 @@
 - {skill: AWS security, programs: ["08"], aliases: [aws, amazon web services, guardduty, security hub, cloudtrail, iam policies, scp]}
 - {skill: Azure security, programs: ["08"], aliases: [azure, defender for cloud, azure policy, azure security]}
 - {skill: GCP security, programs: ["08"], aliases: [gcp, google cloud]}
-- {skill: Cloud security posture, programs: ["08"], aliases: [cspm, cnapp, cwpp, wiz, prisma cloud, orca, cloud security]}
-- {skill: Kubernetes and containers, programs: ["08"], aliases: [kubernetes, k8s, eks, aks, gke, docker, container security, falco, helm]}
+- {skill: Cloud security posture, programs: ["08"], aliases: [cspm, cnapp, cwpp, wiz, prisma cloud, orca, cloud security, casb, defender for cloud apps, cloud dlp]}
+- {skill: Kubernetes and containers, programs: ["08"], aliases: [kubernetes, k8s, eks, aks, gke, docker, container security, falco, helm, containerisation, containerization, containerised]}
 - {skill: Infrastructure as code, programs: ["08", "09"], aliases: [terraform, infrastructure as code, iac, cloudformation, bicep, ansible, pulumi]}
 - {skill: DevSecOps, programs: ["09"], aliases: [devsecops, ci/cd, pipeline security, github actions, gitlab, jenkins, azure devops]}
 - {skill: Application security testing, programs: ["09"], aliases: [sast, dast, sca, iast, checkmarx, veracode, snyk, semgrep, codeql, sonarqube, zap]}
@@ -39,26 +39,30 @@
 - {skill: Software supply chain, programs: ["09", "03"], aliases: [supply chain, sbom, slsa, sigstore, dependency]}
 - {skill: Mobile security, programs: ["22"], aliases: [mobile security, android, ios, masvs, mastg, frida, mobsf]}
 - {skill: AI security, programs: ["19"], aliases: [ai security, llm, genai, generative ai, prompt injection, machine learning security, agentic, ai governance]}
-- {skill: Data protection and DLP, programs: ["10"], aliases: [dlp, data loss prevention, data protection, data classification, purview, dspm]}
+- {skill: Data protection and DLP, programs: ["10"], aliases: [dlp, data loss prevention, data protection, data classification, purview, dspm, sensitivity labels, information protection, data classification]}
 - {skill: Cryptography and PKI, programs: ["10"], aliases: [cryptography, encryption, pki, certificates, tls, hsm, kms, key management, post-quantum]}
 - {skill: Database security, programs: ["10"], aliases: [database security, sql server, postgresql, oracle, database activity monitoring]}
-- {skill: GRC, programs: ["02"], aliases: [grc, governance, risk management, compliance, risk assessment, control assessment]}
+- {skill: GRC, programs: ["02"], aliases: [grc, governance, risk management, compliance, risk assessment, control assessment, cobit, kri, key risk indicators, risk register]}
 - {skill: ISO 27001, programs: ["02"], aliases: [iso 27001, iso/iec 27001, isms, statement of applicability]}
 - {skill: NIST frameworks, programs: ["02", "00"], aliases: [nist csf, nist 800-53, nist cybersecurity framework, nist]}
 - {skill: PCI DSS, programs: ["02"], aliases: [pci dss, pci-dss, pci]}
 - {skill: SOC 2, programs: ["02"], aliases: [soc 2, soc2]}
 - {skill: Audit, programs: ["02"], aliases: [audit, itgc, internal audit, sox, controls testing]}
 - {skill: Financial regulation, programs: ["02"], aliases: [rmit, bank negara, mas trm, dora, nis2, bnm]}
-- {skill: Privacy, programs: ["04"], aliases: [privacy, gdpr, pdpa, dpia, data protection officer]}
+- {skill: Privacy, programs: ["04"], aliases: [privacy, gdpr, pdpa, dpia, data protection officer, data residency, data localization, pdp law, cipp]}
 - {skill: Third-party risk, programs: ["03"], aliases: [third-party risk, vendor risk, tprm, supplier risk, vendor management]}
 - {skill: Security architecture, programs: ["05"], aliases: [security architecture, solution architecture, enterprise architecture, reference architecture, togaf, sabsa]}
-- {skill: Business continuity, programs: ["16"], aliases: [business continuity, disaster recovery, bcp, drp, resilience, backup, rto, rpo]}
+- {skill: Business continuity, programs: ["16"], aliases: [business continuity, disaster recovery, bcp, drp, resilience, backup, rto, rpo, iso 22301, operational resilience, bcm]}
 - {skill: Security awareness, programs: ["20"], aliases: [security awareness, phishing simulation, training, knowbe4]}
 - {skill: Insider risk, programs: ["17"], aliases: [insider threat, insider risk, ueba]}
 - {skill: OT and IoT security, programs: ["18"], aliases: [ot security, ics, scada, iot, iec 62443, operational technology]}
-- {skill: Fraud prevention, programs: ["21"], aliases: [fraud, account takeover, transaction monitoring, anti-fraud]}
-- {skill: Security metrics and reporting, programs: ["01"], aliases: [metrics, kpi, kri, dashboard, board reporting, executive reporting]}
+- {skill: Fraud prevention, programs: ["21"], aliases: [fraud, account takeover, transaction monitoring, anti-fraud, paynet, duitnow, fpx, payment infrastructure]}
+- {skill: Security metrics and reporting, programs: ["01"], aliases: [metrics, kpi, kri, dashboard, board reporting, executive reporting, kci, governance dashboards]}
 - {skill: Security strategy and leadership, programs: ["01"], aliases: [security strategy, roadmap, security program, budget, stakeholder]}
 - {skill: Scripting and programming, programs: ["13", "09", "11"], aliases: [python, powershell, bash, scripting, go, golang, javascript]}
 - {skill: Linux, programs: ["07"], aliases: [linux, unix, rhel, ubuntu]}
 - {skill: Windows administration, programs: ["07"], aliases: [windows server, windows administration, powershell]}
+- {skill: IT service management, programs: ["13", "07"], aliases: [servicenow, jira, itsm, it service management, change management, incident management]}
+- {skill: Observability platforms, programs: ["13"], aliases: [datadog, observability, telemetry pipeline, log pipelines, logging, audit logging]}
+- {skill: AI-assisted security operations, programs: ["13", "19"], aliases: [ai tools, ai-driven, ai/ml in cybersecurity, llms, agentic ai]}
+- {skill: SaaS security, programs: ["08"], aliases: [saas, sspm, saas security]}

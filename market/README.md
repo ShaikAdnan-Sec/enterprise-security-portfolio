@@ -18,4 +18,6 @@ At least 100 postings per scan, and every skill requested by 10% or more of post
 
 ## Report
 
-`coverage-report.md` is generated in this folder by each scan. Posting files follow the [posting format](postings/FORMAT.md).
+The first scan is a pilot of 19 postings from Malaysia and Singapore across SOC, SIEM engineering, penetration testing, cloud security, GRC, IAM and PAM, security architecture, threat intelligence, DFIR and vulnerability management. The full scan of at least 100 postings completes Phase 0.
+
+[Coverage report](coverage-report.md). Posting files follow the [posting format](postings/FORMAT.md).

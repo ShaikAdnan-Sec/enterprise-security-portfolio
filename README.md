@@ -76,6 +76,8 @@ Every program has Baseline, Advanced and Leadership deliverables and a measurabl
 | Job roles | 30 common security job titles | [Job role coverage](docs/coverage/job-roles.md) |
 | Seeded conditions | 86 conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |
 | Case studies | 8 end-to-end incidents | [Case studies](case-studies/README.md) |
+| Certifications | 25 certifications aligned to roadmap phases | [Certification alignment](docs/coverage/certifications.md) |
+| Job market | Skills and certifications measured against real postings | [Market coverage](market/README.md) |
 
 ## Progress
 

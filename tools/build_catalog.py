@@ -265,6 +265,18 @@ def render_scenarios(programs, scenarios):
     return "\n".join(L)
 
 
+def render_certs(certs):
+    L = ["# Certification Alignment", "",
+         "Certifications that employers name in job postings, matched to the roadmap phase that builds the skills each one tests. "
+         "The portfolio is the evidence of ability; certifications are taken alongside it when the matching phase is complete. "
+         "How often each is requested is measured in the [market coverage report](../../market/README.md).", "",
+         "| Phase | Certification |", "|---|---|"]
+    for c in sorted(certs, key=lambda c: int(c["phase"])):
+        L.append(f"| {c['phase']} | {c['cert']} |")
+    L.append("")
+    return "\n".join(L)
+
+
 def render_cases(programs, cases):
     by_num = {p["num"]: p for p in programs}
     L = ["# Case Studies", "",
@@ -299,7 +311,9 @@ def render_readme(programs, roles, jobs, scenarios, cases):
                 "| CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |",
                 f"| Job roles | {len(jobs)} common security job titles | [Job role coverage](docs/coverage/job-roles.md) |",
                 f"| Seeded conditions | {len(scenarios)} conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |",
-                f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |"]
+                f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |",
+                f"| Certifications | {len(load('certifications.yaml'))} certifications aligned to roadmap phases | [Certification alignment](docs/coverage/certifications.md) |",
+                "| Job market | Skills and certifications measured against real postings | [Market coverage](market/README.md) |"]
     with open(os.path.join(ROOT, "tools", "templates", "README.md.tmpl"), encoding="utf-8") as f:
         text = f.read()
     return (text.replace("{{programs_table}}", "\n".join(rows))
@@ -325,6 +339,7 @@ def generate(out):
     write(out, "docs/coverage/nice.md", render_nice(programs, roles))
     write(out, "docs/coverage/job-roles.md", render_jobs(programs, jobs))
     write(out, "docs/coverage/cissp.md", render_cissp(programs))
+    write(out, "docs/coverage/certifications.md", render_certs(load("certifications.yaml")))
     write(out, "lab/scenario-catalogue.md", render_scenarios(programs, scenarios))
     write(out, "case-studies/README.md", render_cases(programs, cases))
     write(out, "README.md", render_readme(programs, roles, jobs, scenarios, cases))
