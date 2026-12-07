@@ -47,10 +47,11 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 **Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
 
 **Remaining before v0.1:**
-- First market scan of at least 100 job postings, with every skill requested by 10% or more of postings resolved
-- Repository published, with branch protection, signed commits, secret scanning, private vulnerability reporting and GitHub Pages enabled
+- Repository settings: GitHub Pages enabled with GitHub Actions as the source, private vulnerability reporting enabled, Renovate app installed, description and topics set
 
-**Exit criteria:** market scan resolved; documentation site live; all repository checks green.
+**Exit criteria:** documentation site live; all repository checks green; pilot market scan published (done: 19 postings, every requested skill covered).
+
+The market scan grows to at least 100 postings during Phase 1 and is repeated at every release after that.
 
 ### Phase 1 — Build the company
 

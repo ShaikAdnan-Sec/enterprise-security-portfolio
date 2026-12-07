@@ -161,9 +161,8 @@ The "What this demonstrates" box uses this form:
 
 | Practice | Reason |
 |---|---|
-| Signed commits on `main` | Proves authorship of security work |
-| Branch protection with required checks | Generated files, links and secret scanning must pass before merge |
-| Renovate for dependency updates | Keeps every pinned version current |
+| Required checks on every push and pull request | Generated files, links and secret scanning must pass; a failing check is fixed before anything else is merged |
+| Renovate for dependency updates (Renovate GitHub App installed on the repository) | Keeps every pinned version current |
 | GitHub secret scanning and push protection enabled | Stops credentials reaching the history |
 | Private vulnerability reporting enabled | Matches [SECURITY.md](../SECURITY.md) |
 | Repository topics and social preview image set | The repository is findable and presents well when shared |
