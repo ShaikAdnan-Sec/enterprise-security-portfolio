@@ -2,7 +2,9 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["releases/**"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,16 +14,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare release notes
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          test -f "releases/${TAG}/README.md"
-          sed -n '/^## Changelog/,$p' "releases/${TAG}/README.md" \
-            | sed "s#](\.\./\.\./#](https://github.com/${GITHUB_REPOSITORY}/blob/main/#g" > notes.md
-          head -1 "releases/${TAG}/README.md" | sed 's/^# //' > title.txt
-      - name: Publish release
+      - name: Publish any release folder without a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          gh release create "$TAG" "releases/${TAG}/overview.pdf" --title "$(cat title.txt)" --notes-file notes.md --verify-tag
+          for dir in releases/v*/; do
+            TAG="$(basename "$dir")"
+            test -f "${dir}README.md" || continue
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "$TAG already published"
+              continue
+            fi
+            sed -n '/^## Changelog/,$p' "${dir}README.md" \
+              | sed "s#](\.\./\.\./#](https://github.com/${GITHUB_REPOSITORY}/blob/main/#g" > notes.md
+            TITLE="$(head -1 "${dir}README.md" | sed 's/^# //')"
+            ASSETS=()
+            if [ -f "${dir}overview.pdf" ]; then ASSETS+=("${dir}overview.pdf"); fi
+            gh release create "$TAG" "${ASSETS[@]}" --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md
+            echo "Published $TAG"
+          done
