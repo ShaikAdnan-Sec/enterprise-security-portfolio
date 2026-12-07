@@ -4,9 +4,9 @@
 
 | Rule | Detail |
 |---|---|
-| Supported releases only | Every platform runs a vendor-supported, generally available release. No end-of-life operating systems are built |
-| Latest at build time | Each component uses the newest supported release when its phase is built, unless a scenario needs a specific older patch level |
-| Legacy as configuration, not as old software | Legacy risk appears the way it does in modern estates: applications that force NTLM, old protocol settings left enabled, overdue patches, forgotten accounts |
+| Current by default | Core platforms (servers, endpoints, identity, cloud, Kubernetes, databases, security tooling) run the newest vendor-supported release when their phase is built |
+| Legacy where it is the point | Legacy appears where real organisations still carry it and where handling it is the skill being shown: applications that force NTLM, old protocol settings left enabled, overdue patches, forgotten accounts, and simulated OT, IoT and appliance devices running end-of-life firmware |
+| No end-of-life general-purpose operating systems | Unsupported Windows or Linux releases are not built; their risk is shown through the containment standard in program 07 instead |
 | Pinned and updated | Versions are pinned in code; Renovate opens weekly update pull requests for Terraform providers, container images, packages and GitHub Actions |
 | Standards reviewed each release | Framework versions in the table below are checked at every release, and mappings are updated when a new version is published |
 | Previews only by exception | Preview features are used only when a scenario is about them, and are labelled as preview |

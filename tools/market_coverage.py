@@ -24,15 +24,24 @@ def pattern(alias):
     return re.compile(r"(?<![a-z0-9])" + re.escape(alias.lower()) + r"(?![a-z0-9])")
 
 
+def header(text, key):
+    m = re.search(rf"^{key}:\s*(.+)$", text, re.M | re.I)
+    return m.group(1).strip() if m else ""
+
+
 def read_postings():
     files = sorted(glob.glob(os.path.join(POSTINGS, "*.txt")))
-    return [(os.path.basename(f), open(f, encoding="utf-8").read().lower()) for f in files]
+    out = []
+    for f in files:
+        raw = open(f, encoding="utf-8").read()
+        out.append((os.path.basename(f), raw.lower(), {k: header(raw, k) for k in ("Source", "Title", "Location", "Date")}))
+    return out
 
 
 def unmatched_terms(postings, skills):
     known = {a.lower() for s in skills for a in s["aliases"]}
     counts = collections.Counter()
-    for _, text in postings:
+    for _, text, _ in postings:
         words = re.findall(r"[a-z][a-z0-9+#./-]{2,}", text)
         terms = set(words) | {f"{a} {b}" for a, b in zip(words, words[1:])}
         for t in terms:
@@ -52,7 +61,7 @@ def main():
     rows = []
     for s in skills:
         pats = [pattern(a) for a in s["aliases"]]
-        hits = sum(1 for _, text in postings if any(p.search(text) for p in pats))
+        hits = sum(1 for _, text, _ in postings if any(p.search(text) for p in pats))
         rows.append((s["skill"], hits, s["programs"]))
     rows.sort(key=lambda r: -r[1])
     covered = sum(1 for r in rows if r[1] and r[2])
@@ -68,6 +77,10 @@ def main():
           "Terms that appear in at least 20% of postings but match no skill. Each one is reviewed: added to the taxonomy, "
           "mapped to a program, or recorded as out of scope.", "", "| Term | Postings |", "|---|---|"]
     L += [f"| {t} | {n} |" for t, n in unmatched_terms(postings, skills)]
+    L += ["", "## Postings used", "", "| Title | Location | Date | Source |", "|---|---|---|---|"]
+    for _, _, meta in postings:
+        src = f"[link]({meta['Source']})" if meta["Source"].startswith("http") else meta["Source"]
+        L.append(f"| {meta['Title']} | {meta['Location']} | {meta['Date']} | {src} |")
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
     print(f"Wrote {os.path.relpath(REPORT, ROOT)}")
