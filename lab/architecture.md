@@ -129,9 +129,9 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 
 | Element | Scale | Method |
 |---|---|---|
-| Users | 3,400 Group + 180 Sendera + 40 Orvessa Europe | Synthetic HR dataset provisioned through the joiner-mover-leaver automation built in program 06 |
-| Groups, OUs, delegations | ~1,200 groups | Generated from the HR dataset and application catalogue |
-| Service accounts and app registrations | ~150 | Generated with realistic owners, SPNs and permissions |
+| Users | 3,416 Group + 180 Sendera + 40 Orvessa Europe | [Synthetic workforce generator](population/README.md), provisioned through the joiner-mover-leaver automation built in program 06 |
+| Groups, OUs, delegations | ~700 groups across department, location, application, file share, mailbox, project, distribution and legacy kinds | Generated from the HR dataset and application catalogue; exact counts in the [workforce summary](population/SUMMARY.md) |
+| Service accounts and app registrations | ~130 | Generated with owners, some of whom have left, and Kerberos SPNs where the application uses them |
 | Activity | Continuous logons, file access, email and web traffic | Scheduled user-simulation agents on WS01, SWS01 and in the cloud |
 | Customers and transactions | 50,000 OrvessaPay accounts and several million transactions | Synthetic records in RDS, generated in the style of PaySim |
 

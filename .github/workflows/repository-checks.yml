@@ -19,6 +19,20 @@ jobs:
       - run: pip install -r tools/requirements.txt
       - run: python tools/build_catalog.py --check
 
+  population:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt pytest
+      - run: python -m pytest -q lab/population
+      - name: Summary matches the model
+        run: |
+          python lab/population/generate.py --out /tmp/population --summary /tmp/SUMMARY.md
+          diff lab/population/SUMMARY.md /tmp/SUMMARY.md
+
   links:
     runs-on: ubuntu-latest
     steps:

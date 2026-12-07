@@ -1,0 +1,29 @@
+malay:
+  given_male: [Ahmad, Muhammad, Mohd, Faizal, Hafiz, Azlan, Amir, Firdaus, Hakim, Haziq, Irfan, Khairul, Lutfi, Nazri, Rizal, Shahrul, Syafiq, Zulkifli, Aiman, Danial, Ikhwan, Izzat, Rashid, Ridzuan, Taufik, Zainal, Fadzli, Hisham, Kamal, Norman]
+  given_female: [Nur, Siti, Aisyah, Farah, Hidayah, Izzati, Liyana, Mariam, Nabila, Nadia, Najwa, Nurul, Puteri, Sarah, Syazwani, Wani, Zulaikha, Amira, Atikah, Balqis, Dayana, Fatin, Hanis, Insyirah, Kamilah, Laila, Munirah, Rahimah, Salmah, Yasmin]
+  father: [Abdullah, Ahmad, Ismail, Ibrahim, Hassan, Hussin, Yusof, Osman, Rahman, Razak, Hamid, Salleh, Kassim, Mansor, Omar, Aziz, Daud, Jaafar, Musa, Bakar, Rashid, Zakaria, Sulaiman, Latif, Harun]
+  connector_male: bin
+  connector_female: binti
+chinese:
+  surname: [Tan, Lim, Lee, Ng, Wong, Chan, Goh, Ong, Teo, Yeo, Chong, Chua, Khoo, Low, Ho, Koh, Liew, Soh, Tay, Yap, Foo, Chin, Loh, Sim, Kok]
+  given: [Wei Ming, Jia Hui, Kah Wai, Mei Ling, Chee Keong, Siew Lan, Boon Hock, Hui Min, Kok Leong, Pei Shan, Wei Jie, Xin Yi, Jun Hao, Li Ting, Zhi Wei, Yee Mun, Kai Xiang, Shu Fen, Yong Sheng, Wen Qi]
+  english_given: [Jason, Michelle, Kelvin, Grace, Daniel, Joanne, Marcus, Vivian, Ryan, Cheryl, Benjamin, Elaine, Jonathan, Rachel, Desmond, Sharon, Gabriel, Joyce, Nicholas, Cynthia]
+indian:
+  given_male: [Ravi, Kumar, Suresh, Ganesh, Arun, Vijay, Prakash, Rajesh, Karthik, Dinesh, Hari, Mohan, Naveen, Sanjay, Vikram, Anand, Bala, Devan, Kiran, Thinesh]
+  given_female: [Priya, Kavitha, Lakshmi, Meena, Nisha, Revathi, Shalini, Divya, Anitha, Deepa, Geetha, Indra, Janani, Malini, Pavithra, Radha, Sangeetha, Thilaga, Uma, Vani]
+  father: [Subramaniam, Krishnan, Raman, Muthu, Rajan, Govindasamy, Pillai, Nair, Maniam, Arumugam, Sivakumar, Selvaraj, Kannan, Ramasamy, Murugan, Chandran, Gopal, Velu, Perumal, Ganesan]
+  connector_male: a/l
+  connector_female: a/p
+sarawak_native:
+  given_male: [Peter, Jonathan, Michael, Stephen, Albert, Robert, Joseph, Patrick, Thomas, Edward, Francis, Alexander, Simon, Vincent, Anthony]
+  given_female: [Mary, Agnes, Christina, Elizabeth, Margaret, Theresa, Juliana, Monica, Lucy, Josephine, Catherine, Veronica, Rosalind, Helen, Florence]
+  father: [Jugah, Nanang, Unggang, Langgi, Ngumbang, Bangau, Sumok, Linang, Dana, Empaling, Ugak, Gerinang, Bunsu, Nyipa, Jimbun]
+  connector: anak
+dutch:
+  given_male: [Jan, Pieter, Daan, Sem, Lucas, Thijs, Bram, Ruben, Jesse, Lars, Tim, Niels, Joost, Bas, Wouter]
+  given_female: [Emma, Sanne, Lotte, Anouk, Fleur, Iris, Julia, Lisa, Marloes, Femke, Noor, Eva, Esther, Ilse, Roos]
+  surname: [de Vries, Jansen, de Jong, van den Berg, Bakker, Visser, Smit, Meijer, de Boer, Mulder, Bos, Vos, Peters, Hendriks, van Dijk]
+international:
+  given_male: [James, David, Ahmed, Omar, Luca, Mateo, Arjun, Hiroshi, Minh, Andre]
+  given_female: [Sophie, Elena, Fatima, Aiko, Linh, Ana, Chloe, Hannah, Leila, Mia]
+  surname: [Smith, Garcia, Novak, Silva, Kowalski, Nguyen, Tanaka, Rossi, Haddad, Kim]

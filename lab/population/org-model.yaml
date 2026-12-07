@@ -1,0 +1,197 @@
+seed: 20261207
+as_of: "2026-12-01"
+
+locations:
+  KUL-HQ: {name: Kuala Lumpur HQ, country: MY, mix: MY}
+  CYB-DC: {name: Cyberjaya Data Centre, country: MY, mix: MY}
+  JHB-DR: {name: Johor Bahru DR Site, country: MY, mix: MY}
+  SIN-OFF: {name: Singapore Office, country: SG, mix: SG}
+  AMS-OFF: {name: Amsterdam Office, country: NL, mix: NL}
+  PEN-SC: {name: Penang Service Centre, country: MY, mix: MY}
+  IPH-SC: {name: Ipoh Service Centre, country: MY, mix: MY}
+  MKZ-SC: {name: Melaka Service Centre, country: MY, mix: MY}
+  SRB-SC: {name: Seremban Service Centre, country: MY, mix: MY}
+  KTN-SC: {name: Kuantan Service Centre, country: MY, mix: MY}
+  KBR-SC: {name: Kota Bharu Service Centre, country: MY, mix: MY}
+  KTE-SC: {name: Kuala Terengganu Service Centre, country: MY, mix: MY}
+  AOR-SC: {name: Alor Setar Service Centre, country: MY, mix: MY}
+  SHA-SC: {name: Shah Alam Service Centre, country: MY, mix: MY}
+  PJY-SC: {name: Petaling Jaya Service Centre, country: MY, mix: MY}
+  KLG-SC: {name: Klang Service Centre, country: MY, mix: MY}
+  BKI-SC: {name: Kota Kinabalu Service Centre, country: MY, mix: MY}
+  JHB-SC: {name: Johor Bahru Service Centre, country: MY, mix: MY}
+  MYY-SC: {name: Miri Service Centre, country: MY, mix: SWK}
+  KCH-HQ: {name: Sendera Kuching Head Office, country: MY, mix: SWK}
+  SBW-BR: {name: Sendera Sibu Branch, country: MY, mix: SWK}
+  MYY-BR: {name: Sendera Miri Branch, country: MY, mix: SWK}
+  BTU-BR: {name: Sendera Bintulu Branch, country: MY, mix: SWK}
+  SAM-BR: {name: Sendera Sri Aman Branch, country: MY, mix: SWK}
+
+mixes:
+  MY: {malay: 0.55, chinese: 0.30, indian: 0.10, international: 0.05}
+  SG: {chinese: 0.70, malay: 0.13, indian: 0.10, international: 0.07}
+  NL: {dutch: 0.85, international: 0.15}
+  SWK: {chinese: 0.35, malay: 0.35, sarawak_native: 0.30}
+
+grades:
+  G8: {level: head, title: "Head of {dept}"}
+  G7: {level: senior_manager, title: "Senior Manager, {dept}"}
+  G6: {level: manager, title: "Manager, {dept}"}
+  G5: {level: lead, title: "Lead {role}"}
+  G4: {level: senior, title: "Senior {role}"}
+  G3: {level: mid, title: "{role}"}
+  G2: {level: junior, title: "Associate {role}"}
+  G1: {level: intern, title: "Intern, {dept}"}
+
+lifecycle:
+  leaver_rate: 0.06
+  leaver_window_days: 540
+  mover_rate: 0.05
+  mover_min_tenure_days: 730
+  intern_rate: 0.02
+  contract_expired_share: 0.15
+
+entities:
+  orvessa:
+    zone: A
+    legal_name: Orvessa Financial Group Berhad
+    directory: {type: active_directory, domain: corp.orvessa.internal, netbios: ORVESSA}
+    email_domain: orvessa.example
+    upn_domain: orvessa.example
+    naming: first.last
+    admin_prefix: adm-
+    founded: "2009-03-01"
+    executives:
+      - {code: CEO, title: Group Chief Executive Officer}
+      - {code: CFO, title: Chief Financial Officer, reports_to: CEO}
+      - {code: CTO, title: Chief Technology Officer, reports_to: CEO}
+      - {code: COO, title: Chief Operating Officer, reports_to: CEO}
+      - {code: CRO, title: Chief Risk Officer, reports_to: CEO}
+      - {code: CCO, title: Chief Commercial Officer, reports_to: CEO}
+    departments:
+      - {code: EXO, name: Executive Office, headcount: 6, executive: CEO, role: Executive Assistant, locations: {KUL-HQ: 1}}
+      - {code: STR, name: Strategy, headcount: 12, executive: CEO, role: Strategy Analyst, locations: {KUL-HQ: 1}}
+      - {code: COM, name: Corporate Communications, headcount: 18, executive: CEO, role: Communications Executive, locations: {KUL-HQ: 1}}
+      - {code: FIN, name: Finance, headcount: 95, executive: CFO, role: Accountant, locations: {KUL-HQ: 0.9, SIN-OFF: 0.1}}
+      - {code: TRS, name: Treasury, headcount: 18, executive: CFO, role: Treasury Analyst, locations: {KUL-HQ: 1}}
+      - {code: PRC, name: Procurement and Vendor Management, headcount: 22, executive: CFO, role: Procurement Specialist, locations: {KUL-HQ: 1}}
+      - {code: RSK, name: Risk Management, headcount: 40, executive: CRO, role: Risk Analyst, locations: {KUL-HQ: 0.9, SIN-OFF: 0.1}}
+      - {code: CMP, name: Compliance, headcount: 30, executive: CRO, role: Compliance Officer, locations: {KUL-HQ: 0.85, SIN-OFF: 0.15}}
+      - {code: AUD, name: Internal Audit, headcount: 14, executive: CRO, role: Internal Auditor, locations: {KUL-HQ: 1}}
+      - {code: LEG, name: Legal, headcount: 16, executive: CEO, role: Legal Counsel, locations: {KUL-HQ: 1}}
+      - code: SEC
+        name: Information Security
+        headcount: 14
+        executive: CRO
+        locations: {KUL-HQ: 1}
+        roster:
+          - {title: Chief Information Security Officer, grade: G8, team: Office of the CISO, count: 1}
+          - {title: "Manager, Governance Risk and Compliance", grade: G6, team: GRC, count: 1, reports_to: Chief Information Security Officer}
+          - {title: GRC Analyst, grade: G3, team: GRC, count: 2, reports_to: "Manager, Governance Risk and Compliance"}
+          - {title: "Manager, Security Operations", grade: G6, team: Security Operations, count: 1, reports_to: Chief Information Security Officer}
+          - {title: Senior SOC Analyst, grade: G4, team: Security Operations, count: 2, reports_to: "Manager, Security Operations"}
+          - {title: SOC Analyst, grade: G3, team: Security Operations, count: 3, reports_to: "Manager, Security Operations"}
+          - {title: Lead Security Engineer, grade: G5, team: Security Engineering, count: 1, reports_to: Chief Information Security Officer}
+          - {title: Security Engineer, grade: G3, team: Security Engineering, count: 2, reports_to: Lead Security Engineer}
+          - {title: Application Security Engineer, grade: G4, team: Application Security, count: 1, reports_to: Chief Information Security Officer}
+      - {code: HRM, name: Human Resources, headcount: 55, executive: COO, role: HR Executive, locations: {KUL-HQ: 0.9, SIN-OFF: 0.1}}
+      - {code: FAC, name: Facilities, headcount: 35, executive: COO, role: Facilities Executive, locations: {KUL-HQ: 0.6, CYB-DC: 0.25, JHB-DR: 0.15}}
+      - {code: ITO, name: IT Infrastructure and Operations, headcount: 120, executive: CTO, role: Systems Engineer, privileged: true, contractor_rate: 0.15, locations: {CYB-DC: 0.45, KUL-HQ: 0.4, JHB-DR: 0.15}}
+      - {code: ITS, name: IT Service Desk, headcount: 45, executive: CTO, role: Service Desk Analyst, privileged: true, contractor_rate: 0.2, locations: {KUL-HQ: 0.8, CYB-DC: 0.2}}
+      - {code: ENP, name: Engineering - Payments, headcount: 210, executive: CTO, role: Software Engineer, contractor_rate: 0.12, locations: {KUL-HQ: 0.85, SIN-OFF: 0.15}}
+      - {code: ENW, name: Engineering - OrvessaPay, headcount: 260, executive: CTO, role: Software Engineer, contractor_rate: 0.12, locations: {KUL-HQ: 0.8, SIN-OFF: 0.2}}
+      - {code: ENL, name: Engineering - Lending, headcount: 120, executive: CTO, role: Software Engineer, contractor_rate: 0.1, locations: {KUL-HQ: 1}}
+      - {code: DAT, name: Data and Analytics, headcount: 85, executive: CTO, role: Data Analyst, contractor_rate: 0.08, locations: {KUL-HQ: 0.9, SIN-OFF: 0.1}}
+      - {code: PRD, name: Product Management, headcount: 60, executive: CCO, role: Product Manager, locations: {KUL-HQ: 0.8, SIN-OFF: 0.2}}
+      - {code: MKT, name: Marketing, headcount: 70, executive: CCO, role: Marketing Executive, locations: {KUL-HQ: 0.8, SIN-OFF: 0.2}}
+      - {code: MSL, name: Merchant Sales, headcount: 230, executive: CCO, role: Merchant Sales Executive, locations: {KUL-HQ: 0.35, SIN-OFF: 0.2, PEN-SC: 0.1, JHB-SC: 0.1, BKI-SC: 0.08, MYY-SC: 0.07, PJY-SC: 0.1}}
+      - {code: BDV, name: Business Development, headcount: 45, executive: CCO, role: Business Development Manager, locations: {SIN-OFF: 0.6, KUL-HQ: 0.4}}
+      - {code: MOP, name: Merchant Operations, headcount: 480, executive: COO, role: Merchant Operations Executive, locations: {KUL-HQ: 0.55, CYB-DC: 0.15, SIN-OFF: 0.1, PEN-SC: 0.1, JHB-SC: 0.1}}
+      - {code: SVC, name: Service Centres, headcount: 600, executive: COO, role: Terminal Support Technician, locations: {PEN-SC: 0.09, IPH-SC: 0.07, MKZ-SC: 0.06, SRB-SC: 0.06, KTN-SC: 0.07, KBR-SC: 0.06, KTE-SC: 0.06, AOR-SC: 0.06, SHA-SC: 0.09, PJY-SC: 0.1, KLG-SC: 0.07, BKI-SC: 0.07, JHB-SC: 0.08, MYY-SC: 0.06}}
+      - {code: CSP, name: Customer Support, headcount: 560, executive: COO, role: Customer Support Executive, contractor_rate: 0.1, locations: {KUL-HQ: 0.65, CYB-DC: 0.25, SIN-OFF: 0.1}}
+      - {code: FRD, name: Fraud Operations, headcount: 90, executive: CRO, role: Fraud Analyst, locations: {KUL-HQ: 0.85, SIN-OFF: 0.15}}
+      - {code: CRD, name: Credit Operations, headcount: 60, executive: COO, role: Credit Analyst, locations: {KUL-HQ: 1}}
+
+  sendera:
+    zone: B
+    legal_name: Sendera Microlend Sdn Bhd
+    directory: {type: active_directory, domain: sendera.local, netbios: SENDERA}
+    email_domain: sendera.example
+    upn_domain: sendera.local
+    naming: initial.last
+    founded: "2014-06-01"
+    executives:
+      - {code: GM, title: General Manager}
+    departments:
+      - {code: MGT, name: Management, headcount: 4, executive: GM, role: Operations Manager, locations: {KCH-HQ: 1}}
+      - {code: LNO, name: Loan Officers, headcount: 95, executive: GM, role: Loan Officer, locations: {KCH-HQ: 0.3, SBW-BR: 0.2, MYY-BR: 0.2, BTU-BR: 0.18, SAM-BR: 0.12}}
+      - {code: CRA, name: Credit Assessment, headcount: 25, executive: GM, role: Credit Assessor, locations: {KCH-HQ: 1}}
+      - {code: COL, name: Collections, headcount: 20, executive: GM, role: Collections Officer, locations: {KCH-HQ: 0.6, SBW-BR: 0.2, MYY-BR: 0.2}}
+      - {code: FIN, name: Finance, headcount: 12, executive: GM, role: Accounts Executive, locations: {KCH-HQ: 1}}
+      - code: ITD
+        name: IT
+        headcount: 2
+        executive: GM
+        privileged: true
+        locations: {KCH-HQ: 1}
+        roster:
+          - {title: IT Executive, grade: G4, team: IT, count: 1}
+          - {title: IT Support Technician, grade: G3, team: IT, count: 1, reports_to: IT Executive}
+      - {code: HRA, name: HR and Administration, headcount: 8, executive: GM, role: Admin Executive, locations: {KCH-HQ: 1}}
+      - {code: CSV, name: Customer Service, headcount: 13, executive: GM, role: Customer Service Officer, locations: {KCH-HQ: 0.5, SBW-BR: 0.25, MYY-BR: 0.25}}
+
+  europe:
+    zone: D
+    legal_name: Orvessa Europe B.V.
+    directory: {type: entra_cloud_only, tenant: orvessa.example}
+    email_domain: orvessa.example
+    upn_domain: orvessa.example
+    naming: first.last
+    founded: "2021-09-01"
+    executives:
+      - {code: MD, title: Managing Director}
+    departments:
+      - {code: EMG, name: Management, headcount: 2, executive: MD, role: Director, locations: {AMS-OFF: 1}}
+      - {code: SET, name: Settlement Operations, headcount: 18, executive: MD, role: Settlement Specialist, locations: {AMS-OFF: 1}}
+      - {code: ECP, name: Compliance, headcount: 5, executive: MD, role: Compliance Officer, locations: {AMS-OFF: 1}}
+      - {code: EFN, name: Finance, headcount: 5, executive: MD, role: Financial Controller, locations: {AMS-OFF: 1}}
+      - {code: EIT, name: IT, headcount: 6, executive: MD, role: Cloud Engineer, privileged: true, contractor_rate: 0.34, locations: {AMS-OFF: 1}}
+      - {code: ERK, name: Risk, headcount: 3, executive: MD, role: Risk Officer, locations: {AMS-OFF: 1}}
+
+applications:
+  - {code: PSW, name: Payment Switch, entity: orvessa, owner: ENP, users: [MOP, ENP], admins: [ITO, ENP], classification: Restricted, spn: "HTTP/psw.corp.orvessa.internal"}
+  - {code: MPT, name: Merchant Portal Back Office, entity: orvessa, owner: ENP, users: [MSL, MOP, SVC, FRD], admins: [ENP]}
+  - {code: TMS, name: Terminal Management System, entity: orvessa, owner: SVC, users: [SVC, MOP], admins: [ITO], classification: Confidential, spn: "HTTP/tms.corp.orvessa.internal"}
+  - {code: LDG, name: OrvessaPay Ledger Console, entity: orvessa, owner: ENW, users: [ENW, CSP, FRD, FIN], admins: [ENW], classification: Restricted}
+  - {code: LDE, name: Lending Decision Engine, entity: orvessa, owner: ENL, users: [CRD, ENL, RSK], admins: [ENL], classification: Confidential}
+  - {code: TRM, name: Treasury Management System, entity: orvessa, owner: TRS, users: [TRS, FIN], admins: [ITO], classification: Restricted, spn: "MSSQLSvc/trm-db.corp.orvessa.internal:1433"}
+  - {code: SWG, name: SWIFT Service Bureau Gateway, entity: orvessa, owner: TRS, users: [TRS], admins: [ITO], classification: Restricted}
+  - {code: ERP, name: Finance ERP, entity: orvessa, owner: FIN, users: [FIN, PRC, TRS, HRM], admins: [ITO], classification: Confidential, spn: "MSSQLSvc/erp-db.corp.orvessa.internal:1433"}
+  - {code: REC, name: Reconciliation Application, entity: orvessa, owner: FIN, users: [FIN, MOP], admins: [ITO], classification: Confidential, spn: "HTTP/rec.corp.orvessa.internal"}
+  - {code: HRS, name: HR Information System, entity: orvessa, owner: HRM, users: [HRM], admins: [ITO], classification: Restricted}
+  - {code: CRM, name: Merchant CRM, entity: orvessa, owner: MSL, users: [MSL, BDV, MOP, MKT], admins: [ITO]}
+  - {code: CSD, name: Customer Support Desk, entity: orvessa, owner: CSP, users: [CSP, FRD], admins: [ITS]}
+  - {code: FCM, name: Fraud Case Manager, entity: orvessa, owner: FRD, users: [FRD, CMP], admins: [ENW], classification: Confidential}
+  - {code: DWH, name: Data Warehouse, entity: orvessa, owner: DAT, users: [DAT, RSK, FIN], admins: [DAT], classification: Restricted, spn: "MSSQLSvc/dwh-db.corp.orvessa.internal:1433"}
+  - {code: ITM, name: IT Service Management, entity: orvessa, owner: ITS, users: [ITS, ITO, SEC], admins: [ITS]}
+  - {code: GIT, name: Source Code and CI/CD, entity: orvessa, owner: ENW, users: [ENP, ENW, ENL, DAT, SEC], admins: [ENW]}
+  - {code: VPN, name: Remote Access VPN, entity: orvessa, owner: ITO, users: [ALL], admins: [ITO]}
+  - {code: JMP, name: Vendor Jump Host, entity: orvessa, owner: ITO, users: [ITO, ENP], admins: [ITO], spn: "TERMSRV/jmp01.corp.orvessa.internal"}
+  - {code: SIE, name: Security Monitoring Console, entity: orvessa, owner: SEC, users: [SEC], admins: [SEC], classification: Confidential}
+  - {code: GRC, name: GRC Platform, entity: orvessa, owner: SEC, users: [SEC, RSK, CMP, AUD], admins: [SEC]}
+  - {code: LMS, name: Loan Management System, entity: sendera, owner: CRA, users: [LNO, CRA, COL, FIN, CSV], admins: [ITD], classification: Confidential, spn: "HTTP/lms01.sendera.local"}
+  - {code: SFS, name: Sendera File Server, entity: sendera, owner: ITD, users: [ALL], admins: [ITD]}
+  - {code: SPT, name: Settlement Platform, entity: europe, owner: SET, users: [SET, EFN, ECP], admins: [EIT], classification: Restricted}
+
+sprawl:
+  project_words: [Atlas, Beacon, Cobalt, Delta, Ember, Falcon, Granite, Harbor, Indigo, Jade, Kestrel, Lumen, Meridian, Nimbus, Onyx, Pinnacle, Quartz, Raven, Summit, Tundra, Umbra, Vertex, Willow, Zenith]
+  projects: {orvessa: 260, sendera: 12, europe: 8}
+  closed_project_share: 0.3
+  legacy_empty_groups: {orvessa: 140, sendera: 20, europe: 0}
+  distribution_list_min_members: 5
+  integration_account_share: 0.7
+  app_registrations: {orvessa: 70, europe: 12}
+
+file_shares:
+  orvessa: [FIN, HRM, LEG, RSK, CMP, AUD, MOP, CSP, ENP, ENW, DAT, SEC]
+  sendera: [LNO, CRA, COL, FIN, HRA]

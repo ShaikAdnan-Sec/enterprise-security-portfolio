@@ -1,0 +1,27 @@
+# Lab
+
+How Orvessa Financial Group is built. Design documents describe what the lab is; components are the code that builds it. Phase 1 of the [roadmap](../ROADMAP.md) completes this list.
+
+## Design
+
+| Document | Contents |
+|---|---|
+| [Architecture](architecture.md) | Placement across laptop, AWS and Azure; sizing; cost controls |
+| [Scenario design](scenario-design.md) | Core, variant and emergent conditions; blind seeding |
+| [Scenario catalogue](scenario-catalogue.md) | Every seeded condition with its technique mapping and the programs that find and fix it |
+
+## Components
+
+| Component | Purpose | Status |
+|---|---|---|
+| [Synthetic workforce](population/README.md) | HR system of record, lifecycle events and directory plan for 3,636 people | Done |
+| Customer and transaction data | 50,000 OrvessaPay customers and their transactions | Planned |
+| Cloud foundation | AWS Organization, Azure subscription, budgets, tagging, guardrails | Planned |
+| Images | Packer builds for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Planned |
+| Zone A | Group data centre: directory, PKI, file services, payment switch, CDE segmentation | Planned |
+| Zone B | Sendera: directory, loan system, remote access gateway | Planned |
+| Zone C | OrvessaPay: EKS services, data stores, customer identity, support assistant | Planned |
+| Zone D | Orvessa Europe: Azure platform and Sentinel | Planned |
+| Directory provisioning | Builds the directory plan into Active Directory and Entra ID | Planned |
+| Activity simulation | Logons, file access, email and browsing so telemetry looks like a working company | Planned |
+| Scenario seeding | Applies core and blind-selected variant conditions | Planned |
