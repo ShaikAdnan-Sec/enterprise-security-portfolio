@@ -1,0 +1,29 @@
+title: Detection title
+id: 00000000-0000-0000-0000-000000000000
+status: experimental
+description: What the rule detects and why it matters to Orvessa
+references:
+  - https://attack.mitre.org/techniques/TXXXX/
+author: Shaik Adnan
+date: YYYY-MM-DD
+tags:
+  - attack.tactic_name
+  - attack.tXXXX
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 0
+  condition: selection
+falsepositives:
+  - Expected legitimate activity that also matches
+level: medium
+orvessa:
+  det_id: DET-NNN
+  program: "13"
+  csf: DE.CM
+  scenarios: [SC-NN]
+  tests:
+    - dataset: tests/datasets/name.json
+      expect: alert

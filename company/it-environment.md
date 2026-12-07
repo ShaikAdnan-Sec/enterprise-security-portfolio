@@ -4,24 +4,26 @@ This is the environment as Orvessa's IT department described it at the start of 
 
 ## Maturity zones
 
-The Group runs three environments at very different maturity levels. Together they cover the full range a security professional meets in practice: building controls from nothing, fixing a mature estate that has gaps, and securing a modern cloud-native product.
+The Group runs four environments at very different maturity levels. Together they cover the range a security professional meets in practice: building controls from nothing, fixing a mature estate with gaps, securing a cloud-native product, and running a regulated subsidiary on a different cloud and security stack.
 
 | Zone | Environment | Maturity | Security work it demands |
 |---|---|---|---|
-| A | Orvessa Group corporate and payments | Mature on paper, gaps in practice | Assess, find what the baseline misses, advance to target state |
-| B | Sendera Microlend (acquired) | Minimal controls | Build a security baseline from zero, integrate safely |
-| C | OrvessaPay digital platform | Modern, fast-moving, cloud-native | Cloud, application, supply chain and AI security |
+| A | Orvessa Group corporate, payments and data centre | Mature on paper, gaps in practice | Assess, find what the baseline misses, advance to target state |
+| B | Sendera Microlend (acquired 2026) | Minimal controls | Build a security baseline from zero, integrate safely |
+| C | OrvessaPay digital platform on AWS | Modern, fast-moving, cloud-native | Cloud, application, mobile, supply chain, fraud and AI security |
+| D | Orvessa Europe B.V. on Microsoft Azure | Cloud-first, regulated, Microsoft security stack | DORA compliance, Azure security, SIEM federation across two platforms |
 
 ## Zone A — Orvessa Group
 
 | Area | Stated state |
 |---|---|
 | Directory | Active Directory forest `corp.orvessa.internal`, two domain controllers at Cyberjaya, one at Johor Bahru |
-| Cloud identity | Entra ID tenant synchronised from AD with Entra Connect; password hash sync enabled |
-| MFA | Enforced for all users through Microsoft Authenticator push notifications |
+| Cloud identity | Entra ID tenant synchronised from AD with Entra Connect Sync; password hash sync enabled |
+| MFA | Enforced for all users through Microsoft Authenticator push notifications with number matching |
+| Productivity | Microsoft 365: Exchange Online, SharePoint, Teams |
 | Endpoints | ~3,600 Windows 11 laptops managed by Intune; EDR deployed "on all devices" |
-| Servers | ~420 Windows Server 2019/2022 and RHEL 9 servers |
-| Network | Core and branch firewalls; CDE separated from corporate network by firewall rules; remote access VPN with MFA |
+| Servers | ~420 Windows Server 2019/2022 and RHEL 9 servers, plus one Windows Server 2012 R2 server running a legacy reconciliation application |
+| Network | Core and branch firewalls; CDE separated from the corporate network by firewall rules; remote access VPN with MFA |
 | Email | Exchange Online with SPF and DKIM configured |
 | PKI | Enterprise root and issuing CA on AD Certificate Services |
 | Logging | Elastic SIEM receives domain controller, firewall, VPN and EDR logs |
@@ -30,15 +32,15 @@ The Group runs three environments at very different maturity levels. Together th
 | Testing | Annual external penetration test of internet-facing systems |
 | Privileged access | Domain administrators use named admin accounts |
 | Vendors | Payment terminal vendor and core banking vendor have remote access through a jump host |
-| Building systems | Building management system and CCTV at HQ managed by facilities contractor |
+| Building systems | Building management system, CCTV and door access control at HQ managed by a facilities contractor |
 
 ## Zone B — Sendera Microlend
 
 | Area | Stated state |
 |---|---|
-| Directory | Single AD domain `sendera.local` on Windows Server 2016, two-way trust with `corp.orvessa.internal` established for migration |
-| Endpoints | ~200 Windows 10 and 11 desktops; built-in antivirus |
-| Servers | 14 servers including loan management system, file server and a remote access gateway |
+| Directory | Single AD domain `sendera.local` on Windows Server 2016 (end of extended support January 2027), two-way trust with `corp.orvessa.internal` established for migration |
+| Endpoints | ~200 Windows 10 desktops (out of support) and a few Windows 11 desktops; built-in antivirus; users are local administrators |
+| Servers | 14 servers including the loan management system, a file server and a remote access gateway |
 | Network | Single flat network per branch; site-to-site VPN to Kuching head office |
 | Remote access | Vendor-supplied VPN appliance; RDP used by the loan system vendor |
 | Logging | Local event logs only |
@@ -54,8 +56,21 @@ The Group runs three environments at very different maturity levels. Together th
 | Compute | Amazon EKS running ~40 microservices; serverless functions for notifications |
 | Data | Amazon RDS PostgreSQL for ledger and accounts; S3 for KYC document storage |
 | Delivery | GitHub repositories with GitHub Actions deploying through Terraform and Helm |
+| Mobile | Android and iOS apps; Android is the larger user base |
 | Customer identity | Customer login with password and SMS one-time passcode |
 | APIs | Public REST API for the mobile app and merchant integrations behind an API gateway and WAF |
-| AI | Customer support assistant built on a hosted large language model with tool access to account lookup |
+| Fraud | Rules-based transaction limits in the ledger service |
+| AI | Customer support assistant built on a hosted large language model with tool access to account lookup and refunds |
 | Security tooling | Dependency alerts enabled in GitHub; WAF managed rules |
 | Logging | CloudTrail enabled in production |
+
+## Zone D — Orvessa Europe B.V.
+
+| Area | Stated state |
+|---|---|
+| Hosting | Azure subscription in West Europe under the Group Entra ID tenant |
+| Platform | Settlement service on Azure App Service, Azure SQL Database, Azure Key Vault, Storage accounts for settlement files |
+| Identity | Group Entra ID tenant; European staff and two external contractors as guest users |
+| Security tooling | Microsoft Defender for Cloud (foundational posture), Microsoft Sentinel workspace run by the European IT lead |
+| Logging | Azure activity logs into Sentinel |
+| Compliance | DORA programme started; register of information for ICT third parties in progress |

@@ -4,144 +4,137 @@
 
 Each phase is placed by three tests, applied in this order:
 
-1. **Dependency** — what must exist before the next thing can be built or measured. The company must exist before it can be assessed; logging must exist before detection can be tested.
-2. **Risk to Orvessa** — what would hurt the company most if left unaddressed. Identity, detection and response come before maturity work.
-3. **Market demand** — which skills employers hire for most. Security operations, identity, cloud, offensive testing, incident response, GRC and AI security are prioritised.
+1. **Dependency** — what must exist before the next thing can be built or measured. The company must exist before it can be assessed; logging must exist before detection can be tested; detection must exist before an incident can be detected.
+2. **Risk to Orvessa** — what would hurt the company most if left unaddressed. Visibility, response and identity come before maturity work.
+3. **Market demand** — which skills employers hire for most. Security operations, incident response, identity, cloud, offensive testing, GRC and AI security come first.
 
-Every phase ends in a usable, public result. Governance work does not wait for Phase 10: each phase writes the policies, risks and metrics for its own area, and Phase 10 brings them into one management system.
+Two rules keep the portfolio useful long before it is finished:
 
-## Phases
+- **Every phase ends in a public release** with working evidence, not drafts.
+- **The first complete case study ships in Phase 5**, so a reviewer can follow one full attack-detect-respond story early on.
 
-| Phase | Name | Programs | Status |
-|---|---|---|---|
-| 0 | Foundation | — | Complete |
-| 1 | Build the company | lab | Planned |
-| 2 | Initial assessment (first 90 days) | 00 | Planned |
-| 3 | Security baseline | 07, 11 | Planned |
-| 4 | Security operations and detection | 13 | Planned |
-| 5 | Identity and access | 06, 05 | Planned |
-| 6 | Offensive security and purple teaming | 12 | Planned |
-| 7 | Incident response and forensics | 15 | Planned |
-| 8 | Cloud and application security | 08, 09 | Planned |
-| 9 | AI security | 19 | Planned |
-| 10 | Governance, privacy and third-party risk | 02, 03, 04 | Planned |
-| 11 | Data security and cryptography | 10 | Planned |
-| 12 | Resilience and recovery | 16 | Planned |
-| 13 | Threat intelligence and hunting | 14 | Planned |
-| 14 | Insider risk, OT/IoT, awareness and workforce | 17, 18, 20 | Planned |
-| 15 | Leadership capstone | 01 | Planned |
+Governance does not wait for Phase 10. Every phase writes the policies, risks and metrics for its own area; Phase 10 brings them into one management system.
+
+## Effort
+
+Estimates assume about 15 hours of work a week and are recalibrated after Phase 1 using actual progress. The total is roughly 80 weeks.
+
+| Phase | Name | Programs | Effort (weeks) | Release | Status |
+|---|---|---|---|---|---|
+| 0 | Foundation | — | 1 | v0.1 | Complete |
+| 1 | Build the company | lab | 8 | v0.2 | Planned |
+| 2 | Initial assessment (first 90 days) | 00 | 6 | v0.3 | Planned |
+| 3 | Security baseline | 07, 11 | 5 | v0.4 | Planned |
+| 4 | Security operations and detection | 13 | 6 | v0.5 | Planned |
+| 5 | Incident response and forensics, with CS-01 | 15 | 5 | v0.6 | Planned |
+| 6 | Identity and access, with CS-02 | 06, 05 | 6 | v0.7 | Planned |
+| 7 | Offensive security and purple teaming, with CS-05 | 12 | 6 | v0.8 | Planned |
+| 8 | Cloud, application and mobile security, with CS-03 | 08, 09, 22 | 8 | v0.9 | Planned |
+| 9 | AI security, with CS-04 | 19 | 4 | v0.10 | Planned |
+| 10 | Governance, privacy and third-party risk, with CS-06 | 02, 03, 04 | 6 | v0.11 | Planned |
+| 11 | Data security and cryptography | 10 | 4 | v0.12 | Planned |
+| 12 | Resilience and recovery | 16 | 4 | v0.13 | Planned |
+| 13 | Threat intelligence and malware analysis | 14, 23 | 5 | v0.14 | Planned |
+| 14 | Fraud, insider risk, OT and physical, awareness, with CS-07 and CS-08 | 21, 17, 18, 20 | 6 | v0.15 | Planned |
+| 15 | Leadership capstone | 01 | 3 | v1.0 | Planned |
 
 ---
 
 ### Phase 0 — Foundation
 
-**Objective:** Define the company, the standards and the lab before building anything.
+**Objective:** Define the company, standards, lab and coverage before building anything.
 
-**Delivered:** company profile and IT environment, documentation standard, lab architecture, scenario design, program charters, NICE coverage matrix, this roadmap.
+**Delivered:** company profile and IT environment; catalog and generator; 24 program charters; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation standard and templates; tooling strategy; automation plan; safety rules; lab architecture; this roadmap; repository CI.
 
 ### Phase 1 — Build the company
 
-**Objective:** Orvessa exists as code and can be created or destroyed per zone with one command.
+**Objective:** Orvessa exists as code and each zone can be built or destroyed with one command.
 
 **Deliverables:**
-- AWS Organization, accounts, budgets and guardrails in Terraform
-- Packer images for Windows Server 2016/2022, Windows 10/11 and Linux
-- Zone A, Zone B and Zone C infrastructure in Terraform; configuration in Ansible
-- Synthetic HR dataset and population of AD and Entra ID
+- Private images for Windows Server 2016, Windows 10 and Server 2012 R2 captured in week one
+- AWS Organization, Azure subscription, budgets, tagging and safety guardrails in Terraform
+- Packer images and Terraform and Ansible for Zones A to D
+- OrvessaPay services (Python and Go microservices with deliberate flaws), payment switch simulator, loan management application
+- Synthetic HR, customer and transaction datasets; population of AD and Entra ID
 - User activity simulation
-- Seeded conditions SC-01 to SC-37 built in
-- Repository checks in CI: secret scanning, Terraform validation, Markdown link checking
+- Blind seeding with published seed hash
+- Documentation site on GitHub Pages
+- CI for Terraform validation, policy-as-code and secret scanning
 
-**Exit criteria:** each zone builds from empty to working in under 90 minutes; a teardown leaves zero running cost except snapshots.
+**Exit criteria:** each zone builds from empty to working in under 90 minutes; teardown leaves no running cost except snapshots; no seeded resource is reachable outside the allowlist.
 
 ### Phase 2 — Initial assessment (first 90 days)
 
 **Objective:** An evidence-based view of Orvessa's security posture and a roadmap the board can fund.
 
-**Deliverables:** business context and crown-jewel analysis; external attack surface inventory; internal asset discovery reconciled against IT's records; AD and Entra ID attack-path analysis; cloud posture review; telemetry coverage map against ATT&CK; NIST CSF 2.0 current profile; CIS Controls v8.1 scoring; threat profile; findings register; initial risk register; 18-month roadmap; board briefing.
+**Deliverables:** as listed in [program 00](programs/00-initial-assessment/).
 
-**Exit criteria:** every finding has evidence; reconciliation against the scenario design shows the discovery rate and explains each miss.
+**Exit criteria:** every finding has evidence; the seed is revealed and the discovery rate for core, variant and emergent conditions is published with an explanation of each miss.
 
 ### Phase 3 — Security baseline
 
 **Objective:** The basics in place everywhere, with Sendera brought from zero to a defined baseline.
 
-**Deliverables:** CIS Benchmark hardening as code with drift detection; LAPS; patch management with SLAs; EDR rollout to 100% of supported devices; removal of legacy protocols; email authentication with DMARC enforcement; authenticated vulnerability scanning with prioritisation using CVSS, EPSS and KEV; continuous external attack surface monitoring.
-
-**Exit criteria:** CIS Controls Implementation Group 1 fully met in all zones, with validation evidence.
+**Exit criteria:** CIS Controls Implementation Group 1 met in all zones with validation evidence; authoritative asset inventory reconciles with EDR and logging coverage.
 
 ### Phase 4 — Security operations and detection
 
-**Objective:** A working SOC that detects the techniques most relevant to Orvessa.
+**Objective:** A working SOC that detects the techniques most relevant to Orvessa, with detections portable across SIEMs.
 
-**Deliverables:** log onboarding standard; Elastic Security SIEM and Elastic Defend EDR; detection-as-code repository with tests in CI; ATT&CK coverage map; triage runbooks and severity model; SOAR enrichment and containment playbooks; SOC metrics.
+**Exit criteria:** detections for the priority techniques from the Phase 2 threat profile fire in automated replay tests on Elastic, Sentinel and Splunk; time to detect is measured.
 
-**Exit criteria:** detections for the priority techniques from the Phase 2 threat profile fire in validation tests, with measured time to detect.
-
-### Phase 5 — Identity and access
-
-**Objective:** Identity is no longer the easiest path to Tier 0.
-
-**Deliverables:** AD tiering and privileged access workstations; phishing-resistant MFA for administrators; conditional access baseline; just-in-time privileged access; joiner-mover-leaver automation; access reviews; non-human identity and secrets programme; help desk verification procedure; AD CS hardening; identity threat detection; zero trust target architecture.
-
-**Exit criteria:** every Phase 2 identity attack path is closed and re-tested.
-
-### Phase 6 — Offensive security and purple teaming
-
-**Objective:** Independent testing of the improved estate, reported to professional standard.
-
-**Deliverables:** rules of engagement; external, internal/AD, Entra ID, cloud and web/API penetration tests; adversary emulation plan for a named threat actor; red team operation; purple team exercises feeding new detections; reports with retest results.
-
-**Exit criteria:** every finding has a retest result; every purple team gap has a detection or an accepted risk.
-
-### Phase 7 — Incident response and forensics
+### Phase 5 — Incident response and forensics
 
 **Objective:** Orvessa can handle a serious incident and prove it.
 
-**Deliverables:** IR plan and severity matrix; playbooks; three full incidents (ransomware entering through Sendera, adversary-in-the-middle phishing leading to business email compromise, leaked CI secret leading to AWS compromise) with timelines, disk, memory and cloud forensics, chain of custody and post-incident reviews; regulatory notification decision trees; executive tabletop exercise.
+**Exit criteria:** CS-01 (ransomware through the acquisition) published end to end, including forensics, notification decisions and post-incident improvements.
 
-**Exit criteria:** each incident report meets the regulatory notification timelines that apply to it.
+### Phase 6 — Identity and access
 
-### Phase 8 — Cloud and application security
+**Objective:** Identity is no longer the easiest path to Tier 0.
 
-**Objective:** OrvessaPay is secure by design and by pipeline.
+**Exit criteria:** every Phase 2 identity attack path is closed and stays closed in scheduled BloodHound regression; CS-02 published.
 
-**Deliverables:** landing zone guardrails; CSPM against the CIS AWS Foundations Benchmark; IAM privilege-escalation path removal; policy-as-code; Kubernetes security and runtime detection; secure SDLC standard; threat models; CI pipeline with SAST, SCA, secrets, IaC and container scanning; API testing against the OWASP API Security Top 10; SBOM, provenance and artifact signing.
+### Phase 7 — Offensive security and purple teaming
 
-**Exit criteria:** no critical cloud posture findings; pipeline blocks a planted vulnerable change.
+**Objective:** Independent testing of the improved estate, reported to professional standard.
+
+**Exit criteria:** every finding has a retest result; every purple team gap has a detection or an accepted risk; CS-05 published.
+
+### Phase 8 — Cloud, application and mobile security
+
+**Objective:** OrvessaPay and Orvessa Europe are secure by design and by pipeline.
+
+**Exit criteria:** no critical cloud posture findings in AWS or Azure; the pipeline blocks a planted vulnerable change; mobile app meets its MASVS target profile; CS-03 published.
 
 ### Phase 9 — AI security
 
 **Objective:** Orvessa's AI use is governed and its AI systems resist attack.
 
-**Deliverables:** AI policy and inventory aligned to ISO/IEC 42001 and NIST AI RMF; risk assessment and DPIA of the support assistant; LLM red team against the OWASP Top 10 for LLM Applications and MITRE ATLAS; guardrails and monitoring; employee AI use policy.
-
-**Exit criteria:** prompt injection test suite passes against the hardened assistant.
+**Exit criteria:** the adversarial test suite passes against the hardened assistant in CI; CS-04 published.
 
 ### Phase 10 — Governance, privacy and third-party risk
 
 **Objective:** One management system that ties every program together and satisfies regulators.
 
-**Deliverables:** Group-wide ISMS and Statement of Applicability; policy framework; risk register and exception process; regulatory obligations register; PCI DSS scoping; internal audit programme; continuous control monitoring; vendor risk programme and DORA register of information; Sendera M&A due diligence report; privacy records, DPIAs and breach notification procedures.
-
-**Exit criteria:** internal audit of the ISMS completed with findings tracked to closure.
+**Exit criteria:** internal audit of the ISMS completed with findings tracked to closure; DORA register of information complete; CS-06 published.
 
 ### Phase 11 — Data security and cryptography
 
-**Deliverables:** classification scheme; DLP policies; cloud data store review; encryption and key management standard; PKI design and certificate lifecycle; cryptographic inventory and post-quantum migration plan; database security.
+**Exit criteria:** card data found only inside the CDE in a repeat discovery scan; cryptographic inventory complete with a dated post-quantum migration plan.
 
 ### Phase 12 — Resilience and recovery
 
-**Deliverables:** business impact analysis; BC/DR plans; immutable backup design; recorded restore tests; ransomware recovery runbook including AD forest recovery; failover testing.
+**Exit criteria:** crown-jewel services restored within their RTO in recorded tests, including an AD forest recovery.
 
-### Phase 13 — Threat intelligence and hunting
+### Phase 13 — Threat intelligence and malware analysis
 
-**Deliverables:** priority intelligence requirements; threat actor profiles; OpenCTI platform with feeds; intelligence-led hunts; threat landscape briefings.
+**Exit criteria:** intelligence requirements answered in a published briefing; the CS-01 loader fully analysed with YARA and Sigma rules deployed.
 
-### Phase 14 — Insider risk, OT/IoT, awareness and workforce
+### Phase 14 — Fraud, insider risk, OT and physical security, awareness
 
-**Deliverables:** insider risk programme and detections; OT/IoT inventory, segmentation and monitoring; role-based training curriculum; phishing simulation programme; security workforce plan and skills matrix.
+**Exit criteria:** CS-07 and CS-08 published; phishing simulation shows a measured trend across at least two campaigns.
 
 ### Phase 15 — Leadership capstone
 
-**Deliverables:** three-year security strategy; operating model; budget and investment case with FAIR quantification; KPI/KRI framework; board pack; CSF 2.0 reassessment showing current profile against the Phase 2 baseline.
+**Exit criteria:** three-year strategy, investment case and board pack published; CSF 2.0 reassessment compared with the Phase 2 baseline.

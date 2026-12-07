@@ -1,0 +1,64 @@
+- id: CS-01
+  title: Ransomware through the acquisition
+  phase: "5"
+  zones: B → A
+  summary: An intruder exploits Sendera's remote access gateway, harvests credentials, crosses the forest trust into the Group, destroys backups and encrypts file servers.
+  scenarios: [SC-26, SC-80, SC-24, SC-23, SC-22, SC-18, SC-28]
+  programs: ["12", "13", "15", "23", "16", "02", "01"]
+  obligations: [BNM RMiT, Act 854 (NACSA), PDPA]
+- id: CS-02
+  title: Adversary-in-the-middle phishing to business email compromise
+  phase: "6"
+  zones: A
+  summary: A finance user's session token is stolen through an AiTM phishing page; the attacker adds an OAuth app for persistence and changes a vendor's bank details.
+  scenarios: [SC-08, SC-11, SC-52, SC-43]
+  programs: ["12", "13", "15", "06", "21", "20"]
+  obligations: [BNM RMiT, PDPA]
+- id: CS-03
+  title: Leaked CI secret to cloud data breach
+  phase: "8"
+  zones: C
+  summary: A key in repository history leads to privilege escalation through Lambda and theft of KYC documents from S3.
+  scenarios: [SC-29, SC-60, SC-30, SC-31]
+  programs: ["09", "08", "13", "15", "04"]
+  obligations: [BNM e-money, PDPA]
+- id: CS-04
+  title: Prompt injection against the support assistant
+  phase: "9"
+  zones: C
+  summary: A crafted customer message makes the assistant reveal another customer's data and issue an unauthorised refund.
+  scenarios: [SC-36, SC-69, SC-70]
+  programs: ["19", "13", "15", "04"]
+  obligations: [PDPA]
+- id: CS-05
+  title: Vendor compromise through the jump host into the CDE
+  phase: "7"
+  zones: A
+  summary: A compromised terminal vendor account reaches the cardholder data environment through the shared jump host.
+  scenarios: [SC-15, SC-14, SC-39, SC-45]
+  programs: ["03", "12", "13", "15", "02"]
+  obligations: [PCI DSS v4.0.1, BNM RMiT, Act 854 (NACSA)]
+- id: CS-06
+  title: Major ICT incident at Orvessa Europe
+  phase: "10"
+  zones: D
+  summary: A contractor guest account with Owner rights is abused to disrupt settlement; the incident is classified and reported under DORA.
+  scenarios: [SC-73, SC-75, SC-72]
+  programs: ["08", "13", "15", "02", "03"]
+  obligations: [DORA, GDPR]
+- id: CS-07
+  title: Mass account takeover and mule cash-out
+  phase: "14"
+  zones: C
+  summary: Credential stuffing and SIM swaps take over OrvessaPay wallets, and the funds move through a mule network.
+  scenarios: [SC-35, SC-67, SC-68, SC-64]
+  programs: ["21", "06", "13", "22", "15"]
+  obligations: [BNM e-money, PDPA]
+- id: CS-08
+  title: Insider theft of card data
+  phase: "14"
+  zones: A
+  summary: A departing employee collects card data from email and file shares and uploads it to personal cloud storage.
+  scenarios: [SC-44, SC-42, SC-13]
+  programs: ["17", "10", "15", "02"]
+  obligations: [PCI DSS v4.0.1, PDPA]

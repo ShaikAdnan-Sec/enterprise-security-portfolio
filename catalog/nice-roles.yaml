@@ -1,0 +1,42 @@
+- {id: OG-WRL-001, name: Communications Security (COMSEC) Management, primary: "10", depth: Partial, note: "Demonstrated as key custody, HSM and cryptographic material management; formal COMSEC accounts are a government function"}
+- {id: OG-WRL-002, name: Cybersecurity Policy and Planning, primary: "02", depth: Direct}
+- {id: OG-WRL-003, name: Cybersecurity Workforce Management, primary: "20", depth: Direct}
+- {id: OG-WRL-004, name: Cybersecurity Curriculum Development, primary: "20", depth: Direct}
+- {id: OG-WRL-005, name: Cybersecurity Instruction, primary: "20", depth: Partial, note: "Training materials and recorded sessions; no live classroom delivery"}
+- {id: OG-WRL-006, name: Cybersecurity Legal Advice, primary: "04", depth: Partial, note: "Regulatory analysis and notification decisions; not legal advice"}
+- {id: OG-WRL-007, name: Executive Cybersecurity Leadership, primary: "01", depth: Direct}
+- {id: OG-WRL-008, name: Privacy Compliance, primary: "04", depth: Direct}
+- {id: OG-WRL-009, name: Product Support Management, primary: "01", depth: Partial, note: "Security product ownership for internal platforms"}
+- {id: OG-WRL-010, name: Program Management, primary: "01", depth: Direct}
+- {id: OG-WRL-011, name: Secure Project Management, primary: "01", depth: Direct}
+- {id: OG-WRL-012, name: Security Control Assessment, primary: "02", depth: Direct}
+- {id: OG-WRL-013, name: Systems Authorization, primary: "02", depth: Partial, note: "Authorisation decisions for crown-jewel systems modelled on the ATO concept"}
+- {id: OG-WRL-014, name: Systems Security Management, primary: "02", depth: Direct}
+- {id: OG-WRL-015, name: Technology Portfolio Management, primary: "01", depth: Direct}
+- {id: OG-WRL-016, name: Technology Program Auditing, primary: "02", depth: Direct}
+- {id: OG-WRL-017, name: Cybersecurity Supply Chain Risk Management, primary: "03", depth: Direct}
+- {id: DD-WRL-001, name: Cybersecurity Architecture, primary: "05", depth: Direct}
+- {id: DD-WRL-002, name: Enterprise Architecture, primary: "05", depth: Direct}
+- {id: DD-WRL-003, name: Secure Software Development, primary: "09", depth: Direct}
+- {id: DD-WRL-004, name: Secure Systems Development, primary: "05", depth: Direct}
+- {id: DD-WRL-005, name: Software Security Assessment, primary: "09", depth: Direct}
+- {id: DD-WRL-006, name: Systems Requirements Planning, primary: "05", depth: Direct}
+- {id: DD-WRL-007, name: Systems Testing and Evaluation, primary: "09", depth: Direct}
+- {id: DD-WRL-008, name: Technology Research and Development, primary: "19", depth: Direct}
+- {id: DD-WRL-009, name: Operational Technology (OT) Cybersecurity Engineering, primary: "18", depth: Partial, note: "Building systems and simulated BACnet/Modbus devices; no industrial process control"}
+- {id: IO-WRL-001, name: Data Analysis, primary: "13", depth: Direct}
+- {id: IO-WRL-002, name: Database Administration, primary: "10", depth: Direct}
+- {id: IO-WRL-003, name: Knowledge Management, primary: "01", depth: Direct}
+- {id: IO-WRL-004, name: Network Operations, primary: "07", depth: Direct}
+- {id: IO-WRL-005, name: Systems Administration, primary: "07", depth: Direct}
+- {id: IO-WRL-006, name: Systems Security Analysis, primary: "11", depth: Direct}
+- {id: IO-WRL-007, name: Technical Support, primary: "06", depth: Direct}
+- {id: PD-WRL-001, name: Defensive Cybersecurity, primary: "13", depth: Direct}
+- {id: PD-WRL-002, name: Digital Forensics, primary: "15", depth: Direct}
+- {id: PD-WRL-003, name: Incident Response, primary: "15", depth: Direct}
+- {id: PD-WRL-004, name: Infrastructure Support, primary: "07", depth: Direct}
+- {id: PD-WRL-005, name: Insider Threat Analysis, primary: "17", depth: Direct}
+- {id: PD-WRL-006, name: Threat Analysis, primary: "14", depth: Direct}
+- {id: PD-WRL-007, name: Vulnerability Analysis, primary: "12", depth: Direct}
+- {id: IN-WRL-001, name: Cybercrime Investigation, primary: "15", depth: Partial, note: "Evidence handling and law enforcement referral; criminal investigation is a law enforcement function"}
+- {id: IN-WRL-002, name: Digital Evidence Analysis, primary: "15", depth: Direct}

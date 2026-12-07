@@ -1,0 +1,30 @@
+- {title: SOC Analyst (L1–L3), programs: ["13", "15", "14"]}
+- {title: Detection Engineer, programs: ["13", "12", "14"]}
+- {title: Threat Hunter, programs: ["13", "14"]}
+- {title: Incident Responder / DFIR Analyst, programs: ["15", "23", "13"]}
+- {title: Threat Intelligence Analyst, programs: ["14", "23"]}
+- {title: Malware Analyst / Reverse Engineer, programs: ["23", "14"]}
+- {title: Penetration Tester, programs: ["12", "09", "22"]}
+- {title: Red Team Operator, programs: ["12", "14"]}
+- {title: Vulnerability Management Analyst, programs: ["11", "07"]}
+- {title: Security Engineer (Infrastructure), programs: ["07", "05", "11"]}
+- {title: Network Security Engineer, programs: ["07", "05", "13"]}
+- {title: IAM Engineer, programs: ["06"]}
+- {title: Cloud Security Engineer, programs: ["08", "05", "09"]}
+- {title: DevSecOps / Application Security Engineer, programs: ["09", "08"]}
+- {title: Product Security Engineer, programs: ["09", "22", "19"]}
+- {title: Mobile Security Engineer, programs: ["22", "09"]}
+- {title: AI Security Engineer, programs: ["19", "09"]}
+- {title: Security Architect, programs: ["05", "08", "06"]}
+- {title: Data Security Engineer, programs: ["10", "04"]}
+- {title: Fraud / Payment Security Analyst, programs: ["21", "13"]}
+- {title: OT Security Engineer, programs: ["18"]}
+- {title: Insider Risk Analyst, programs: ["17", "13"]}
+- {title: GRC Analyst / Manager, programs: ["02", "03", "04"]}
+- {title: IT Auditor, programs: ["02", "00"]}
+- {title: Third-Party Risk Analyst, programs: ["03"]}
+- {title: Privacy Analyst, programs: ["04", "10"]}
+- {title: Business Continuity / Resilience Manager, programs: ["16"]}
+- {title: Security Awareness Lead, programs: ["20"]}
+- {title: Security Consultant, programs: ["00", "02", "12"]}
+- {title: Security Manager / CISO track, programs: ["01", "02", "00"]}

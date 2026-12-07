@@ -1,0 +1,80 @@
+- {id: SC-01, zones: A, mode: core, type: Exposure, ref: T1558.003, found: ["00", "12"], fixed: ["06"], condition: "Service accounts with SPNs and weak, non-expiring passwords"}
+- {id: SC-02, zones: A, mode: variant, type: Exposure, ref: T1558.004, found: ["00", "12"], fixed: ["06"], condition: "Account with Kerberos pre-authentication disabled"}
+- {id: SC-03, zones: A, mode: core, type: Exposure, ref: T1098, found: ["00", "12"], fixed: ["06"], condition: "Helpdesk group holds GenericAll over a group nested into Domain Admins"}
+- {id: SC-04, zones: A, mode: core, type: Exposure, ref: T1649, found: ["00", "12"], fixed: ["06", "10"], condition: "AD CS certificate template allowing enrollee-supplied subject with client authentication (ESC1)"}
+- {id: SC-05, zones: A, mode: core, type: Exposure, ref: T1003.006, found: ["00", "12"], fixed: ["06"], condition: "Entra Connect Sync server managed as a Tier 1 server although its connector account has replication rights"}
+- {id: SC-06, zones: A, mode: variant, type: Exposure, ref: T1558, found: ["00", "12"], fixed: ["06"], condition: "Server with unconstrained Kerberos delegation"}
+- {id: SC-07, zones: A B, mode: core, type: Exposure, ref: T1557.001, found: ["00", "12"], fixed: ["07"], condition: "LLMNR and NBT-NS enabled; SMB signing not required on member servers"}
+- {id: SC-08, zones: A, mode: core, type: Exposure, ref: "T1557, T1539", found: ["00", "12"], fixed: ["06"], condition: "MFA by push notification only, including for administrators; no token protection", safety: "Adversary-in-the-middle phishing runs only against lab tenant accounts on a lab-owned domain"}
+- {id: SC-09, zones: A, mode: variant, type: Exposure, ref: T1078.004, found: ["00"], fixed: ["06"], condition: "Legacy authentication exception left in place for a shared service mailbox"}
+- {id: SC-10, zones: A, mode: core, type: Process, ref: T1656, found: ["00", "12"], fixed: ["06"], condition: "Help desk resets MFA methods on a phone call with no identity verification"}
+- {id: SC-11, zones: A, mode: core, type: Exposure, ref: T1528, found: ["00", "12"], fixed: ["06", "08"], condition: "App registration with Mail.Read application permission and a client secret with no expiry"}
+- {id: SC-12, zones: A, mode: variant, type: Process, ref: T1078.002, found: ["00"], fixed: ["06"], condition: "Leaver accounts remain enabled for months after departure"}
+- {id: SC-13, zones: A, mode: core, type: Exposure, ref: T1039, found: ["00", "10"], fixed: ["10"], condition: "File shares with customer exports readable by Domain Users"}
+- {id: SC-14, zones: A, mode: core, type: Exposure, ref: T1021, found: ["00", "12"], fixed: ["05", "07"], condition: "Jump host allows any source on the corporate network to reach the CDE"}
+- {id: SC-15, zones: A, mode: core, type: Exposure, ref: T1199, found: ["00", "03"], fixed: ["03", "06"], condition: "Vendor remote access through one shared account on the jump host, no session recording"}
+- {id: SC-16, zones: A, mode: core, type: Exposure, ref: T1078.001, found: ["00", "18"], fixed: ["18"], condition: "Building management system on the corporate VLAN with default credentials"}
+- {id: SC-17, zones: A, mode: variant, type: Exposure, ref: T1566, found: ["00"], fixed: ["07"], condition: "DMARC published with policy none"}
+- {id: SC-18, zones: A, mode: core, type: Exposure, ref: T1490, found: ["00", "16"], fixed: ["16"], condition: "Backup server joined to the domain, same admin credentials, no immutable copy"}
+- {id: SC-19, zones: A, mode: core, type: Visibility, ref: "—", found: ["00", "11"], fixed: ["07", "13"], condition: "EDR missing on ~8% of devices, including two servers"}
+- {id: SC-20, zones: A, mode: core, type: Visibility, ref: "—", found: ["00", "13"], fixed: ["13"], condition: "SIEM ingests many sources but active detections cover a small share of relevant techniques"}
+- {id: SC-21, zones: A, mode: core, type: Process, ref: "—", found: ["00", "02"], fixed: ["02"], condition: "ISO 27001 certification covers Merchant Payments only, while policies claim Group-wide coverage"}
+- {id: SC-22, zones: B, mode: core, type: Exposure, ref: "T1482, T1134.005", found: ["00", "12"], fixed: ["05", "06"], condition: "Two-way forest trust with SID filtering disabled"}
+- {id: SC-23, zones: B, mode: core, type: Exposure, ref: "T1078.003, T1550.002", found: ["00", "12"], fixed: ["06", "07"], condition: "Same local administrator password on every machine; no LAPS"}
+- {id: SC-24, zones: B, mode: core, type: Exposure, ref: T1552.006, found: ["00", "12"], fixed: ["07"], condition: "Group Policy Preferences file in SYSVOL containing a password"}
+- {id: SC-25, zones: B, mode: core, type: Exposure, ref: T1210, found: ["00", "11"], fixed: ["07"], condition: "Desktops on Windows 10 past end of support and a domain controller on Windows Server 2016 past January 2027"}
+- {id: SC-26, zones: B, mode: core, type: Exposure, ref: "T1190, T1133", found: ["00", "11", "12"], fixed: ["07", "11"], condition: "Internet-facing remote access gateway with a known exploitable vulnerability", safety: "Reachable only from lab-allowlisted addresses; never open to the real internet"}
+- {id: SC-27, zones: B, mode: core, type: Visibility, ref: "—", found: ["00"], fixed: ["07", "13"], condition: "No central logging, no EDR"}
+- {id: SC-28, zones: B, mode: core, type: Exposure, ref: "T1486, T1490", found: ["00", "16"], fixed: ["16"], condition: "Weekly backups on a NAS reachable from every desktop"}
+- {id: SC-29, zones: C, mode: core, type: Exposure, ref: T1552.001, found: ["00", "09"], fixed: ["08", "09"], condition: "Database credentials and an AWS access key committed to an application repository's history", safety: "Exists only in a private repository in the lab GitHub organisation; the key belongs to a sandboxed IAM user with a deny-all boundary outside the scenario"}
+- {id: SC-30, zones: C, mode: core, type: Exposure, ref: T1098.003, found: ["00", "08", "12"], fixed: ["08"], condition: "IAM role able to pass a privileged role to a new Lambda function"}
+- {id: SC-31, zones: C, mode: core, type: Exposure, ref: T1530, found: ["00", "08"], fixed: ["08", "10"], condition: "S3 bucket with exported KYC documents readable without authentication", safety: "Bucket policy limits anonymous reads to lab-allowlisted addresses; documents are synthetic"}
+- {id: SC-32, zones: C, mode: variant, type: Visibility, ref: T1562.008, found: ["00", "08"], fixed: ["08"], condition: "Forgotten sandbox AWS account with no CloudTrail and an old access key"}
+- {id: SC-33, zones: C, mode: variant, type: Exposure, ref: T1552.007, found: ["08", "12"], fixed: ["08"], condition: "Kubernetes service account token mounted into a pod with a cluster-admin binding"}
+- {id: SC-34, zones: C, mode: core, type: Exposure, ref: T1190, found: ["09", "12"], fixed: ["09"], condition: "Transaction API endpoint returns other customers' records when the ID is changed (BOLA)"}
+- {id: SC-35, zones: C, mode: core, type: Exposure, ref: T1110.004, found: ["09", "12"], fixed: ["06", "09", "21"], condition: "Customer login with SMS one-time passcode and no credential-stuffing protection"}
+- {id: SC-36, zones: C, mode: core, type: Exposure, ref: "AML.T0051, LLM01:2025", found: ["19"], fixed: ["19"], condition: "Support assistant follows instructions embedded in customer messages"}
+- {id: SC-37, zones: A C, mode: variant, type: Exposure, ref: T1567.002, found: ["00", "08"], fixed: ["08", "10"], condition: "Unsanctioned file-sharing SaaS used by teams with company data"}
+- {id: SC-38, zones: A, mode: core, type: Exposure, ref: T1210, found: ["00", "11"], fixed: ["07"], condition: "Windows Server 2012 R2 server running a legacy reconciliation application"}
+- {id: SC-39, zones: A, mode: core, type: Exposure, ref: T1078, found: ["00", "12"], fixed: ["06", "07"], condition: "Shared admin account on the CDE firewall with no MFA on its management interface"}
+- {id: SC-40, zones: A, mode: variant, type: Exposure, ref: "—", found: ["10", "11"], fixed: ["10"], condition: "TLS 1.0 still enabled on the payment gateway and internal certificates using RSA-1024"}
+- {id: SC-41, zones: A, mode: variant, type: Visibility, ref: T1078, found: ["10", "13"], fixed: ["10"], condition: "Customer database without audit logging; DBAs share one login"}
+- {id: SC-42, zones: A, mode: core, type: Exposure, ref: "T1005, T1114", found: ["02", "10"], fixed: ["10"], condition: "Card numbers in clear text in email and on file shares outside the CDE"}
+- {id: SC-43, zones: A, mode: core, type: Exposure, ref: T1566, found: ["20"], fixed: ["20"], condition: "High phishing susceptibility in finance and customer support teams"}
+- {id: SC-44, zones: A, mode: core, type: Exposure, ref: "T1213, T1567", found: ["17"], fixed: ["17"], condition: "Departing employee with broad SharePoint access and no leaver monitoring"}
+- {id: SC-45, zones: A, mode: core, type: Exposure, ref: T1195.002, found: ["03", "11"], fixed: ["03"], condition: "Terminal management software from a vendor bundling an outdated vulnerable component"}
+- {id: SC-46, zones: A, mode: core, type: Exposure, ref: T1190, found: ["18", "11"], fixed: ["18"], condition: "CCTV recorder web interface with outdated firmware", safety: "Simulated device on an isolated segment"}
+- {id: SC-47, zones: A, mode: core, type: Process, ref: "—", found: ["18"], fixed: ["18"], condition: "Data centre visitor access not logged or escorted consistently"}
+- {id: SC-48, zones: A, mode: core, type: Process, ref: "—", found: ["00", "15"], fixed: ["15"], condition: "Incident response plan outdated, with wrong contacts and no regulatory notification timelines"}
+- {id: SC-49, zones: A, mode: core, type: Process, ref: "—", found: ["00", "02"], fixed: ["02"], condition: "Risk register stale; risks accepted with no named owner"}
+- {id: SC-50, zones: A, mode: core, type: Process, ref: "—", found: ["00", "16"], fixed: ["16"], condition: "No business impact analysis; stated RTOs have never been tested"}
+- {id: SC-51, zones: A, mode: core, type: Process, ref: "—", found: ["00", "14"], fixed: ["14"], condition: "Threat feeds ingested but no intelligence requirements and no consumer"}
+- {id: SC-52, zones: A, mode: core, type: Exposure, ref: T1528, found: ["00", "08"], fixed: ["06", "08"], condition: "Users allowed to consent to any third-party OAuth application"}
+- {id: SC-53, zones: A, mode: core, type: Visibility, ref: T1114, found: ["00", "13"], fixed: ["08", "13"], condition: "Microsoft 365 audit logs on default retention and not forwarded to the SIEM"}
+- {id: SC-54, zones: A, mode: variant, type: Exposure, ref: T1078, found: ["00", "06"], fixed: ["06"], condition: "Unmanaged personal devices reach Microsoft 365 without device compliance checks"}
+- {id: SC-55, zones: B, mode: core, type: Exposure, ref: T1190, found: ["09", "12"], fixed: ["09"], condition: "Loan management web application vulnerable to SQL injection"}
+- {id: SC-56, zones: B, mode: variant, type: Exposure, ref: T1003.001, found: ["00", "12"], fixed: ["07"], condition: "Users are local administrators on their desktops; LSASS protection off"}
+- {id: SC-57, zones: B, mode: core, type: Process, ref: "—", found: ["00", "02"], fixed: ["02", "20"], condition: "No information security policy and no security awareness training"}
+- {id: SC-58, zones: B, mode: core, type: Exposure, ref: "T1133, T1199", found: ["00", "03"], fixed: ["03", "07"], condition: "Loan system vendor connects over RDP with a shared password"}
+- {id: SC-59, zones: C, mode: core, type: Exposure, ref: T1195.002, found: ["09", "12"], fixed: ["09"], condition: "GitHub Actions workflow runs untrusted pull request code with access to deployment secrets"}
+- {id: SC-60, zones: C, mode: core, type: Exposure, ref: T1552.001, found: ["08", "09"], fixed: ["09"], condition: "CI deploys with long-lived AWS keys instead of OIDC federation"}
+- {id: SC-61, zones: C, mode: variant, type: Exposure, ref: T1195.001, found: ["09"], fixed: ["09"], condition: "Third-party GitHub Actions referenced by tag instead of pinned commit"}
+- {id: SC-62, zones: C, mode: core, type: Exposure, ref: T1611, found: ["08", "11"], fixed: ["08"], condition: "Container images running as root with critical vulnerabilities in the base image"}
+- {id: SC-63, zones: C, mode: variant, type: Exposure, ref: T1195.001, found: ["09", "03"], fixed: ["09"], condition: "Internal package name not reserved, allowing dependency confusion", safety: "Simulated with a private package registry; nothing is published to public registries"}
+- {id: SC-64, zones: C, mode: core, type: Exposure, ref: "MASVS-STORAGE-1, MASVS-NETWORK-2", found: ["22"], fixed: ["22"], condition: "Mobile app stores session tokens in plain shared preferences and does not pin certificates"}
+- {id: SC-65, zones: C, mode: variant, type: Exposure, ref: T1552.001, found: ["22"], fixed: ["22"], condition: "Third-party API key hard-coded in the Android app"}
+- {id: SC-66, zones: C, mode: core, type: Exposure, ref: "Business logic", found: ["21", "12"], fixed: ["21", "09"], condition: "Wallet top-up promotion can be claimed repeatedly through a race condition"}
+- {id: SC-67, zones: C, mode: core, type: Exposure, ref: T1451, found: ["21"], fixed: ["06", "21"], condition: "Account recovery by SMS only, with no device binding, enabling SIM-swap takeover"}
+- {id: SC-68, zones: C, mode: core, type: Process, ref: "—", found: ["21"], fixed: ["21"], condition: "No monitoring for money mule patterns in P2P transfers"}
+- {id: SC-69, zones: C, mode: core, type: Exposure, ref: LLM06:2025, found: ["19"], fixed: ["19"], condition: "Support assistant can issue refunds without human confirmation"}
+- {id: SC-70, zones: C, mode: core, type: Exposure, ref: LLM07:2025, found: ["19"], fixed: ["19"], condition: "Assistant system prompt contains an internal API address and key"}
+- {id: SC-71, zones: C, mode: variant, type: Exposure, ref: LLM08:2025, found: ["19"], fixed: ["19"], condition: "Assistant retrieval index ingests unvetted documents"}
+- {id: SC-72, zones: D, mode: core, type: Exposure, ref: T1552.001, found: ["00", "08"], fixed: ["08"], condition: "Storage account with shared key access and a long-lived SAS token in app configuration"}
+- {id: SC-73, zones: D, mode: core, type: Exposure, ref: "T1078.004, T1199", found: ["00", "08"], fixed: ["06", "08"], condition: "Contractor guest account holds Owner on the production subscription"}
+- {id: SC-74, zones: D, mode: variant, type: Exposure, ref: T1133, found: ["00", "08"], fixed: ["08"], condition: "Network security group allows RDP to a management VM from any address", safety: "Rule scoped to lab-allowlisted addresses in the build; reported as written in the scenario"}
+- {id: SC-75, zones: D, mode: core, type: Visibility, ref: "—", found: ["00", "13"], fixed: ["13"], condition: "Sentinel receives Azure activity logs but no Entra sign-in or audit logs"}
+- {id: SC-76, zones: D, mode: core, type: Process, ref: "—", found: ["00", "03"], fixed: ["03"], condition: "DORA register of information for ICT third parties incomplete"}
+- {id: SC-77, zones: A B C D, mode: core, type: Process, ref: "—", found: ["10"], fixed: ["10"], condition: "No cryptographic inventory and no post-quantum migration plan"}
+- {id: SC-78, zones: A, mode: core, type: Process, ref: "—", found: ["00", "01"], fixed: ["01"], condition: "Security reported to the board as a list of tools and projects, with no risk-based metrics or investment case"}
+- {id: SC-79, zones: A C, mode: core, type: Process, ref: "—", found: ["04"], fixed: ["04", "10"], condition: "No records of processing for OrvessaPay; KYC documents kept beyond the retention period"}
+- {id: SC-80, zones: B, mode: core, type: Visibility, ref: T1027, found: ["15", "23"], fixed: ["13", "23"], condition: "Obfuscated loader used by the intruder is not detected by antivirus signatures"}

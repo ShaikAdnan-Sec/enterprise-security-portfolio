@@ -4,6 +4,7 @@
 |---|---|
 | Phase | 10 |
 | Status | Planned |
+| CISSP domains | 1. Security and Risk Management |
 
 ## Purpose
 
@@ -16,29 +17,67 @@ Control the risk that vendors, acquisitions and software dependencies bring into
 | Zone A — Orvessa Group | Payment terminal, core banking and facilities vendors |
 | Zone B — Sendera Microlend | Security due diligence of the Sendera acquisition and its vendors |
 | Zone C — OrvessaPay | Open source and SaaS dependencies of OrvessaPay |
+| Zone D — Orvessa Europe | ICT third-party providers of Orvessa Europe under DORA |
 
 ## Deliverables
 
+**Baseline**
+
 - Vendor inventory and criticality tiering
-- Security due diligence questionnaire and evidence review process
+- Due diligence questionnaire based on CSA CAIQ and evidence review process
 - Contract security clauses including right to audit and breach notification
+
+**Advanced**
+
 - DORA register of information for ICT third-party providers
-- Ongoing vendor monitoring
+- Continuous vendor monitoring
+- Software supply chain intake using SBOMs, OpenSSF Scorecard and an open source policy
+- Third-party remote access redesign with session recording
+
+**Leadership**
+
 - M&A security due diligence report for Sendera Microlend
-- Software supply chain intake: SBOM review and open source policy
-- Third-party remote access review and redesign
+- Concentration and exit-strategy analysis for critical ICT providers
 
-## NICE Framework work roles
+## Tools
 
-| ID | Work role |
+CISO Assistant TPRM, CSA CAIQ, OpenSSF Scorecard, Syft, Dependency-Track
+
+## Automation
+
+- Scorecard and SBOM checks run automatically on every new dependency
+
+## Seeded conditions
+
+| Role in program | Conditions |
 |---|---|
-| OG-WRL-017 | Cybersecurity Supply Chain Risk Management |
+| Finds | SC-15, SC-45, SC-58, SC-63, SC-76 |
+| Fixes | SC-15, SC-45, SC-58, SC-76 |
 
-## NIST CSF 2.0 categories
+Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
+
+## Case studies
+
+- [CS-05 — Vendor compromise through the jump host into the CDE](../../case-studies/README.md#cs-05)
+- [CS-06 — Major ICT incident at Orvessa Europe](../../case-studies/README.md#cs-06)
+
+## Framework mapping
+
+**NICE Framework work roles**
+
+| ID | Work role | Depth |
+|---|---|---|
+| OG-WRL-017 | Cybersecurity Supply Chain Risk Management | Direct |
+
+**NIST CSF 2.0 categories**
 
 | ID | Category |
 |---|---|
 | GV.SC | Cybersecurity Supply Chain Risk Management |
+
+**Job roles evidenced**
+
+GRC Analyst / Manager, Third-Party Risk Analyst
 
 ## Structure
 

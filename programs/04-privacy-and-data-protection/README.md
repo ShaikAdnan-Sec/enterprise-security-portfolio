@@ -4,6 +4,7 @@
 |---|---|
 | Phase | 10 |
 | Status | Planned |
+| CISSP domains | 1. Security and Risk Management, 2. Asset Security |
 
 ## Purpose
 
@@ -16,31 +17,68 @@ Meet privacy obligations in Malaysia, Singapore and the EU and build privacy int
 | Zone A — Orvessa Group | Employee and merchant personal data |
 | Zone B — Sendera Microlend | Borrower data held by Sendera |
 | Zone C — OrvessaPay | OrvessaPay customer data and the AI support assistant |
+| Zone D — Orvessa Europe | GDPR obligations of Orvessa Europe |
 
 ## Deliverables
 
+**Baseline**
+
 - Personal data inventory and records of processing
+- Data subject request process
+
+**Advanced**
+
 - Data protection impact assessments for OrvessaPay and the support assistant
 - Breach notification procedures under Malaysia's PDPA, Singapore's PDPA and GDPR
-- Data subject request process
 - Cross-border transfer assessment
-- Legal and regulatory change monitoring
 - Privacy-by-design requirements for product teams
 
-## NICE Framework work roles
+**Leadership**
 
-| ID | Work role |
+- Legal and regulatory change monitoring with impact assessments
+
+## Tools
+
+CISO Assistant, Microsoft Purview Data Map within licensed features
+
+## Automation
+
+- Data discovery scans feed the personal data inventory
+
+## Seeded conditions
+
+| Role in program | Conditions |
 |---|---|
-| OG-WRL-006 | Cybersecurity Legal Advice |
-| OG-WRL-008 | Privacy Compliance |
+| Finds | SC-79 |
+| Fixes | SC-79 |
 
-## NIST CSF 2.0 categories
+Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
+
+## Case studies
+
+- [CS-03 — Leaked CI secret to cloud data breach](../../case-studies/README.md#cs-03)
+- [CS-04 — Prompt injection against the support assistant](../../case-studies/README.md#cs-04)
+
+## Framework mapping
+
+**NICE Framework work roles**
+
+| ID | Work role | Depth |
+|---|---|---|
+| OG-WRL-006 | Cybersecurity Legal Advice | Partial |
+| OG-WRL-008 | Privacy Compliance | Direct |
+
+**NIST CSF 2.0 categories**
 
 | ID | Category |
 |---|---|
 | GV.OC | Organizational Context |
 | GV.PO | Policy |
 | PR.DS | Data Security |
+
+**Job roles evidenced**
+
+Data Security Engineer, GRC Analyst / Manager, Privacy Analyst
 
 ## Structure
 

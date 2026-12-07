@@ -20,7 +20,7 @@
 | Merchant Payments | Card acquiring, payment gateway and ~60,000 POS terminals for merchants in Malaysia and Singapore | PCI DSS Level 1 service provider; the payment switch is the most regulated system in the Group |
 | OrvessaPay | Consumer e-wallet and buy-now-pay-later app | Account takeover and fraud target; cloud-native; customer identity at scale |
 | SME Lending | Digital working-capital loans with an automated credit decision engine | Credit bureau data, model integrity, loan disbursement fraud |
-| Orvessa Europe B.V. | EU payment institution in Amsterdam handling cross-border merchant settlement | Brings GDPR, DORA and NIS2 obligations |
+| Orvessa Europe B.V. | EU payment institution in Amsterdam handling cross-border merchant settlement, hosted on Microsoft Azure | Brings GDPR and DORA obligations, a second cloud and a second SIEM |
 | Sendera Microlend Sdn Bhd | Micro-loans to rural businesses in Sarawak; acquired August 2026 | Low security maturity, connected to Group IT by a domain trust |
 
 ## 2. Locations
@@ -35,6 +35,7 @@
 | Kuching | Sendera Microlend head office and branch network |
 | 14 service centres | Merchant onboarding and terminal support across Malaysia |
 | AWS Asia Pacific (Malaysia) | OrvessaPay platform, data analytics, customer-facing APIs |
+| Microsoft Azure West Europe | Orvessa Europe B.V. settlement platform |
 
 ## 3. Crown jewels
 
@@ -53,13 +54,15 @@
 | Obligation | Applies to | Key security impact |
 |---|---|---|
 | Bank Negara Malaysia — Risk Management in Technology (RMiT) | Group (Malaysia) | Technology risk governance, cyber resilience, incident reporting to BNM |
-| Cyber Security Act 2024 (Act 854) | Payment switch as national critical information infrastructure | Code of practice compliance, risk assessments, incident notification to NACSA |
+| BNM policy documents on electronic money and electronic KYC | OrvessaPay (licensed e-money issuer) | Wallet security, customer authentication, identity verification controls |
+| Cyber Security Act 2024 (Act 854) | Payment switch, designated national critical information infrastructure by the finance sector lead | Code of practice compliance, risk assessments, audits, incident notification to NACSA |
 | Personal Data Protection Act 2010 (as amended 2024) | Malaysian operations | Data breach notification, data protection officer, cross-border transfers |
-| PCI DSS v4.0.1 | Merchant Payments | CDE scoping, segmentation, annual assessment by a QSA |
-| MAS Technology Risk Management Guidelines | Singapore operations | Technology risk controls, incident reporting to MAS |
+| PCI DSS v4.0.1 | Merchant Payments, OrvessaPay card top-ups | CDE scoping, segmentation, annual assessment by a QSA |
+| PCI PIN Security | POS terminal fleet | Key injection, key management and terminal PIN handling |
+| SWIFT Customer Security Programme | Group treasury (connects through a service bureau) | Mandatory CSCF controls and annual attestation |
+| MAS Notices on Technology Risk Management (FSM-N13) and Cyber Hygiene (FSM-N14), plus MAS TRM Guidelines | Singapore payment services licensee | Mandatory cyber hygiene controls, incident reporting to MAS |
 | GDPR | Orvessa Europe B.V. | Lawful processing, DPIAs, 72-hour breach notification |
-| DORA | Orvessa Europe B.V. | ICT risk framework, major incident reporting, ICT third-party register, resilience testing |
-| NIS2 | Orvessa Europe B.V. | Risk management measures, incident reporting, management accountability |
+| DORA | Orvessa Europe B.V. (payment institution) | ICT risk framework, major ICT incident reporting, register of information for ICT third parties, resilience testing. DORA is lex specialis to NIS2 for financial entities, so it replaces NIS2's risk management and reporting duties |
 | ISO/IEC 27001:2022 | Merchant Payments only (current certification scope) | Group-wide extension is a board objective |
 
 ## 5. Risk appetite
@@ -103,7 +106,7 @@ The CISO reports to the Chief Risk Officer, keeping security independent of IT d
 
 The portfolio author joins Orvessa in December 2026 as a senior security hire reporting to the CISO. The mandate from the CISO and the Board Risk Management Committee is:
 
-1. Establish an independent, evidence-based view of the Group's security posture within 90 days, including Sendera Microlend.
+1. Establish an independent, evidence-based view of the Group's security posture within 90 days, including Sendera Microlend and Orvessa Europe.
 2. Deliver a prioritised security roadmap that the board can fund.
 3. Lead its execution across every security function.
 
