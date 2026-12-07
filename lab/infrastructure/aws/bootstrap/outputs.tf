@@ -20,7 +20,7 @@ output "apply_role_arn" {
 
 output "backend_config" {
   description = "Backend settings for the other stacks, written to backend.hcl."
-  value = <<-EOT
+  value       = <<-EOT
     bucket       = "${aws_s3_bucket.state.bucket}"
     region       = "${var.region}"
     encrypt      = true
