@@ -1,0 +1,30 @@
+output "state_bucket" {
+  description = "S3 bucket that holds Terraform state for every lab stack."
+  value       = aws_s3_bucket.state.bucket
+}
+
+output "state_kms_key_arn" {
+  description = "KMS key that encrypts Terraform state."
+  value       = aws_kms_key.state.arn
+}
+
+output "plan_role_arn" {
+  description = "Role GitHub Actions assumes for read-only plans."
+  value       = aws_iam_role.plan.arn
+}
+
+output "apply_role_arn" {
+  description = "Role GitHub Actions assumes to apply changes from the protected environment."
+  value       = aws_iam_role.apply.arn
+}
+
+output "backend_config" {
+  description = "Backend settings for the other stacks, written to backend.hcl."
+  value = <<-EOT
+    bucket       = "${aws_s3_bucket.state.bucket}"
+    region       = "${var.region}"
+    encrypt      = true
+    kms_key_id   = "${aws_kms_key.state.arn}"
+    use_lockfile = true
+  EOT
+}

@@ -5,11 +5,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "site-src")
 INCLUDE = ["README.md", "ROADMAP.md", "SECURITY.md", "LICENSE-docs.md", "company", "case-studies",
            "programs", "lab", "docs", "market", "releases", "catalog", "tools"]
-EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf"}
+EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf", ".tf", ".hcl", ".baseline"}
+SKIP_DIRS = {".terraform", "output", "__pycache__", ".pytest_cache", "packer_cache"}
 
 
 def copy_tree(src, dst):
-    for root, _, files in os.walk(src):
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for name in files:
             if os.path.splitext(name)[1] not in EXTENSIONS:
                 continue

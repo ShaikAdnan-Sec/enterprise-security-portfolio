@@ -1,0 +1,195 @@
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import deploy
+
+FAKE_TOOL = r'''
+import json
+import os
+import sys
+from pathlib import Path
+
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+log = Path(os.environ["FAKE_LOG"])
+override = Path.cwd() / "first_run_override.tf"
+with log.open("a") as handle:
+    handle.write(json.dumps({"tool": name, "args": args, "cwd": str(Path.cwd()), "override": override.exists()}) + "\n")
+
+if name == "terraform":
+    if args[:2] == ["version", "-json"]:
+        print(json.dumps({"terraform_version": os.environ.get("FAKE_TF_VERSION", "1.17.3")}))
+    elif args[:3] == ["output", "-raw", "backend_config"]:
+        sys.stdout.write('bucket       = "orvessa-lab-tfstate-111122223333"\nregion       = "ap-southeast-5"\nencrypt      = true\nkms_key_id   = "arn:aws:kms:ap-southeast-5:111122223333:key/abc"\nuse_lockfile = true\n')
+    sys.exit(int(os.environ.get("FAKE_TF_EXIT", "0")) if args and args[0] == "apply" else 0)
+
+if name == "aws":
+    if args[:2] == ["sts", "get-caller-identity"]:
+        arn = os.environ.get("FAKE_ARN", "arn:aws:iam::111122223333:user/lab-admin")
+        print(json.dumps({"Account": "111122223333", "Arn": arn, "UserId": "AIDAEXAMPLE"}))
+    elif args[:2] == ["account", "get-region-opt-status"]:
+        state = Path(os.environ["FAKE_REGION_FILE"])
+        print(state.read_text().strip())
+    elif args[:2] == ["account", "enable-region"]:
+        Path(os.environ["FAKE_REGION_FILE"]).write_text("ENABLED")
+    elif args[:2] == ["s3api", "head-bucket"]:
+        sys.exit(0 if os.environ.get("FAKE_BUCKET_EXISTS") == "1" else 254)
+    elif args[:2] == ["kms", "describe-key"]:
+        print("arn:aws:kms:ap-southeast-5:111122223333:key/recovered")
+    sys.exit(0)
+
+if name == "az":
+    print(json.dumps({"id": "00000000-0000-0000-0000-000000000000", "name": "lab", "tenantId": "tenant"}))
+    sys.exit(0)
+'''
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("terraform", "aws", "az"):
+        path = bin_dir / tool
+        path.write_text(f"#!{sys.executable}\n{FAKE_TOOL}")
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+    stacks = {}
+    for key in deploy.STACKS:
+        stack = tmp_path / "stacks" / key
+        stack.mkdir(parents=True)
+        stacks[key] = stack
+
+    region_file = tmp_path / "region"
+    region_file.write_text("ENABLED_BY_DEFAULT")
+    log = tmp_path / "calls.jsonl"
+
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setenv("FAKE_REGION_FILE", str(region_file))
+    monkeypatch.setattr(deploy, "STACKS", stacks)
+    monkeypatch.setattr(deploy, "BACKEND", tmp_path / "backend.hcl")
+    monkeypatch.setattr(deploy.time, "sleep", lambda seconds: None)
+
+    def calls(tool=None):
+        if not log.exists():
+            return []
+        entries = [json.loads(line) for line in log.read_text().splitlines()]
+        return [entry for entry in entries if tool is None or entry["tool"] == tool]
+
+    return {"stacks": stacks, "calls": calls, "region": region_file, "tmp": tmp_path}
+
+
+def terraform_commands(lab):
+    return [entry["args"] for entry in lab["calls"]("terraform") if entry["args"][:1] != ["version"]]
+
+
+def test_first_bootstrap_runs_locally_then_migrates_state(lab):
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 0
+    commands = terraform_commands(lab)
+    assert commands[0][:3] == ["init", "-input=false", "-reconfigure"]
+    assert commands[1][0] == "apply"
+    assert "monthly_budget_usd=250" in commands[1]
+    assert commands[2] == ["output", "-raw", "backend_config"]
+    assert "-migrate-state" in commands[3]
+    assert any(arg.startswith("-backend-config=") for arg in commands[3])
+    init_calls = [entry for entry in lab["calls"]("terraform") if entry["args"][0] == "init"]
+    assert init_calls[0]["override"] is True
+    assert init_calls[1]["override"] is False
+    assert not (lab["stacks"]["aws-bootstrap"] / deploy.OVERRIDE_NAME).exists()
+    assert "orvessa-lab-tfstate-111122223333" in deploy.BACKEND.read_text()
+
+
+def test_bootstrap_rerun_uses_existing_backend(lab):
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 0
+    commands = terraform_commands(lab)
+    assert commands[0][0] == "init" and "-reconfigure" not in commands[0]
+    assert any(arg.startswith("-backend-config=") for arg in commands[0])
+    assert all(entry["override"] is False for entry in lab["calls"]("terraform"))
+
+
+def test_lost_backend_file_is_rebuilt_from_existing_bucket(lab, monkeypatch):
+    monkeypatch.setenv("FAKE_BUCKET_EXISTS", "1")
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 0
+    text = deploy.BACKEND.read_text()
+    assert 'bucket       = "orvessa-lab-tfstate-111122223333"' in text
+    assert "key/recovered" in text
+    assert "use_lockfile = true" in text
+    assert all(entry["override"] is False for entry in lab["calls"]("terraform"))
+
+
+def test_rendered_backend_matches_bootstrap_output_format():
+    output = Path(__file__).with_name("aws").joinpath("bootstrap", "outputs.tf").read_text()
+    heredoc = output.split("<<-EOT\n", 1)[1].split("  EOT", 1)[0]
+    expected = [line.strip().split("=", 1)[0] for line in heredoc.splitlines()]
+    rendered = [line.split("=", 1)[0] for line in deploy.render_backend("BUCKET", "KEY").splitlines()]
+    assert rendered == expected
+
+
+def test_root_user_is_refused(lab, monkeypatch):
+    monkeypatch.setenv("FAKE_ARN", "arn:aws:iam::111122223333:root")
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 1
+    assert terraform_commands(lab) == []
+
+
+def test_old_terraform_is_refused(lab, monkeypatch):
+    monkeypatch.setenv("FAKE_TF_VERSION", "1.9.8")
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 1
+    assert lab["calls"]("aws") == []
+
+
+def test_disabled_home_region_is_enabled_first(lab):
+    lab["region"].write_text("DISABLED")
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 0
+    aws_commands = [entry["args"][:2] for entry in lab["calls"]("aws")]
+    assert ["account", "enable-region"] in aws_commands
+    first_terraform = next(i for i, entry in enumerate(lab["calls"]()) if entry["tool"] == "terraform" and entry["args"][0] == "init")
+    enable = next(i for i, entry in enumerate(lab["calls"]()) if entry["args"][:2] == ["account", "enable-region"])
+    assert enable < first_terraform
+
+
+def test_failed_apply_keeps_override_for_retry(lab, monkeypatch):
+    monkeypatch.setenv("FAKE_TF_EXIT", "1")
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 1
+    assert (lab["stacks"]["aws-bootstrap"] / deploy.OVERRIDE_NAME).exists()
+    assert not deploy.BACKEND.exists()
+
+
+def test_plan_only_first_run_writes_no_backend(lab):
+    assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com", "--plan-only"]) == 0
+    commands = terraform_commands(lab)
+    assert [command[0] for command in commands] == ["init", "plan"]
+    assert not deploy.BACKEND.exists()
+
+
+def test_organization_requires_bootstrap_first(lab):
+    assert deploy.main(["aws-organization", "--owner-email", "me@example.com", "--alert-email", "me@example.com"]) == 1
+    assert terraform_commands(lab) == []
+
+
+def test_organization_and_azure_use_shared_backend(lab):
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(["aws-organization", "--owner-email", "me@example.com", "--alert-email", "me@example.com"]) == 0
+    assert deploy.main([
+        "azure-foundation", "--subscription-id", "00000000-0000-0000-0000-000000000000",
+        "--budget", "100", "--alert-email", "me@example.com",
+    ]) == 0
+    applies = [entry for entry in lab["calls"]("terraform") if entry["args"][0] == "apply"]
+    assert Path(applies[0]["cwd"]) == lab["stacks"]["aws-organization"]
+    assert "owner_email=me@example.com" in applies[0]["args"]
+    assert Path(applies[1]["cwd"]) == lab["stacks"]["azure-foundation"]
+    assert "subscription_id=00000000-0000-0000-0000-000000000000" in applies[1]["args"]
+    assert any(entry["args"][:2] == ["account", "show"] for entry in lab["calls"]("az"))
+
+
+def test_stack_directories_exist():
+    for key, path in deploy.STACKS.items():
+        assert (path / "main.tf").exists(), key
+        assert (path / "versions.tf").exists(), key

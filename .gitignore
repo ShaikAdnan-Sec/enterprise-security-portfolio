@@ -23,3 +23,5 @@ market/postings/*.txt
 lab/population/output/
 .pytest_cache/
 lab/customers/output/
+*_override.tf
+lab/infrastructure/backend.hcl

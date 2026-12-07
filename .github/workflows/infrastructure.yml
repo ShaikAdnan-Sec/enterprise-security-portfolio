@@ -1,0 +1,99 @@
+name: Infrastructure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/infrastructure/**"
+      - ".github/workflows/infrastructure.yml"
+  pull_request:
+    paths:
+      - "lab/infrastructure/**"
+      - ".github/workflows/infrastructure.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TERRAFORM_VERSION: "1.17.3"
+  TFLINT_VERSION: "v0.66.0"
+  CHECKOV_VERSION: "3.4.14"
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive -diff lab/infrastructure
+
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [aws/bootstrap, aws/organization, azure/foundation]
+    defaults:
+      run:
+        working-directory: lab/infrastructure/${{ matrix.stack }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate -no-color
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: Install rulesets
+        run: tflint --init --config "$GITHUB_WORKSPACE/lab/infrastructure/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Lint every stack
+        run: |
+          status=0
+          for stack in aws/bootstrap aws/organization azure/foundation; do
+            echo "== $stack"
+            tflint --chdir "lab/infrastructure/$stack" --config "$GITHUB_WORKSPACE/lab/infrastructure/.tflint.hcl" --format compact || status=1
+          done
+          exit $status
+
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install "checkov==${CHECKOV_VERSION}"
+      - name: Lab safety checks are never accepted in the baseline
+        run: "! grep -q 'CKV_ORV_' lab/infrastructure/.checkov.baseline"
+      - name: Checkov with lab safety checks, against the accepted baseline
+        run: >-
+          checkov -d lab/infrastructure --framework terraform
+          --external-checks-dir lab/infrastructure/policies
+          --skip-path lab/infrastructure/policies/fixtures
+          --baseline lab/infrastructure/.checkov.baseline
+          --compact --quiet
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pytest "checkov==${CHECKOV_VERSION}"
+      - run: python -m pytest -q lab/infrastructure

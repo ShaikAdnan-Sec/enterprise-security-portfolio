@@ -1,0 +1,59 @@
+variable "subscription_id" {
+  description = "Azure subscription that hosts Orvessa Europe B.V."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-fA-F-]{36}$", var.subscription_id))
+    error_message = "Provide the subscription ID as a GUID."
+  }
+}
+
+variable "location" {
+  description = "Azure region for Orvessa Europe."
+  type        = string
+  default     = "westeurope"
+}
+
+variable "allowed_locations" {
+  description = "Regions where lab resources may be created."
+  type        = list(string)
+  default     = ["westeurope", "northeurope"]
+}
+
+variable "allowed_vm_skus" {
+  description = "Virtual machine sizes the lab may deploy."
+  type        = list(string)
+  default     = ["Standard_B1s", "Standard_B1ms", "Standard_B2s", "Standard_B2ms", "Standard_B2als_v2", "Standard_B2as_v2"]
+}
+
+variable "github_repository" {
+  description = "GitHub repository allowed to deploy, as owner/name."
+  type        = string
+  default     = "ShaikAdnan-Sec/enterprise-security-portfolio"
+}
+
+variable "apply_environment" {
+  description = "GitHub environment whose jobs may use the apply identity. Protect it with required reviewers in GitHub."
+  type        = string
+  default     = "azure-apply"
+}
+
+variable "monthly_budget" {
+  description = "Monthly spending limit for the subscription, in the subscription's billing currency."
+  type        = number
+
+  validation {
+    condition     = var.monthly_budget > 0
+    error_message = "The budget must be greater than zero."
+  }
+}
+
+variable "alert_email" {
+  description = "Email address that receives budget alerts."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
+    error_message = "Provide a valid email address."
+  }
+}
