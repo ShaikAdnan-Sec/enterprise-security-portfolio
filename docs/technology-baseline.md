@@ -25,7 +25,8 @@
 | Databases | PostgreSQL 18 on Amazon RDS; Azure SQL Database |
 | SIEM and EDR | Elastic Stack 9.x with Elastic Defend; Microsoft Sentinel and Defender XDR, current service |
 | Mobile | Android emulator on the newest stable API level |
-| Infrastructure as code | Terraform, Packer and Ansible, current stable releases |
+| Infrastructure as code | Terraform 1.17 with the AWS 6, AzureRM 5 and AzureAD 3 providers; Packer 1.16 with the Amazon, VMware and Windows Update plugins; Ansible, current stable release. Exact versions are pinned in the workflows and templates |
+| Infrastructure checks | TFLint, Checkov with a custom lab safety check, ShellCheck and PSScriptAnalyzer, run in CI on every change |
 | Documentation site | Zensical, the maintained successor to Material for MkDocs (which reaches end of life in May 2027), reading `mkdocs.yml` |
 
 ## Standards and frameworks

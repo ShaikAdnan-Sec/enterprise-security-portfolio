@@ -10,7 +10,7 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Market coverage | Coverage checked against real job postings at every release | `tools/market_coverage.py` with `catalog/skills.yaml` | 0 |
 | Releases | GitHub release and tag published with notes and the one-page overview PDF when a new release folder reaches main | `tools/build_release_overview.py` and the release workflow | 0 |
 | Progress tracking | Program status and README progress derived from each deliverable's status and evidence link | `tools/build_catalog.py` | 0 |
-| Infrastructure | Each zone built and destroyed with one command | Terraform per zone, Packer images, Ansible, GitHub Actions with OIDC to AWS and Azure | 1 |
+| Infrastructure | Each zone built and destroyed with one command | Terraform per zone run by [`deploy.py`](../lab/infrastructure/deploy.py) for the foundation, [Packer images](../lab/images/README.md) built through Session Manager, Ansible, GitHub Actions with OIDC to AWS and Azure | 1 |
 | Population | 3,400 Group and 180 Sendera identities, groups, service accounts and app registrations | Synthetic HR dataset generator feeding the joiner-mover-leaver automation | 1 |
 | Activity | Logons, file access, email, browsing and admin activity so telemetry looks like a working company | Scheduled user-simulation agents using PowerShell, Microsoft Graph and Playwright | 1 |
 | Blind seeding | Random selection of variant conditions with a published seed hash | Build pipeline step writing the hash to the build record | 1 |
@@ -28,5 +28,5 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Recovery | Scheduled restore tests with measured time to recover | AWS Backup restore jobs and scripted validation | 12 |
 | Intelligence | Feed ingestion, enrichment and indicator push to the SIEM | OpenCTI connectors | 13 |
 | Reporting | Reports and board packs rendered from structured findings and metrics | Findings and metrics as YAML, rendered with Pandoc | 2 onwards |
-| Cost | Nightly stop, budget alerts, cost per phase | AWS Instance Scheduler, budgets, Cost Explorer API report | 1 |
-| Safety | Builds blocked if a seeded resource is exposed beyond the allowlist | Policy-as-code check in the build pipeline | 1 |
+| Cost | Nightly stop, budget alerts, spending guardrails, cost per phase | AWS Instance Scheduler; organization, per-account and Azure budgets; service control policy limits on regions, instance sizes and fixed-cost networking; Cost Explorer API report | 1 |
+| Safety | Builds blocked if any resource accepts ingress from the whole internet | Custom Checkov check `CKV_ORV_1` in the [infrastructure workflow](../lab/infrastructure/README.md#checks); it can never be accepted in the scanner baseline | 1 |

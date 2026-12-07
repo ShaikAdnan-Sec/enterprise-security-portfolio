@@ -63,6 +63,16 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 **Exit criteria:** each zone builds from empty to working in under 90 minutes; teardown leaves no running cost except snapshots; no seeded resource is reachable outside the allowlist.
 
+**Progress:**
+
+| Deliverable | Status |
+|---|---|
+| [Synthetic workforce](lab/population/README.md) and [customer and transaction](lab/customers/README.md) datasets | Done, tested in CI |
+| [Cloud foundation](lab/infrastructure/README.md): AWS Organization, Azure subscription, budgets, tagging, guardrails, GitHub OIDC identities | Code complete and validated in CI; deploys when the lab accounts exist |
+| [Machine images](lab/images/README.md) for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Code complete and validated in CI; builds after the foundation is deployed |
+| CI for Terraform validation, policy-as-code and secret scanning | Done |
+| Zones A to D, application services, directory population, activity simulation, blind seeding | Planned |
+
 ### Phase 2 — Initial assessment (first 90 days)
 
 **Objective:** An evidence-based view of Orvessa's security posture and a roadmap the board can fund.
