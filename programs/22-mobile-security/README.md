@@ -18,21 +18,37 @@ Secure the OrvessaPay mobile app, which is the front door for most customers.
 
 ## Deliverables
 
+Progress: 0 of 7 complete.
+
 **Baseline**
 
-- Mobile threat model
-- OWASP MASVS target profile for OrvessaPay
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Mobile threat model | Planned | — |
+| OWASP MASVS target profile for OrvessaPay | Planned | — |
 
 **Advanced**
 
-- Static analysis with MobSF and manual review with jadx
-- Dynamic testing with Frida and objection against the OWASP MASTG
-- Secure storage with Android Keystore, certificate pinning, root and tamper detection, Play Integrity API
-- Mobile penetration test report
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Static analysis with MobSF and manual review with jadx | Planned | — |
+| Dynamic testing with Frida and objection against the OWASP MASTG | Planned | — |
+| Secure storage with Android Keystore, certificate pinning, root and tamper detection, Play Integrity API | Planned | — |
+| Mobile penetration test report | Planned | — |
 
 **Leadership**
 
-- Mobile release security: signing key management and pipeline controls
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Mobile release security: signing key management and pipeline controls | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- App meets its MASVS target profile with evidence
+- MobSF scan runs on every build
+- Mobile penetration test report with retest results
 
 ## Tools
 

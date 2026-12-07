@@ -21,29 +21,52 @@ Put the security baseline in place on every server, endpoint and network, and ke
 
 ## Deliverables
 
+Progress: 0 of 17 complete.
+
 **Baseline**
 
-- CIS Benchmark hardening for Windows and Linux as code, with drift detection
-- Patch management with SLAs and compliance reporting
-- EDR deployment and coverage reporting
-- Removal of legacy protocols (LLMNR, NBT-NS, NTLMv1, SMBv1) and enforcement of SMB and LDAP signing
-- Email authentication with SPF, DKIM, DMARC enforcement and MTA-STS
+| Deliverable | Status | Evidence |
+|---|---|---|
+| CIS Benchmark hardening for Windows and Linux as code, with drift detection | Planned | — |
+| Patch management with SLAs and compliance reporting | Planned | — |
+| EDR deployment and coverage reporting | Planned | — |
+| Removal of legacy protocols (LLMNR, NBT-NS, NTLMv1, SMBv1) and enforcement of SMB and LDAP signing | Planned | — |
+| Email authentication with SPF, DKIM, DMARC enforcement and MTA-STS | Planned | — |
 
 **Advanced**
 
-- Firewall rule review and segmentation enforcement
-- Network security monitoring sensors with Zeek and Suricata
-- Zero trust network access replacing exposed RDP and VPN appliances
-- Protective DNS and egress filtering
-- Unsupported system containment plan for Windows 10, Server 2012 R2 and Server 2016
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Firewall rule review and segmentation enforcement | Planned | — |
+| Network security monitoring sensors with Zeek and Suricata | Planned | — |
+| Zero trust network access replacing exposed RDP and VPN appliances | Planned | — |
+| Protective DNS and egress filtering | Planned | — |
+| Legacy dependency containment standard for applications that still require NTLM or other legacy protocols | Planned | — |
+| Email security with Defender for Office 365: anti-phishing, Safe Links and Safe Attachments | Planned | — |
+| Endpoint platform security: Secure Boot, TPM, BitLocker, Credential Guard and Attack Surface Reduction rules | Planned | — |
+| Android device management with Intune | Planned | — |
+| Network access control design with 802.1X and EAP-TLS using certificates from AD CS | Planned | — |
+| Browser security baseline and extension control | Planned | — |
 
 **Leadership**
 
-- Infrastructure security standards and exception handling
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Infrastructure security standards and exception handling | Planned | — |
+| Virtualisation platform security standard covering VMware ESXi and Hyper-V | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- CIS Controls IG1 safeguards met in all zones
+- EDR on at least 98% of supported devices
+- At least 95% of critical patches applied within SLA
+- DMARC enforced at p=reject
 
 ## Tools
 
-Ansible, ansible-lockdown CIS roles, Packer, Windows LAPS, Elastic Defend, OPNsense, Zeek, Suricata, Cloudflare Zero Trust, parsedmarc
+Ansible, ansible-lockdown CIS roles, Packer, Windows LAPS, Elastic Defend, OPNsense, Zeek, Suricata, Cloudflare Zero Trust, parsedmarc, Microsoft Defender for Office 365, Intune, FreeRADIUS
 
 ## Automation
 
@@ -54,8 +77,8 @@ Ansible, ansible-lockdown CIS roles, Packer, Windows LAPS, Elastic Defend, OPNse
 
 | Role in program | Conditions |
 |---|---|
-| Finds | — |
-| Fixes | SC-07, SC-14, SC-17, SC-19, SC-23, SC-24, SC-25, SC-26, SC-27, SC-38, SC-39, SC-56, SC-58 |
+| Finds | SC-85 |
+| Fixes | SC-07, SC-14, SC-17, SC-19, SC-23, SC-24, SC-25, SC-26, SC-27, SC-38, SC-39, SC-56, SC-58, SC-85 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

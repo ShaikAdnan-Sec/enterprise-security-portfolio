@@ -120,8 +120,50 @@ Templates: [finding](templates/finding.md), [report](templates/report.md), [inci
 
 ## 10. Classification
 
-All documents carry the label **Fictional — Portfolio**. In the narrative, Orvessa's internal classification scheme (Public, Internal, Confidential, Restricted) is defined by [program 10](../programs/10-data-security-and-cryptography/) and applied in document control tables.
+All documents carry the label **Fictional — Portfolio**. In the narrative, Orvessa's internal classification scheme (Public, Internal, Confidential, Restricted) is defined by [program 10](../programs/10-data-security-and-cryptography/README.md) and applied in document control tables.
 
 ## 11. Releases
 
-Each completed phase is published as a GitHub release with a changelog listing new deliverables, findings closed and coverage changes.
+Each completed phase is published as a GitHub release containing:
+
+| Item | Purpose |
+|---|---|
+| Changelog | New deliverables, findings closed, coverage changes, spend for the phase |
+| Retrospective | What worked, what did not, what would be done differently — written in the author's own voice |
+| Portfolio kit | CV bullet points, a LinkedIn summary and a one-page PDF overview of what the phase demonstrates |
+| Large evidence | Packet captures, memory images and exports too large for git, attached as release assets with a SHA-256 manifest committed to the repository |
+
+## 12. Presentation
+
+The repository is read by people with very different amounts of time. Every artifact is written so a reader gets value at three depths: ten seconds, two minutes, and full review.
+
+| Rule | Detail |
+|---|---|
+| Two voices, clearly separated | **Portfolio voice** (README, `docs/`, `lab/`, case study introductions) explains what is being demonstrated and why. **In-universe voice** (everything under a program's `reports/`, `policies/` and `runbooks/`) is written as Orvessa's own internal documents, with Orvessa document control headers |
+| "What this demonstrates" box | Every report, case study and major deliverable opens with an admonition listing the skills shown, the standards applied and where the evidence is |
+| Visuals | Every case study has an Attack Flow diagram, an incident timeline and annotated screenshots; every program has at least one architecture or data-flow diagram rendered from code |
+| Demonstration videos | Every case study has a narrated walkthrough of three to five minutes, linked from the case study |
+| Branded PDFs | Flagship reports (assessment, penetration test, incident reports, board pack) are also published as PDFs rendered from Markdown with the Orvessa report template |
+| Documentation site | The repository is published as a searchable site with GitHub Pages; GitHub is the source, the site is the reading experience |
+| Accessibility | Every image has alt text; colour is never the only way information is shown |
+| Fictional branding | Orvessa's logo and colours are original; no real organisation's name or branding appears in any lure, document or screenshot |
+
+The "What this demonstrates" box uses this form:
+
+```markdown
+!!! abstract "What this demonstrates"
+    - **Skills:** Active Directory attack-path analysis, Kerberos abuse detection
+    - **Standards:** MITRE ATT&CK v18, NIST CSF 2.0 PR.AA
+    - **Evidence:** BloodHound exports, detection test results, retest report
+```
+
+## 13. Repository hygiene
+
+| Practice | Reason |
+|---|---|
+| Signed commits on `main` | Proves authorship of security work |
+| Branch protection with required checks | Generated files, links and secret scanning must pass before merge |
+| Renovate for dependency updates | Keeps every pinned version current |
+| GitHub secret scanning and push protection enabled | Stops credentials reaching the history |
+| Private vulnerability reporting enabled | Matches [SECURITY.md](../SECURITY.md) |
+| Repository topics and social preview image set | The repository is findable and presents well when shared |

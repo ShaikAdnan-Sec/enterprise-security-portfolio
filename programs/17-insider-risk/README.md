@@ -21,19 +21,35 @@ Detect and manage harm from people who already have legitimate access.
 
 ## Deliverables
 
+Progress: 0 of 5 complete.
+
 **Baseline**
 
-- Insider risk program charter agreed with HR and Legal
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Insider risk program charter agreed with HR and Legal | Planned | — |
 
 **Advanced**
 
-- Behavioural indicators and data sources, including HR leaver signals
-- Detections for data exfiltration and privilege misuse
-- Investigation procedure that respects privacy obligations
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Behavioural indicators and data sources, including HR leaver signals | Planned | — |
+| Detections for data exfiltration and privilege misuse | Planned | — |
+| Investigation procedure that respects privacy obligations | Planned | — |
 
 **Leadership**
 
-- Simulated insider cases and program metrics
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Simulated insider cases and program metrics | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- At least three insider detections tested
+- Investigation procedure approved by the HR and Legal roles
+- CS-08 published
 
 ## Tools
 

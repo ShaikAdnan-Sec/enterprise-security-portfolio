@@ -21,25 +21,42 @@ Govern Orvessa's use of AI and protect its AI systems from attack and misuse.
 
 ## Deliverables
 
+Progress: 0 of 8 complete.
+
 **Baseline**
 
-- AI use policy and AI system inventory
+| Deliverable | Status | Evidence |
+|---|---|---|
+| AI use policy and AI system inventory | Planned | — |
 
 **Advanced**
 
-- Risk assessment and DPIA of the support assistant
-- LLM red teaming against the OWASP Top 10 for LLM Applications 2025 and MITRE ATLAS
-- Guardrails, prompt injection defences, least-privilege tool access and human confirmation for sensitive actions
-- Monitoring and logging of AI interactions into the SIEM
-- Automated adversarial test suite run on every change to the assistant
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Risk assessment and DPIA of the support assistant | Planned | — |
+| LLM red teaming against the OWASP Top 10 for LLM Applications 2025, the OWASP Top 10 for Agentic Applications 2026 and MITRE ATLAS | Planned | — |
+| Guardrails, prompt injection defences, least-privilege tool access and human confirmation for sensitive actions | Planned | — |
+| Monitoring and logging of AI interactions into the SIEM | Planned | — |
+| Automated adversarial test suite run on every change to the assistant | Planned | — |
+| Agentic AI security: MCP tool permissions, tool poisoning tests and agent identity | Planned | — |
 
 **Leadership**
 
-- AI governance aligned to ISO/IEC 42001, NIST AI RMF and the EU AI Act
+| Deliverable | Status | Evidence |
+|---|---|---|
+| AI governance aligned to ISO/IEC 42001, NIST AI RMF and the EU AI Act | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Assistant passes an adversarial suite of at least 200 cases in CI
+- Every agent tool call authorised and logged
+- AI system inventory complete
 
 ## Tools
 
-garak, PyRIT, promptfoo, NeMo Guardrails, Llama Guard
+garak, PyRIT, promptfoo, NeMo Guardrails, Llama Guard, Model Context Protocol (MCP) test harness
 
 ## Automation
 
@@ -49,8 +66,8 @@ garak, PyRIT, promptfoo, NeMo Guardrails, Llama Guard
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-36, SC-69, SC-70, SC-71 |
-| Fixes | SC-36, SC-69, SC-70, SC-71 |
+| Finds | SC-36, SC-69, SC-70, SC-71, SC-82 |
+| Fixes | SC-36, SC-69, SC-70, SC-71, SC-82 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

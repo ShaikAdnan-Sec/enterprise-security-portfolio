@@ -21,22 +21,38 @@ Run security as a business function through strategy, investment, program govern
 
 ## Deliverables
 
+Progress: 0 of 8 complete.
+
 **Baseline**
 
-- Security program portfolio with dependencies, milestones and status reporting
-- Security knowledge base and documentation governance
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Security program portfolio with dependencies, milestones and status reporting | Planned | — |
+| Security knowledge base and documentation governance | Planned | — |
 
 **Advanced**
 
-- Security operating model and RACI across security, IT, engineering and business
-- KPI and KRI framework with automated data collection
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Security operating model and RACI across security, IT, engineering and business | Planned | — |
+| KPI and KRI framework with automated data collection | Planned | — |
 
 **Leadership**
 
-- Three-year security strategy aligned to business objectives
-- Budget and investment case using FAIR risk quantification
-- Quarterly board pack
-- CSF 2.0 reassessment comparing final state with the Phase 2 baseline
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Three-year security strategy aligned to business objectives | Planned | — |
+| Budget and investment case using FAIR risk quantification | Planned | — |
+| Quarterly board pack | Planned | — |
+| CSF 2.0 reassessment comparing final state with the Phase 2 baseline | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Board pack generated from live metrics, not typed figures
+- Top five risks quantified with FAIR as loss ranges
+- CSF 2.0 current and target profiles compared category by category
 
 ## Tools
 

@@ -20,20 +20,36 @@ Bring building systems, cameras, access control and payment terminals under secu
 
 ## Deliverables
 
+Progress: 0 of 6 complete.
+
 **Baseline**
 
-- Inventory of OT and IoT devices
-- Physical security standard covering data centre access, visitors and secure disposal
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Inventory of OT and IoT devices | Planned | — |
+| Physical security standard covering data centre access, visitors and secure disposal | Planned | — |
 
 **Advanced**
 
-- OT and IoT network segmentation
-- Passive monitoring of BACnet and Modbus with Zeek and CISA ICSNPP parsers
-- Security requirements for OT and IoT procurement aligned to IEC 62443 and NIST SP 800-82r3
+| Deliverable | Status | Evidence |
+|---|---|---|
+| OT and IoT network segmentation | Planned | — |
+| Passive monitoring of BACnet and Modbus with Zeek and CISA ICSNPP parsers | Planned | — |
+| Security requirements for OT and IoT procurement aligned to IEC 62443 and NIST SP 800-82r3 | Planned | — |
 
 **Leadership**
 
-- OT and IoT incident playbook
+| Deliverable | Status | Evidence |
+|---|---|---|
+| OT and IoT incident playbook | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- OT and IoT devices discovered passively and inventoried
+- OT segment isolation validated by test
+- Physical security standard published with the visitor process
 
 ## Tools
 

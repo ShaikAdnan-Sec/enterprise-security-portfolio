@@ -21,22 +21,39 @@ Protect Orvessa's payment flows and customers from fraud, account takeover and a
 
 ## Deliverables
 
+Progress: 0 of 9 complete.
+
 **Baseline**
 
-- Payment fraud risk assessment
-- Fraud incident playbook
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Payment fraud risk assessment | Planned | — |
+| Fraud incident playbook | Planned | — |
 
 **Advanced**
 
-- Transaction monitoring rules and anomaly detection on synthetic PaySim-style transaction data
-- Account takeover defences with device binding and risk-based authentication
-- Money mule detection with graph analytics
-- Payment card and terminal security: EMV, 3-D Secure and PCI PIN key management
-- Business logic abuse controls for promotions, refunds and race conditions
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Transaction monitoring rules and anomaly detection on synthetic PaySim-style transaction data | Planned | — |
+| Account takeover defences with device binding and risk-based authentication | Planned | — |
+| Money mule detection with graph analytics | Planned | — |
+| Payment card and terminal security: EMV, 3-D Secure and PCI PIN key management | Planned | — |
+| Business logic abuse controls for promotions, refunds and race conditions | Planned | — |
+| Call-back verification for payment detail changes, resistant to voice and video deepfakes | Planned | — |
 
 **Leadership**
 
-- Fraud metrics and fraud-cyber fusion operating model
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Fraud metrics and fraud-cyber fusion operating model | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Fraud model evaluated with precision and recall on labelled synthetic data
+- Account takeover defences stop a replay of CS-07
+- Mule detection graph analysis published
 
 ## Tools
 
@@ -50,8 +67,8 @@ Python, pandas, scikit-learn, Neo4j, Elastic Security, Keycloak
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-66, SC-67, SC-68 |
-| Fixes | SC-35, SC-66, SC-67, SC-68 |
+| Finds | SC-66, SC-67, SC-68, SC-83 |
+| Fixes | SC-35, SC-66, SC-67, SC-68, SC-83 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

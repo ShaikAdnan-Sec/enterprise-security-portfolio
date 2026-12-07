@@ -21,23 +21,39 @@ Control the risk that vendors, acquisitions and software dependencies bring into
 
 ## Deliverables
 
+Progress: 0 of 9 complete.
+
 **Baseline**
 
-- Vendor inventory and criticality tiering
-- Due diligence questionnaire based on CSA CAIQ and evidence review process
-- Contract security clauses including right to audit and breach notification
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Vendor inventory and criticality tiering | Planned | — |
+| Due diligence questionnaire based on CSA CAIQ and evidence review process | Planned | — |
+| Contract security clauses including right to audit and breach notification | Planned | — |
 
 **Advanced**
 
-- DORA register of information for ICT third-party providers
-- Continuous vendor monitoring
-- Software supply chain intake using SBOMs, OpenSSF Scorecard and an open source policy
-- Third-party remote access redesign with session recording
+| Deliverable | Status | Evidence |
+|---|---|---|
+| DORA register of information for ICT third-party providers | Planned | — |
+| Continuous vendor monitoring | Planned | — |
+| Software supply chain intake using SBOMs, OpenSSF Scorecard and an open source policy | Planned | — |
+| Third-party remote access redesign with session recording | Planned | — |
 
 **Leadership**
 
-- M&A security due diligence report for Sendera Microlend
-- Concentration and exit-strategy analysis for critical ICT providers
+| Deliverable | Status | Evidence |
+|---|---|---|
+| M&A security due diligence report for Sendera Microlend | Planned | — |
+| Concentration and exit-strategy analysis for critical ICT providers | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Every critical vendor tiered, assessed and contract-reviewed
+- DORA register of information complete for Orvessa Europe
+- Every new software dependency gated by Scorecard and SBOM checks
 
 ## Tools
 

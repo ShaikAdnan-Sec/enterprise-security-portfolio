@@ -21,23 +21,44 @@ Give Orvessa one information security management system that ties every program 
 
 ## Deliverables
 
+Progress: 0 of 13 complete.
+
 **Baseline**
 
-- Policy framework of policies, standards and procedures mapped to controls
-- Enterprise cyber risk register with risk acceptance workflow and exception process
-- Regulatory obligations register covering RMiT, Act 854, PDPA, PCI DSS v4.0.1, PCI PIN, SWIFT CSCF, MAS notices, GDPR and DORA
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Policy framework of policies, standards and procedures mapped to controls | Planned | — |
+| Enterprise cyber risk register with risk acceptance workflow and exception process | Planned | — |
+| Regulatory obligations register covering RMiT, Act 854, PDPA, PCI DSS v4.0.1, PCI PIN, SWIFT CSCF, MAS notices, GDPR and DORA | Planned | — |
+| Log retention and legal hold standard | Planned | — |
 
 **Advanced**
 
-- ISMS scope and ISO/IEC 27001:2022 Statement of Applicability
-- PCI DSS cardholder data environment scoping and segmentation validation
-- Continuous control monitoring with automated evidence collection and OSCAL control catalogues
-- Internal audit programme with control testing workpapers
+| Deliverable | Status | Evidence |
+|---|---|---|
+| ISMS scope and ISO/IEC 27001:2022 Statement of Applicability | Planned | — |
+| PCI DSS cardholder data environment scoping and segmentation validation | Planned | — |
+| Continuous control monitoring with automated evidence collection and OSCAL control catalogues | Planned | — |
+| Internal audit programme with control testing workpapers | Planned | — |
+| SOC 2 Type II readiness for the merchant API | Planned | — |
+| IT general controls testing for financial reporting systems | Planned | — |
 
 **Leadership**
 
-- System security plans and authorisation decisions for crown-jewel systems
-- Unified control framework mapping one control set to every obligation
+| Deliverable | Status | Evidence |
+|---|---|---|
+| System security plans and authorisation decisions for crown-jewel systems | Planned | — |
+| Unified control framework mapping one control set to every obligation | Planned | — |
+| Cyber insurance requirements and renewal questionnaire | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Statement of Applicability justifies all 93 Annex A controls
+- Every obligation in the register maps to at least one control with evidence
+- At least 80% of technical controls have automated evidence
+- Internal audit completed with findings tracked to closure
 
 ## Tools
 

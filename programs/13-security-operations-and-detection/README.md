@@ -21,29 +21,46 @@ Detect, triage and contain attacks against Orvessa quickly, with detections mana
 
 ## Deliverables
 
+Progress: 0 of 11 complete.
+
 **Baseline**
 
-- Log source onboarding standard and ingestion pipeline normalised to OCSF and ECS
-- Elastic Security SIEM and Elastic Defend EDR
-- Triage runbooks and alert severity model
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Log source onboarding standard and ingestion pipeline normalised to OCSF and ECS | Planned | — |
+| Elastic Security SIEM and Elastic Defend EDR | Planned | — |
+| Triage runbooks and alert severity model | Planned | — |
 
 **Advanced**
 
-- Detection-as-code repository: Sigma rules converted with pySigma to Elastic, Sentinel KQL and Splunk SPL, tested in CI
-- Detection coverage map against MITRE ATT&CK
-- Microsoft Sentinel and Defender XDR for Orvessa Europe and Microsoft 365
-- SOAR enrichment and containment playbooks
-- Deception with canary tokens and honey accounts
-- Threat hunting program with documented hypotheses
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Detection-as-code repository: Sigma rules converted with pySigma to Elastic, Sentinel KQL and Splunk SPL, tested in CI | Planned | — |
+| Detection coverage mapped to MITRE ATT&CK v18 Detection Strategies and Analytics | Planned | — |
+| Microsoft Sentinel and Defender XDR for Orvessa Europe and Microsoft 365 | Planned | — |
+| SOAR enrichment and containment playbooks | Planned | — |
+| Deception with canary tokens and honey accounts | Planned | — |
+| Threat hunting program with documented hypotheses | Planned | — |
 
 **Leadership**
 
-- SOC metrics: time to detect, time to respond, true positive rate, coverage
-- SIEM federation design across Elastic and Sentinel
+| Deliverable | Status | Evidence |
+|---|---|---|
+| SOC metrics: time to detect, time to respond, true positive rate, coverage | Planned | — |
+| SIEM federation design across Elastic and Sentinel | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- At least 60 tested detections covering the priority techniques, each passing in Elastic, Sentinel and Splunk
+- Detection CI green on every change
+- Time to detect measured for every case study
+- At least five SOAR playbooks in use
 
 ## Tools
 
-Elastic Security, Elastic Defend, Microsoft Sentinel, Microsoft Defender XDR, Splunk, Sigma, pySigma, Atomic Red Team, Zeek, Suricata, Vector, Shuffle, Thinkst Canarytokens, Jupyter
+Elastic Security, Elastic Defend, Microsoft Sentinel, Microsoft Defender XDR, Splunk, Sigma, pySigma, Atomic Red Team, Zeek, Suricata, Vector, Shuffle, Thinkst Canarytokens, Jupyter, ATT&CK v18 Detection Strategies
 
 ## Automation
 

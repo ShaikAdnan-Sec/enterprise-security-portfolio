@@ -41,7 +41,9 @@ ZONES = {
     "C": "Zone C — OrvessaPay", "D": "Zone D — Orvessa Europe",
 }
 
-LEVELS = [("B", "Baseline"), ("A", "Advanced"), ("L", "Leadership")]
+LEVEL_NAMES = ["Baseline", "Advanced", "Leadership"]
+
+STATUSES = {"planned": "Planned", "in-progress": "In progress", "done": "Done"}
 
 
 def load(name):
@@ -84,11 +86,17 @@ def validate(programs, roles, jobs, scenarios, cases):
             if d not in CISSP:
                 errors.append(f"{p['num']}: unknown CISSP domain {d}")
         for d in p["deliverables"]:
-            if d[:3] not in ("B: ", "A: ", "L: "):
-                errors.append(f"{p['num']}: deliverable missing level prefix: {d}")
-        levels = {d[0] for d in p["deliverables"]}
-        if not {"B", "A", "L"} <= levels:
+            if d.get("level") not in LEVEL_NAMES:
+                errors.append(f"{p['num']}: deliverable has an invalid level: {d.get('item')}")
+            if d.get("status") not in STATUSES:
+                errors.append(f"{p['num']}: deliverable has an invalid status: {d.get('item')}")
+            if d.get("status") == "done" and not d.get("evidence"):
+                errors.append(f"{p['num']}: completed deliverable needs an evidence link: {d.get('item')}")
+        levels = {d["level"] for d in p["deliverables"]}
+        if not set(LEVEL_NAMES) <= levels:
             errors.append(f"{p['num']}: needs Baseline, Advanced and Leadership deliverables")
+        if not p.get("done"):
+            errors.append(f"{p['num']}: needs a definition of done")
         if not any(p["num"] in s["found"] + s["fixed"] for s in scenarios):
             errors.append(f"{p['num']}: no seeded condition exercises this program")
         if not any(p["num"] in j["programs"] for j in jobs):
@@ -117,11 +125,26 @@ def validate(programs, roles, jobs, scenarios, cases):
         for n in j["programs"]:
             if n not in nums:
                 errors.append(f"{j['title']}: unknown program {n}")
+    for s in load("skills.yaml"):
+        for n in s["programs"]:
+            if n not in nums:
+                errors.append(f"skill {s['skill']}: unknown program {n}")
+        if not s["aliases"]:
+            errors.append(f"skill {s['skill']}: needs at least one alias")
     return errors
 
 
+def program_status(p):
+    states = {d["status"] for d in p["deliverables"]}
+    if states == {"done"}:
+        return "Done"
+    if states & {"done", "in-progress"}:
+        return "In progress"
+    return "Planned"
+
+
 def program_link(p, prefix):
-    return f"[{p['num']} — {p['title']}]({prefix}programs/{folder(p)}/)"
+    return f"[{p['num']} — {p['title']}]({prefix}programs/{folder(p)}/README.md)"
 
 
 def write(out, rel, text):
@@ -135,19 +158,27 @@ def render_program(p, roles, jobs, scenarios, cases):
     role_by_id = {r["id"]: r for r in roles}
     L = [f"# {p['num']} — {p['title']}", "",
          "| Field | Value |", "|---|---|",
-         f"| Phase | {p['phase']} |", "| Status | Planned |",
+         f"| Phase | {p['phase']} |", f"| Status | {program_status(p)} |",
          "| CISSP domains | " + ", ".join(f"{d}. {CISSP[d]}" for d in p["cissp"]) + " |", "",
          "## Purpose", "", p["purpose"], "",
          "## Scope", "", "| Zone | Scope |", "|---|---|"]
     for z in "ABCD":
         if z in p["zones"]:
             L.append(f"| {ZONES[z]} | {p['zones'][z]} |")
-    L += ["", "## Deliverables", ""]
-    for code, name in LEVELS:
-        items = [d[3:] for d in p["deliverables"] if d[0] == code]
+    done_count = sum(1 for d in p["deliverables"] if d["status"] == "done")
+    L += ["", "## Deliverables", "",
+          f"Progress: {done_count} of {len(p['deliverables'])} complete.", ""]
+    for name in LEVEL_NAMES:
+        items = [d for d in p["deliverables"] if d["level"] == name]
         if items:
-            L += [f"**{name}**", ""] + [f"- {x}" for x in items] + [""]
-    L += ["## Tools", "", ", ".join(p["tools"]), "", "## Automation", ""]
+            L += [f"**{name}**", "", "| Deliverable | Status | Evidence |", "|---|---|---|"]
+            for d in items:
+                ev = f"[Evidence]({d['evidence']})" if d.get("evidence") else "—"
+                L.append(f"| {d['item']} | {STATUSES[d['status']]} | {ev} |")
+            L.append("")
+    L += ["## Definition of done", "", "The program is complete when all of these are true and evidenced:", ""]
+    L += [f"- {x}" for x in p["done"]]
+    L += ["", "## Tools", "", ", ".join(p["tools"]), "", "## Automation", ""]
     L += [f"- {a}" for a in p["automation"]]
     finds = [s for s in scenarios if p["num"] in s["found"]]
     fixes = [s for s in scenarios if p["num"] in s["fixed"]]
@@ -256,54 +287,26 @@ def render_cases(programs, cases):
 
 def render_readme(programs, roles, jobs, scenarios, cases):
     direct = sum(1 for r in roles if r["depth"] == "Direct")
-    L = ["# Enterprise Security Portfolio — Orvessa Financial Group", "",
-         "A complete enterprise security function, built and run end to end on a fictional financial services group.", "",
-         "**Author:** Shaik Adnan", "",
-         "## What this is", "",
-         "Orvessa Financial Group is a payments, e-wallet and lending company with ~3,400 staff across Malaysia, Singapore and the "
-         "Netherlands. It has a mature-on-paper corporate estate, a newly acquired subsidiary with almost no controls, a cloud-native "
-         "consumer app, and an EU subsidiary on a different cloud. It is fictional, but everything in it is built for real: "
-         "infrastructure as code, real attacks, real detections, real incidents, and the documentation a security function produces "
-         "around all of it.", "",
-         "## Start here", "",
-         "| If you want to see | Go to |", "|---|---|",
-         "| A complete attack, detection and response story | [Case studies](case-studies/README.md) |",
-         "| Evidence for a specific job role | [Job role coverage](docs/coverage/job-roles.md) |",
-         "| The company and its environment | [Company profile](company/company-profile.md) and [IT environment](company/it-environment.md) |",
-         "| How the work is planned | [Roadmap](ROADMAP.md) |", "",
-         "## The company", "",
-         "| Zone | Environment | Maturity |", "|---|---|---|",
-         "| A | Orvessa Group corporate, payments and data centre | Mature on paper, gaps in practice |",
-         "| B | Sendera Microlend, acquired 2026 | Minimal controls |",
-         "| C | OrvessaPay on AWS | Modern, cloud-native |",
-         "| D | Orvessa Europe B.V. on Azure | Cloud-first, DORA-regulated, Microsoft security stack |", "",
-         "## Programs", "",
-         "Each program has Baseline, Advanced and Leadership deliverables, so every domain is covered from the fundamentals to senior-level work.", "",
-         "| # | Program | Phase | CISSP domains | Status |", "|---|---|---|---|---|"]
+    total = sum(len(p["deliverables"]) for p in programs)
+    done = sum(1 for p in programs for d in p["deliverables"] if d["status"] == "done")
+    rows = ["| # | Program | Phase | CISSP domains | Progress | Status |", "|---|---|---|---|---|---|"]
     for p in programs:
-        L.append(f"| [{p['num']}](programs/{folder(p)}/) | {p['title']} | {p['phase']} | {', '.join(str(d) for d in p['cissp'])} | Planned |")
-    L += ["", "## Coverage", "",
-          "| Framework | Coverage | Detail |", "|---|---|---|",
-          f"| NICE Framework work roles | {len(roles)} of {len(roles)} ({direct} direct, {len(roles) - direct} partial) | [NICE coverage](docs/coverage/nice.md) |",
-          "| CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |",
-          f"| Job roles | {len(jobs)} common security job titles | [Job role coverage](docs/coverage/job-roles.md) |",
-          f"| Seeded conditions | {len(scenarios)} conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |",
-          f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |", "",
-          "## How it is built", "",
-          "| Document | Contents |", "|---|---|",
-          "| [Roadmap](ROADMAP.md) | Phases, effort estimates, releases and exit criteria |",
-          "| [Documentation standard](docs/documentation-standard.md) | Folder layout, identifiers, framework mapping, ratings, evidence rules |",
-          "| [Tooling strategy](docs/tooling-strategy.md) | Tools used, why, and their commercial equivalents |",
-          "| [Automation](docs/automation.md) | Everything automated, from building the company to reporting |",
-          "| [Safety and rules of engagement](docs/safety-and-rules-of-engagement.md) | Limits that keep the lab legal and contained |",
-          "| [Lab architecture](lab/architecture.md) | How Orvessa runs across a laptop, AWS and Azure, with cost controls |",
-          "| [Scenario design](lab/scenario-design.md) | How weaknesses are seeded, including blind seeding |",
-          "| [Templates](docs/templates/) | Report, finding, runbook, ADR, policy, incident and detection templates |", "",
-          "## Status", "",
-          "Phase 0 (Foundation) is complete. Phase 1 (Build the company) is next.", "",
-          "## Licence", "",
-          "Code is licensed under the [MIT License](LICENSE). Documentation is licensed under [CC BY 4.0](LICENSE-docs.md).", ""]
-    return "\n".join(L)
+        pd = sum(1 for d in p["deliverables"] if d["status"] == "done")
+        rows.append(f"| [{p['num']}](programs/{folder(p)}/README.md) | {p['title']} | {p['phase']} | "
+                    f"{', '.join(str(d) for d in p['cissp'])} | {pd}/{len(p['deliverables'])} | {program_status(p)} |")
+    coverage = ["| Framework | Coverage | Detail |", "|---|---|---|",
+                f"| NICE Framework work roles | {len(roles)} of {len(roles)} ({direct} direct, {len(roles) - direct} partial) | [NICE coverage](docs/coverage/nice.md) |",
+                "| CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |",
+                f"| Job roles | {len(jobs)} common security job titles | [Job role coverage](docs/coverage/job-roles.md) |",
+                f"| Seeded conditions | {len(scenarios)} conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |",
+                f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |"]
+    with open(os.path.join(ROOT, "tools", "templates", "README.md.tmpl"), encoding="utf-8") as f:
+        text = f.read()
+    return (text.replace("{{programs_table}}", "\n".join(rows))
+                .replace("{{coverage_table}}", "\n".join(coverage))
+                .replace("{{deliverables_done}}", str(done))
+                .replace("{{deliverables_total}}", str(total))
+                .replace("{{program_count}}", str(len(programs))))
 
 
 def generate(out):

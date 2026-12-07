@@ -5,7 +5,10 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Area | What is automated | How | Phase |
 |---|---|---|---|
 | Repository | Catalog-driven docs, generated-file check, link check, secret scanning | `tools/build_catalog.py`, GitHub Actions, lychee, Gitleaks | 0 |
-| Documentation site | Repository published as a searchable site | MkDocs Material built and deployed to GitHub Pages by GitHub Actions | 1 |
+| Documentation site | Repository published as a searchable site | `tools/build_site.py` and Zensical (the maintained successor to Material for MkDocs), built in strict mode and deployed to GitHub Pages by GitHub Actions | 0 |
+| Dependency currency | Pinned versions of providers, images, packages and actions kept current | Renovate weekly pull requests | 0 |
+| Market coverage | Coverage checked against real job postings at every release | `tools/market_coverage.py` with `catalog/skills.yaml` | 0 |
+| Progress tracking | Program status and README progress derived from each deliverable's status and evidence link | `tools/build_catalog.py` | 0 |
 | Infrastructure | Each zone built and destroyed with one command | Terraform per zone, Packer images, Ansible, GitHub Actions with OIDC to AWS and Azure | 1 |
 | Population | 3,400 Group and 180 Sendera identities, groups, service accounts and app registrations | Synthetic HR dataset generator feeding the joiner-mover-leaver automation | 1 |
 | Activity | Logons, file access, email, browsing and admin activity so telemetry looks like a working company | Scheduled user-simulation agents using PowerShell, Microsoft Graph and Playwright | 1 |

@@ -21,21 +21,37 @@ Define how Orvessa's systems should be built so that security is designed in rat
 
 ## Deliverables
 
+Progress: 0 of 7 complete.
+
 **Baseline**
 
-- Network segmentation design for Group, Sendera, OrvessaPay, Orvessa Europe and the CDE
-- Security requirements catalogue for new systems
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Network segmentation design for Group, Sendera, OrvessaPay, Orvessa Europe and the CDE | Planned | — |
+| Security requirements catalogue for new systems | Planned | — |
 
 **Advanced**
 
-- Enterprise security reference architecture as C4 diagrams in code
-- Architecture decision records
-- Security design reviews and threat models for new projects
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Enterprise security reference architecture as C4 diagrams in code | Planned | — |
+| Architecture decision records | Planned | — |
+| Security design reviews and threat models for new projects | Planned | — |
 
 **Leadership**
 
-- Zero trust target architecture and migration plan
-- Emerging technology evaluations
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Zero trust target architecture and migration plan | Planned | — |
+| Emerging technology evaluations | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Every crown jewel has a current C4 diagram and threat model
+- At least ten architecture decision records for major decisions
+- Zero trust migration plan with dated milestones
 
 ## Tools
 

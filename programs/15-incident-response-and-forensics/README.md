@@ -21,22 +21,38 @@ Handle serious incidents in a controlled way, meet notification duties and learn
 
 ## Deliverables
 
+Progress: 0 of 8 complete.
+
 **Baseline**
 
-- Incident response plan and severity matrix
-- Playbooks for ransomware, business email compromise, cloud credential compromise, insider data theft, DDoS and third-party breach
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Incident response plan aligned to NIST SP 800-61r3, with severity matrix | Planned | — |
+| Playbooks for ransomware, business email compromise, cloud credential compromise, insider data theft, DDoS and third-party breach | Planned | — |
 
 **Advanced**
 
-- Full incident case studies with timelines, forensics and post-incident reviews
-- Disk, memory, Microsoft 365 and cloud forensic procedures with chain of custody
-- Case management in DFIR-IRIS
-- Notification decision trees for BNM, NACSA, PDPA, MAS, GDPR and DORA
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Full incident case studies with timelines, forensics and post-incident reviews | Planned | — |
+| Disk, memory, Microsoft 365 and cloud forensic procedures with chain of custody | Planned | — |
+| Case management in DFIR-IRIS | Planned | — |
+| Notification decision trees for BNM, NACSA, PDPA, MAS, GDPR and DORA | Planned | — |
 
 **Leadership**
 
-- Executive tabletop exercise and crisis communications plan
-- Law enforcement liaison and evidence handling procedure
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Executive tabletop exercise and crisis communications plan | Planned | — |
+| Law enforcement liaison and evidence handling procedure | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Every case study has an incident report that meets its regulatory timelines
+- Forensic procedures tested on Windows, Linux, Microsoft 365, AWS and Azure
+- Executive tabletop held with an after-action report
 
 ## Tools
 

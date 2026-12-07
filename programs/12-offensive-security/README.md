@@ -21,23 +21,39 @@ Test Orvessa the way real attackers would and turn every result into a fix or a 
 
 ## Deliverables
 
+Progress: 0 of 9 complete.
+
 **Baseline**
 
-- Rules of engagement and test plans following PTES, OWASP WSTG and NIST SP 800-115
-- External penetration test
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Rules of engagement and test plans following PTES, OWASP WSTG and NIST SP 800-115 | Planned | — |
+| External penetration test | Planned | — |
 
 **Advanced**
 
-- Internal network and Active Directory penetration test
-- Entra ID, AWS and Azure penetration tests
-- Web and API penetration test of OrvessaPay
-- Adversary emulation plan for a named threat actor
-- Purple team exercises with detection outcomes
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Internal network and Active Directory penetration test | Planned | — |
+| Entra ID, AWS and Azure penetration tests | Planned | — |
+| Web and API penetration test of OrvessaPay | Planned | — |
+| Adversary emulation plan for a named threat actor | Planned | — |
+| Purple team exercises with detection outcomes | Planned | — |
 
 **Leadership**
 
-- Threat-led red team operation modelled on TIBER-EU and DORA TLPT
-- Reports with executive summary, evidence and retest results
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Threat-led red team operation modelled on TIBER-EU and DORA TLPT | Planned | — |
+| Reports with executive summary, evidence and retest results | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- At least four professional test reports with retest results
+- Emulation plan replayed after fixes shows improved detection
+- Every finding has a fix, a detection or an accepted risk
 
 ## Tools
 
@@ -51,7 +67,7 @@ Kali Linux, Nmap, NetExec, Impacket, Certipy, Rubeus, Responder, BloodHound CE, 
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-10, SC-11, SC-14, SC-22, SC-23, SC-24, SC-26, SC-30, SC-33, SC-34, SC-35, SC-39, SC-55, SC-56, SC-59, SC-66 |
+| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-10, SC-11, SC-14, SC-22, SC-23, SC-24, SC-26, SC-30, SC-33, SC-34, SC-35, SC-38, SC-39, SC-55, SC-56, SC-59, SC-66, SC-81 |
 | Fixes | — |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).

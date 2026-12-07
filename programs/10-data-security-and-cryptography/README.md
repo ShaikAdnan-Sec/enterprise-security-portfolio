@@ -21,22 +21,38 @@ Know where Orvessa's sensitive data is, control who can reach it, and protect it
 
 ## Deliverables
 
+Progress: 0 of 8 complete.
+
 **Baseline**
 
-- Data classification scheme and labelling
-- Encryption and key management standard
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Data classification scheme and labelling | Planned | — |
+| Encryption and key management standard | Planned | — |
 
 **Advanced**
 
-- DLP policies for email, endpoint and cloud storage, including card number detection
-- Data security posture review of cloud data stores with Amazon Macie
-- Internal PKI design and certificate lifecycle management
-- Database security: access, auditing and encryption
-- TLS configuration standard verified with testssl.sh
+| Deliverable | Status | Evidence |
+|---|---|---|
+| DLP policies for email, endpoint and cloud storage, including card number detection | Planned | — |
+| Data security posture review of cloud data stores with Amazon Macie | Planned | — |
+| Internal PKI design and certificate lifecycle management | Planned | — |
+| Database security: access, auditing and encryption | Planned | — |
+| TLS configuration standard verified with testssl.sh | Planned | — |
 
 **Leadership**
 
-- Cryptographic inventory as a CycloneDX CBOM and post-quantum migration plan (FIPS 203, 204, 205)
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Cryptographic inventory as a CycloneDX CBOM, post-quantum migration plan (FIPS 203, 204, 205) and hybrid ML-KEM TLS tested on an external endpoint | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Card data found only inside the CDE in a repeat discovery scan
+- Every certificate inventoried with expiry alerting
+- CBOM covers every crown-jewel system
 
 ## Tools
 

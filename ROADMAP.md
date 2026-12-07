@@ -17,48 +17,52 @@ Governance does not wait for Phase 10. Every phase writes the policies, risks an
 
 ## Effort
 
-Estimates assume about 15 hours of work a week and are recalibrated after Phase 1 using actual progress. The total is roughly 80 weeks.
+Estimates assume about 15 hours of work a week and are recalibrated after Phase 1 using actual progress. The total is roughly 87 weeks.
 
 | Phase | Name | Programs | Effort (weeks) | Release | Status |
 |---|---|---|---|---|---|
-| 0 | Foundation | — | 1 | v0.1 | Complete |
+| 0 | Foundation | — | 2 | v0.1 | In progress |
 | 1 | Build the company | lab | 8 | v0.2 | Planned |
 | 2 | Initial assessment (first 90 days) | 00 | 6 | v0.3 | Planned |
 | 3 | Security baseline | 07, 11 | 5 | v0.4 | Planned |
 | 4 | Security operations and detection | 13 | 6 | v0.5 | Planned |
 | 5 | Incident response and forensics, with CS-01 | 15 | 5 | v0.6 | Planned |
-| 6 | Identity and access, with CS-02 | 06, 05 | 6 | v0.7 | Planned |
+| 6 | Identity and access, with CS-02 | 06, 05 | 7 | v0.7 | Planned |
 | 7 | Offensive security and purple teaming, with CS-05 | 12 | 6 | v0.8 | Planned |
-| 8 | Cloud, application and mobile security, with CS-03 | 08, 09, 22 | 8 | v0.9 | Planned |
+| 8 | Cloud, application and mobile security, with CS-03 | 08, 09, 22 | 9 | v0.9 | Planned |
 | 9 | AI security, with CS-04 | 19 | 4 | v0.10 | Planned |
 | 10 | Governance, privacy and third-party risk, with CS-06 | 02, 03, 04 | 6 | v0.11 | Planned |
 | 11 | Data security and cryptography | 10 | 4 | v0.12 | Planned |
 | 12 | Resilience and recovery | 16 | 4 | v0.13 | Planned |
 | 13 | Threat intelligence and malware analysis | 14, 23 | 5 | v0.14 | Planned |
-| 14 | Fraud, insider risk, OT and physical, awareness, with CS-07 and CS-08 | 21, 17, 18, 20 | 6 | v0.15 | Planned |
+| 14 | Fraud, insider risk, OT and physical, awareness, with CS-07 and CS-08 | 21, 17, 18, 20 | 7 | v0.15 | Planned |
 | 15 | Leadership capstone | 01 | 3 | v1.0 | Planned |
 
 ---
 
 ### Phase 0 — Foundation
 
-**Objective:** Define the company, standards, lab and coverage before building anything.
+**Objective:** Define the company, standards, lab, coverage and presentation before building anything.
 
-**Delivered:** company profile and IT environment; catalog and generator; 24 program charters; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation standard and templates; tooling strategy; automation plan; safety rules; lab architecture; this roadmap; repository CI.
+**Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
+
+**Remaining before v0.1:**
+- First market scan of at least 100 job postings, with every skill requested by 10% or more of postings resolved
+- Repository published, with branch protection, signed commits, secret scanning, private vulnerability reporting and GitHub Pages enabled
+
+**Exit criteria:** market scan resolved; documentation site live; all repository checks green.
 
 ### Phase 1 — Build the company
 
 **Objective:** Orvessa exists as code and each zone can be built or destroyed with one command.
 
 **Deliverables:**
-- Private images for Windows Server 2016, Windows 10 and Server 2012 R2 captured in week one
 - AWS Organization, Azure subscription, budgets, tagging and safety guardrails in Terraform
-- Packer images and Terraform and Ansible for Zones A to D
+- Packer images on current platforms (Windows Server 2025, Windows 11, RHEL 10, Ubuntu 26.04 LTS) and Terraform and Ansible for Zones A to D
 - OrvessaPay services (Python and Go microservices with deliberate flaws), payment switch simulator, loan management application
 - Synthetic HR, customer and transaction datasets; population of AD and Entra ID
 - User activity simulation
 - Blind seeding with published seed hash
-- Documentation site on GitHub Pages
 - CI for Terraform validation, policy-as-code and secret scanning
 
 **Exit criteria:** each zone builds from empty to working in under 90 minutes; teardown leaves no running cost except snapshots; no seeded resource is reachable outside the allowlist.
@@ -67,7 +71,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 **Objective:** An evidence-based view of Orvessa's security posture and a roadmap the board can fund.
 
-**Deliverables:** as listed in [program 00](programs/00-initial-assessment/).
+**Deliverables:** as listed in [program 00](programs/00-initial-assessment/README.md).
 
 **Exit criteria:** every finding has evidence; the seed is revealed and the discovery rate for core, variant and emergent conditions is published with an explanation of each miss.
 

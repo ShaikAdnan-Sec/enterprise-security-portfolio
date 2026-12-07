@@ -121,4 +121,4 @@ The portfolio author joins Orvessa in December 2026 as a senior security hire re
 | Malicious or negligent insiders | Access to card data, credit data and customer records |
 | Third-party compromise | Vendors with remote access, software supply chain dependencies |
 
-Full actor profiles, techniques and intelligence requirements are maintained in [programs/14-threat-intelligence](../programs/14-threat-intelligence/).
+Full actor profiles, techniques and intelligence requirements are maintained in [programs/14-threat-intelligence](../programs/14-threat-intelligence/README.md).

@@ -1,0 +1,53 @@
+site_name: Orvessa Financial Group — Enterprise Security Portfolio
+site_description: A complete enterprise security function built and run on a fictional financial services group
+site_author: Shaik Adnan
+docs_dir: build/site-src
+site_dir: build/site
+
+theme:
+  name: material
+  logo: docs/assets/orvessa-logo.svg
+  favicon: docs/assets/orvessa-logo.svg
+  features:
+    - navigation.indexes
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+extra_css:
+  - docs/assets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: info

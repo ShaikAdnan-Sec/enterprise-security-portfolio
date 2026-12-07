@@ -1,0 +1,71 @@
+<p align="center"><img src="docs/assets/orvessa-logo.svg" alt="Orvessa Financial Group logo" width="96"></p>
+
+# Enterprise Security Portfolio — Orvessa Financial Group
+
+A complete enterprise security function, built and run end to end on a fictional financial services group: every domain, from first baseline to board report, with evidence for each claim.
+
+**Author:** Shaik Adnan
+
+## What this is
+
+Orvessa Financial Group is a payments, e-wallet and lending company with ~3,400 staff across Malaysia, Singapore and the Netherlands. It has a mature-on-paper corporate estate, a newly acquired subsidiary with almost no controls, a cloud-native consumer app, and an EU subsidiary on a different cloud. The company is fictional; the work is real: infrastructure as code, real attacks, tested detections, investigated incidents, and the documents a security function produces around all of it.
+
+```mermaid
+graph LR
+    A["Zone A<br/>Group corporate, payments,<br/>data centre<br/><i>mature on paper</i>"] <-->|forest trust| B["Zone B<br/>Sendera Microlend<br/><i>acquired, minimal controls</i>"]
+    A --> C["Zone C<br/>OrvessaPay on AWS<br/><i>cloud-native</i>"]
+    A --> D["Zone D<br/>Orvessa Europe on Azure<br/><i>DORA-regulated</i>"]
+```
+
+## Start here
+
+| You are | Look at |
+|---|---|
+| A recruiter or hiring manager with five minutes | [Case studies](case-studies/README.md) — complete attack, detection and response stories |
+| Hiring for a specific role | [Job role coverage](docs/coverage/job-roles.md) — 30 security job titles and where their evidence is |
+| A technical reviewer | Any [program](#programs), its definition of done, and the evidence behind each deliverable |
+| Interested in how it was built | [Lab architecture](lab/architecture.md), [automation](docs/automation.md) and [technology baseline](docs/technology-baseline.md) |
+
+## What makes it credible
+
+| Principle | How it is applied |
+|---|---|
+| Evidence for every claim | A deliverable is only marked done with a link to its evidence; controls are only called effective after a test tried to defeat them |
+| Blind assessment | Part of the environment's weaknesses are chosen at random with a sealed seed, so the assessment cannot rely on knowing the answers |
+| Reproducible | The company is built from code; detections, attack emulations and restore tests rerun automatically |
+| Current | Supported platforms and current standards only, pinned and kept up to date by automation |
+| Honest scope | What a lab cannot do is stated in [scope and limitations](docs/scope-and-limitations.md) |
+
+## Programs
+
+Every program has Baseline, Advanced and Leadership deliverables and a measurable definition of done.
+
+{{programs_table}}
+
+## Coverage
+
+{{coverage_table}}
+
+## Progress
+
+{{deliverables_done}} of {{deliverables_total}} deliverables complete across {{program_count}} programs. Phase 0 (Foundation) is in progress; see the [roadmap](ROADMAP.md).
+
+## How it is built
+
+| Document | Contents |
+|---|---|
+| [Roadmap](ROADMAP.md) | Phases, effort estimates, releases and exit criteria |
+| [Documentation standard](docs/documentation-standard.md) | Layout, identifiers, framework mapping, ratings, evidence and presentation rules |
+| [Technology baseline](docs/technology-baseline.md) | Platform and standard versions, and how they are kept current |
+| [Tooling strategy](docs/tooling-strategy.md) | Tools used, why, and their commercial equivalents |
+| [Automation](docs/automation.md) | Everything automated, from building the company to reporting |
+| [Safety and rules of engagement](docs/safety-and-rules-of-engagement.md) | Limits that keep the lab legal and contained |
+| [Scope and limitations](docs/scope-and-limitations.md) | What a lab can and cannot demonstrate |
+| [Market coverage](market/README.md) | Coverage checked against real job postings |
+| [Lab architecture](lab/architecture.md) | How Orvessa runs across a laptop, AWS and Azure, with cost controls |
+| [Scenario design](lab/scenario-design.md) | How weaknesses are seeded, including blind seeding |
+| [Templates](docs/templates/finding.md) | Report, finding, runbook, ADR, policy, incident and detection templates |
+
+## Licence
+
+Code is licensed under the [MIT License](LICENSE). Documentation is licensed under [CC BY 4.0](LICENSE-docs.md). Security issues in this repository: see [SECURITY.md](SECURITY.md).

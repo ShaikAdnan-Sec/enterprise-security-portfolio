@@ -47,3 +47,5 @@
 | Elastic paid features | Time-limited trial, scheduled for the phase that needs them | Features outside the free tier are confirmed before the phase begins |
 | Splunk Free | Free licence with a daily ingestion limit | Detection portability tests |
 | Burp Suite Professional | Optional, one year | Web and API testing depth in Phases 7 and 8 |
+
+Premium Microsoft features are applied only to licensed accounts. Generated users that are never signed in as people stay unlicensed, and policies that need premium licences are scoped to licensed test accounts, so the lab stays within licence terms.

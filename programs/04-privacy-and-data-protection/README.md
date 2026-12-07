@@ -21,21 +21,37 @@ Meet privacy obligations in Malaysia, Singapore and the EU and build privacy int
 
 ## Deliverables
 
+Progress: 0 of 7 complete.
+
 **Baseline**
 
-- Personal data inventory and records of processing
-- Data subject request process
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Personal data inventory and records of processing | Planned | — |
+| Data subject request process | Planned | — |
 
 **Advanced**
 
-- Data protection impact assessments for OrvessaPay and the support assistant
-- Breach notification procedures under Malaysia's PDPA, Singapore's PDPA and GDPR
-- Cross-border transfer assessment
-- Privacy-by-design requirements for product teams
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Data protection impact assessments for OrvessaPay and the support assistant | Planned | — |
+| Breach notification procedures under Malaysia's PDPA, Singapore's PDPA and GDPR | Planned | — |
+| Cross-border transfer assessment | Planned | — |
+| Privacy-by-design requirements for product teams | Planned | — |
 
 **Leadership**
 
-- Legal and regulatory change monitoring with impact assessments
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Legal and regulatory change monitoring with impact assessments | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Records of processing cover every OrvessaPay processing activity
+- DPIAs completed for the wallet and the support assistant
+- Breach notification drill run against PDPA and GDPR timelines
 
 ## Tools
 

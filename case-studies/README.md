@@ -23,7 +23,7 @@ An intruder exploits Sendera's remote access gateway, harvests credentials, cros
 |---|---|
 | Zones | B → A |
 | Seeded conditions | SC-26, SC-80, SC-24, SC-23, SC-22, SC-18, SC-28 |
-| Programs | [12 — Offensive Security](../programs/12-offensive-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[23 — Malware Analysis and Reverse Engineering](../programs/23-malware-analysis-and-reverse-engineering/)<br>[16 — Resilience and Recovery](../programs/16-resilience-and-recovery/)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/)<br>[01 — Security Leadership and Strategy](../programs/01-security-leadership-and-strategy/) |
+| Programs | [12 — Offensive Security](../programs/12-offensive-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[23 — Malware Analysis and Reverse Engineering](../programs/23-malware-analysis-and-reverse-engineering/README.md)<br>[16 — Resilience and Recovery](../programs/16-resilience-and-recovery/README.md)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/README.md)<br>[01 — Security Leadership and Strategy](../programs/01-security-leadership-and-strategy/README.md) |
 | Obligations | BNM RMiT, Act 854 (NACSA), PDPA |
 
 ## CS-02
@@ -35,8 +35,8 @@ A finance user's session token is stolen through an AiTM phishing page; the atta
 | Field | Value |
 |---|---|
 | Zones | A |
-| Seeded conditions | SC-08, SC-11, SC-52, SC-43 |
-| Programs | [12 — Offensive Security](../programs/12-offensive-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[06 — Identity and Access Management](../programs/06-identity-and-access-management/)<br>[21 — Fraud and Payment Security](../programs/21-fraud-and-payment-security/)<br>[20 — Security Awareness and Workforce](../programs/20-security-awareness-and-workforce/) |
+| Seeded conditions | SC-08, SC-11, SC-52, SC-43, SC-83 |
+| Programs | [12 — Offensive Security](../programs/12-offensive-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[06 — Identity and Access Management](../programs/06-identity-and-access-management/README.md)<br>[21 — Fraud and Payment Security](../programs/21-fraud-and-payment-security/README.md)<br>[20 — Security Awareness and Workforce](../programs/20-security-awareness-and-workforce/README.md) |
 | Obligations | BNM RMiT, PDPA |
 
 ## CS-03
@@ -49,7 +49,7 @@ A key in repository history leads to privilege escalation through Lambda and the
 |---|---|
 | Zones | C |
 | Seeded conditions | SC-29, SC-60, SC-30, SC-31 |
-| Programs | [09 — Application and Product Security](../programs/09-application-and-product-security/)<br>[08 — Cloud and SaaS Security](../programs/08-cloud-and-saas-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[04 — Privacy and Data Protection](../programs/04-privacy-and-data-protection/) |
+| Programs | [09 — Application and Product Security](../programs/09-application-and-product-security/README.md)<br>[08 — Cloud and SaaS Security](../programs/08-cloud-and-saas-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[04 — Privacy and Data Protection](../programs/04-privacy-and-data-protection/README.md) |
 | Obligations | BNM e-money, PDPA |
 
 ## CS-04
@@ -62,7 +62,7 @@ A crafted customer message makes the assistant reveal another customer's data an
 |---|---|
 | Zones | C |
 | Seeded conditions | SC-36, SC-69, SC-70 |
-| Programs | [19 — AI Security](../programs/19-ai-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[04 — Privacy and Data Protection](../programs/04-privacy-and-data-protection/) |
+| Programs | [19 — AI Security](../programs/19-ai-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[04 — Privacy and Data Protection](../programs/04-privacy-and-data-protection/README.md) |
 | Obligations | PDPA |
 
 ## CS-05
@@ -75,7 +75,7 @@ A compromised terminal vendor account reaches the cardholder data environment th
 |---|---|
 | Zones | A |
 | Seeded conditions | SC-15, SC-14, SC-39, SC-45 |
-| Programs | [03 — Third-Party and Supply Chain Risk](../programs/03-third-party-and-supply-chain-risk/)<br>[12 — Offensive Security](../programs/12-offensive-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/) |
+| Programs | [03 — Third-Party and Supply Chain Risk](../programs/03-third-party-and-supply-chain-risk/README.md)<br>[12 — Offensive Security](../programs/12-offensive-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/README.md) |
 | Obligations | PCI DSS v4.0.1, BNM RMiT, Act 854 (NACSA) |
 
 ## CS-06
@@ -88,7 +88,7 @@ A contractor guest account with Owner rights is abused to disrupt settlement; th
 |---|---|
 | Zones | D |
 | Seeded conditions | SC-73, SC-75, SC-72 |
-| Programs | [08 — Cloud and SaaS Security](../programs/08-cloud-and-saas-security/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/)<br>[03 — Third-Party and Supply Chain Risk](../programs/03-third-party-and-supply-chain-risk/) |
+| Programs | [08 — Cloud and SaaS Security](../programs/08-cloud-and-saas-security/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/README.md)<br>[03 — Third-Party and Supply Chain Risk](../programs/03-third-party-and-supply-chain-risk/README.md) |
 | Obligations | DORA, GDPR |
 
 ## CS-07
@@ -101,7 +101,7 @@ Credential stuffing and SIM swaps take over OrvessaPay wallets, and the funds mo
 |---|---|
 | Zones | C |
 | Seeded conditions | SC-35, SC-67, SC-68, SC-64 |
-| Programs | [21 — Fraud and Payment Security](../programs/21-fraud-and-payment-security/)<br>[06 — Identity and Access Management](../programs/06-identity-and-access-management/)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/)<br>[22 — Mobile Application Security](../programs/22-mobile-security/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/) |
+| Programs | [21 — Fraud and Payment Security](../programs/21-fraud-and-payment-security/README.md)<br>[06 — Identity and Access Management](../programs/06-identity-and-access-management/README.md)<br>[13 — Security Operations and Detection Engineering](../programs/13-security-operations-and-detection/README.md)<br>[22 — Mobile Application Security](../programs/22-mobile-security/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md) |
 | Obligations | BNM e-money, PDPA |
 
 ## CS-08
@@ -114,5 +114,5 @@ A departing employee collects card data from email and file shares and uploads i
 |---|---|
 | Zones | A |
 | Seeded conditions | SC-44, SC-42, SC-13 |
-| Programs | [17 — Insider Risk](../programs/17-insider-risk/)<br>[10 — Data Security and Cryptography](../programs/10-data-security-and-cryptography/)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/) |
+| Programs | [17 — Insider Risk](../programs/17-insider-risk/README.md)<br>[10 — Data Security and Cryptography](../programs/10-data-security-and-cryptography/README.md)<br>[15 — Incident Response and Forensics](../programs/15-incident-response-and-forensics/README.md)<br>[02 — Governance, Risk and Compliance](../programs/02-governance-risk-compliance/README.md) |
 | Obligations | PCI DSS v4.0.1, PDPA |

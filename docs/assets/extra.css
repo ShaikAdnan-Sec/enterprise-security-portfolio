@@ -1,0 +1,16 @@
+:root {
+  --md-primary-fg-color: #0B4F6C;
+  --md-primary-fg-color--light: #2E7A9A;
+  --md-primary-fg-color--dark: #073447;
+  --md-accent-fg-color: #F2A541;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: #DCEBF2;
+  color: #073447;
+}
+
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) th {
+  background-color: #12394B;
+  color: #EAF4F8;
+}

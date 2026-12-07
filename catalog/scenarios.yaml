@@ -22,7 +22,7 @@
 - {id: SC-22, zones: B, mode: core, type: Exposure, ref: "T1482, T1134.005", found: ["00", "12"], fixed: ["05", "06"], condition: "Two-way forest trust with SID filtering disabled"}
 - {id: SC-23, zones: B, mode: core, type: Exposure, ref: "T1078.003, T1550.002", found: ["00", "12"], fixed: ["06", "07"], condition: "Same local administrator password on every machine; no LAPS"}
 - {id: SC-24, zones: B, mode: core, type: Exposure, ref: T1552.006, found: ["00", "12"], fixed: ["07"], condition: "Group Policy Preferences file in SYSVOL containing a password"}
-- {id: SC-25, zones: B, mode: core, type: Exposure, ref: T1210, found: ["00", "11"], fixed: ["07"], condition: "Desktops on Windows 10 past end of support and a domain controller on Windows Server 2016 past January 2027"}
+- {id: SC-25, zones: B, mode: core, type: Exposure, ref: T1068, found: ["00", "11"], fixed: ["07"], condition: "Windows 11 desktops and Windows Server 2025 servers months behind on cumulative updates, with no update management"}
 - {id: SC-26, zones: B, mode: core, type: Exposure, ref: "T1190, T1133", found: ["00", "11", "12"], fixed: ["07", "11"], condition: "Internet-facing remote access gateway with a known exploitable vulnerability", safety: "Reachable only from lab-allowlisted addresses; never open to the real internet"}
 - {id: SC-27, zones: B, mode: core, type: Visibility, ref: "—", found: ["00"], fixed: ["07", "13"], condition: "No central logging, no EDR"}
 - {id: SC-28, zones: B, mode: core, type: Exposure, ref: "T1486, T1490", found: ["00", "16"], fixed: ["16"], condition: "Weekly backups on a NAS reachable from every desktop"}
@@ -35,7 +35,7 @@
 - {id: SC-35, zones: C, mode: core, type: Exposure, ref: T1110.004, found: ["09", "12"], fixed: ["06", "09", "21"], condition: "Customer login with SMS one-time passcode and no credential-stuffing protection"}
 - {id: SC-36, zones: C, mode: core, type: Exposure, ref: "AML.T0051, LLM01:2025", found: ["19"], fixed: ["19"], condition: "Support assistant follows instructions embedded in customer messages"}
 - {id: SC-37, zones: A C, mode: variant, type: Exposure, ref: T1567.002, found: ["00", "08"], fixed: ["08", "10"], condition: "Unsanctioned file-sharing SaaS used by teams with company data"}
-- {id: SC-38, zones: A, mode: core, type: Exposure, ref: T1210, found: ["00", "11"], fixed: ["07"], condition: "Windows Server 2012 R2 server running a legacy reconciliation application"}
+- {id: SC-38, zones: A, mode: core, type: Exposure, ref: "T1550.002, T1078.002", found: ["00", "12"], fixed: ["06", "07"], condition: "Legacy reconciliation application that requires NTLM and runs under a service account with domain admin rights"}
 - {id: SC-39, zones: A, mode: core, type: Exposure, ref: T1078, found: ["00", "12"], fixed: ["06", "07"], condition: "Shared admin account on the CDE firewall with no MFA on its management interface"}
 - {id: SC-40, zones: A, mode: variant, type: Exposure, ref: "—", found: ["10", "11"], fixed: ["10"], condition: "TLS 1.0 still enabled on the payment gateway and internal certificates using RSA-1024"}
 - {id: SC-41, zones: A, mode: variant, type: Visibility, ref: T1078, found: ["10", "13"], fixed: ["10"], condition: "Customer database without audit logging; DBAs share one login"}
@@ -78,3 +78,9 @@
 - {id: SC-78, zones: A, mode: core, type: Process, ref: "—", found: ["00", "01"], fixed: ["01"], condition: "Security reported to the board as a list of tools and projects, with no risk-based metrics or investment case"}
 - {id: SC-79, zones: A C, mode: core, type: Process, ref: "—", found: ["04"], fixed: ["04", "10"], condition: "No records of processing for OrvessaPay; KYC documents kept beyond the retention period"}
 - {id: SC-80, zones: B, mode: core, type: Visibility, ref: T1027, found: ["15", "23"], fixed: ["13", "23"], condition: "Obfuscated loader used by the intruder is not detected by antivirus signatures"}
+- {id: SC-81, zones: A, mode: core, type: Exposure, ref: T1098, found: ["00", "12"], fixed: ["06"], condition: "Non-admin group can create objects in an OU, enabling dMSA abuse with the BadSuccessor technique even after the CVE-2025-53779 patch"}
+- {id: SC-82, zones: C, mode: core, type: Exposure, ref: "OWASP Agentic Top 10 (2026)", found: ["19"], fixed: ["19"], condition: "Support assistant's MCP tool server has broad database access and trusts tool descriptions without verification"}
+- {id: SC-83, zones: A, mode: core, type: Process, ref: T1656, found: ["20", "21"], fixed: ["20", "21"], condition: "Finance approves payment detail changes on voice or video calls with no call-back verification"}
+- {id: SC-84, zones: C, mode: core, type: Exposure, ref: "T1498, T1499", found: ["08"], fixed: ["08"], condition: "No bot controls or rate limiting on public endpoints and no DDoS response plan"}
+- {id: SC-85, zones: A, mode: variant, type: Exposure, ref: T1003.001, found: ["07", "11"], fixed: ["07"], condition: "BitLocker not enforced on part of the laptop fleet and Credential Guard disabled"}
+- {id: SC-86, zones: A, mode: core, type: Exposure, ref: T1583.001, found: ["14"], fixed: ["14"], condition: "Lookalike domains of Orvessa registered and unmonitored", safety: "Simulated in a lab DNS zone; no lookalike of any real organisation is registered"}

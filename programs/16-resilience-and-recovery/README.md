@@ -21,21 +21,37 @@ Keep Orvessa's critical services running through disruption and recover them wit
 
 ## Deliverables
 
+Progress: 0 of 7 complete.
+
 **Baseline**
 
-- Business impact analysis for crown-jewel services
-- Immutable and isolated backup design with AWS Backup Vault Lock and Azure immutable vaults
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Business impact analysis for crown-jewel services | Planned | — |
+| Immutable and isolated backup design with AWS Backup Vault Lock and Azure immutable vaults | Planned | — |
 
 **Advanced**
 
-- Business continuity and disaster recovery plans with RTO and RPO
-- Restore tests with recorded results
-- Ransomware recovery runbook including AD forest recovery
-- Failover and dependency-outage testing with AWS Fault Injection Service
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Business continuity and disaster recovery plans with RTO and RPO | Planned | — |
+| Restore tests with recorded results | Planned | — |
+| Ransomware recovery runbook including AD forest recovery | Planned | — |
+| Failover and dependency-outage testing with AWS Fault Injection Service | Planned | — |
 
 **Leadership**
 
-- Resilience testing programme meeting DORA requirements and recovery communications plan
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Resilience testing programme meeting DORA requirements and recovery communications plan | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Every crown jewel restored within its RTO in a recorded test
+- AD forest recovery completed in a test
+- Immutable backups survive a simulated administrator compromise
 
 ## Tools
 

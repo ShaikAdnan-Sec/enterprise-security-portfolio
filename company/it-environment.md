@@ -1,6 +1,6 @@
 # Orvessa Financial Group — IT Environment (as documented by IT)
 
-This is the environment as Orvessa's IT department described it at the start of the engagement. The [initial assessment](../programs/00-initial-assessment/) tests every statement here against evidence.
+This is the environment as Orvessa's IT department described it at the start of the engagement. The [initial assessment](../programs/00-initial-assessment/README.md) tests every statement here against evidence.
 
 ## Maturity zones
 
@@ -21,8 +21,8 @@ The Group runs four environments at very different maturity levels. Together the
 | Cloud identity | Entra ID tenant synchronised from AD with Entra Connect Sync; password hash sync enabled |
 | MFA | Enforced for all users through Microsoft Authenticator push notifications with number matching |
 | Productivity | Microsoft 365: Exchange Online, SharePoint, Teams |
-| Endpoints | ~3,600 Windows 11 laptops managed by Intune; EDR deployed "on all devices" |
-| Servers | ~420 Windows Server 2019/2022 and RHEL 9 servers, plus one Windows Server 2012 R2 server running a legacy reconciliation application |
+| Endpoints | ~3,600 Windows 11 laptops managed by Intune; EDR deployed "on all devices"; Android phones for staff with Microsoft 365 access |
+| Servers | ~420 Windows Server 2025 and RHEL 10 servers, including a legacy reconciliation application that still requires NTLM |
 | Network | Core and branch firewalls; CDE separated from the corporate network by firewall rules; remote access VPN with MFA |
 | Email | Exchange Online with SPF and DKIM configured |
 | PKI | Enterprise root and issuing CA on AD Certificate Services |
@@ -38,8 +38,8 @@ The Group runs four environments at very different maturity levels. Together the
 
 | Area | Stated state |
 |---|---|
-| Directory | Single AD domain `sendera.local` on Windows Server 2016 (end of extended support January 2027), two-way trust with `corp.orvessa.internal` established for migration |
-| Endpoints | ~200 Windows 10 desktops (out of support) and a few Windows 11 desktops; built-in antivirus; users are local administrators |
+| Directory | Single AD domain `sendera.local` on Windows Server 2025, two-way trust with `corp.orvessa.internal` established for migration |
+| Endpoints | ~200 Windows 11 desktops, unmanaged and months behind on updates; built-in antivirus only; users are local administrators |
 | Servers | 14 servers including the loan management system, a file server and a remote access gateway |
 | Network | Single flat network per branch; site-to-site VPN to Kuching head office |
 | Remote access | Vendor-supplied VPN appliance; RDP used by the loan system vendor |

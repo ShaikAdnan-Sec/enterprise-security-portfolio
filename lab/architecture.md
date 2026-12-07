@@ -20,7 +20,7 @@ graph LR
     subgraph Laptop["Laptop — branch office and security team"]
         WS01[WS01 Win 11<br/>Group user]
         WS02[WS02 Win 11<br/>admin PAW]
-        SWS01[SWS01 Win 10<br/>Sendera user]
+        SWS01[SWS01 Win 11<br/>unmanaged Sendera user]
         KALI[Kali<br/>offensive]
         ANA[Analyst VM<br/>forensics]
         AND[Android emulator<br/>mobile testing]
@@ -34,7 +34,7 @@ graph LR
             CA[CA01<br/>AD CS]
             SYNC[SYNC01<br/>Entra Connect Sync]
             FS[FS01 file server]
-            LEG[LEG01<br/>Server 2012 R2]
+            LEG[LEG01<br/>legacy NTLM app]
             JMP[JMP01<br/>vendor jump host]
             OPN[OPNsense<br/>CDE firewall]
             SW[APP01 payment switch<br/>DB01 PostgreSQL]
@@ -42,7 +42,7 @@ graph LR
             NSM[NSM01<br/>Zeek + Suricata]
         end
         subgraph ZB["zone-b-sendera"]
-            SDC[SDC01<br/>Server 2016 DC]
+            SDC[SDC01<br/>Server 2025 DC]
             LMS[LMS01<br/>loan system]
             RAS[RAS01<br/>remote access]
         end
@@ -85,17 +85,17 @@ graph LR
 
 | Component | Location | Size | Runs when |
 |---|---|---|---|
-| DC01, DC02 — Windows Server 2022 | Zone A | t3.medium each | Any Zone A or B work |
+| DC01, DC02 — Windows Server 2025 | Zone A | t3.medium each | Any Zone A or B work |
 | CA01 — AD Certificate Services | Zone A | t3.medium | Identity and PKI phases |
-| SYNC01 — Entra Connect Sync | Zone A | t3.medium | Identity and Microsoft phases |
+| SYNC01 — Entra Connect Sync, replaced by Entra Cloud Sync agents in program 06 | Zone A | t3.medium | Identity and Microsoft phases |
 | FS01 — file server | Zone A | t3.medium | Data security, ransomware scenarios |
-| LEG01 — Windows Server 2012 R2 legacy app | Zone A | t3.small | Baseline and offensive phases |
+| LEG01 — Windows Server 2025 running the legacy NTLM-dependent reconciliation app | Zone A | t3.medium | Baseline, identity and offensive phases |
 | JMP01 — vendor jump host | Zone A | t3.medium | Third-party and offensive phases |
 | OPNsense — CDE segmentation | Zone A | t3.small | CDE and network phases |
 | APP01, DB01 — payment switch simulator (jPOS) | Zone A | t3.small each | CDE, PCI DSS and resilience phases |
 | BMS01 — BACnet and Modbus simulator | Zone A | t3.micro | OT/IoT phase |
 | NSM01 — Zeek and Suricata fed by VPC Traffic Mirroring | Zone A | t3.large | Detection, IR and OT phases |
-| SDC01 — Windows Server 2016 DC | Zone B | t3.medium | Any Zone B work |
+| SDC01 — Windows Server 2025 DC, left unpatched by the scenario | Zone B | t3.medium | Any Zone B work |
 | LMS01 — loan management system | Zone B | t3.medium | Zone B work |
 | RAS01 — remote access gateway | Zone B | t3.micro | Assessment and offensive phases |
 | EKS cluster with ~6 representative services | Zone C | 2 × t3.large nodes | Cloud, AppSec, mobile, fraud and AI phases only |
@@ -105,7 +105,7 @@ graph LR
 | WireGuard gateway | Shared services | t4g.nano | Whenever the laptop connects |
 | Zone D platform and Sentinel | Azure West Europe | App Service B1, Azure SQL Basic, Sentinel with ingestion cap | Zone D, Microsoft and DORA phases |
 | WS01, WS02 — Windows 11 Enterprise evaluation | Laptop | 4 GB each | Endpoint, identity, attack scenarios |
-| SWS01 — Windows 10 (end of support) | Laptop | 3 GB | Sendera scenarios |
+| SWS01 — Windows 11, unmanaged and behind on updates | Laptop | 4 GB | Sendera scenarios |
 | Kali Linux | Laptop | 4 GB | Offensive phases |
 | Analyst VM (SIFT and REMnux tools) | Laptop | 4 GB | Forensics and malware analysis |
 | Android emulator | Laptop | 3 GB | Mobile security phase |
@@ -117,9 +117,9 @@ The laptop never runs everything at once. Each activity has a fixed profile that
 | Profile | VMs | VM memory |
 |---|---|---|
 | Build and administration | WS02 | 4 GB |
-| User simulation | WS01 + SWS01 | 7 GB |
+| User simulation | WS01 + SWS01 | 8 GB |
 | Attack | Kali + WS01 | 8 GB |
-| Attack across the trust | Kali + SWS01 | 7 GB |
+| Attack across the trust | Kali + SWS01 | 8 GB |
 | Investigation | Analyst VM + WS01 | 8 GB |
 | Mobile testing | Android emulator + Kali (Burp, Frida) | 7 GB |
 
@@ -150,13 +150,9 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 | Secrets | Lab credentials generated per build, stored in AWS Secrets Manager, never committed |
 | Exposure | Every "internet-facing" service allowlisted, as set out in the [safety rules](../docs/safety-and-rules-of-engagement.md) |
 
-## 7. Images with an expiry date
+## 7. Versions
 
-| Image | Risk | Action |
-|---|---|---|
-| Windows Server 2016 | Extended support ends in January 2027, after which provider images may be withdrawn | Build and keep a private AMI in the first week of Phase 1 |
-| Windows 10 22H2 | Out of support since October 2025; installation media availability may change | Download and archive the media on the external SSD now |
-| Windows Server 2012 R2 | Out of support; provider images withdrawn | Build from archived media through Packer, or substitute the oldest available image and document the substitution |
+Every platform runs a supported, current release, as set out in the [technology baseline](../docs/technology-baseline.md). Legacy risk is created through configuration and overdue patching on current platforms, never by building end-of-life operating systems.
 
 ## 8. Cost control
 

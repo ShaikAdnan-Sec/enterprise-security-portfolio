@@ -1,0 +1,37 @@
+import os
+import shutil
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "build", "site-src")
+INCLUDE = ["README.md", "ROADMAP.md", "SECURITY.md", "LICENSE-docs.md", "company", "case-studies",
+           "programs", "lab", "docs", "market"]
+EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml"}
+
+
+def copy_tree(src, dst):
+    for root, _, files in os.walk(src):
+        for name in files:
+            if os.path.splitext(name)[1] not in EXTENSIONS:
+                continue
+            s = os.path.join(root, name)
+            d = os.path.join(dst, os.path.relpath(s, src))
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copy2(s, d)
+
+
+def main():
+    if os.path.exists(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(OUT)
+    for item in INCLUDE:
+        src = os.path.join(ROOT, item)
+        if os.path.isdir(src):
+            copy_tree(src, os.path.join(OUT, item))
+        elif os.path.exists(src):
+            shutil.copy2(src, os.path.join(OUT, item))
+    shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(OUT, "LICENSE"))
+    print(f"Site source prepared in {os.path.relpath(OUT, ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

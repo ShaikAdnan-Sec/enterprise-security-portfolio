@@ -11,7 +11,7 @@
   phase: "6"
   zones: A
   summary: A finance user's session token is stolen through an AiTM phishing page; the attacker adds an OAuth app for persistence and changes a vendor's bank details.
-  scenarios: [SC-08, SC-11, SC-52, SC-43]
+  scenarios: [SC-08, SC-11, SC-52, SC-43, SC-83]
   programs: ["12", "13", "15", "06", "21", "20"]
   obligations: [BNM RMiT, PDPA]
 - id: CS-03

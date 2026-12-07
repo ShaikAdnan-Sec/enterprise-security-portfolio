@@ -2,7 +2,7 @@
 
 Generated from `catalog/scenarios.yaml`. How the catalogue is used, including blind seeding, is explained in [scenario design](scenario-design.md).
 
-80 conditions: 63 core, 17 variant.
+86 conditions: 68 core, 18 variant.
 
 | ID | Zone | Condition | Type | Mode | ATT&CK / ATLAS / OWASP | Found by | Fixed by |
 |---|---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-22 | B | Two-way forest trust with SID filtering disabled | Exposure | Core | T1482, T1134.005 | 00, 12 | 05, 06 |
 | SC-23 | B | Same local administrator password on every machine; no LAPS | Exposure | Core | T1078.003, T1550.002 | 00, 12 | 06, 07 |
 | SC-24 | B | Group Policy Preferences file in SYSVOL containing a password | Exposure | Core | T1552.006 | 00, 12 | 07 |
-| SC-25 | B | Desktops on Windows 10 past end of support and a domain controller on Windows Server 2016 past January 2027 | Exposure | Core | T1210 | 00, 11 | 07 |
+| SC-25 | B | Windows 11 desktops and Windows Server 2025 servers months behind on cumulative updates, with no update management | Exposure | Core | T1068 | 00, 11 | 07 |
 | SC-26 | B | Internet-facing remote access gateway with a known exploitable vulnerability — *Safe build: Reachable only from lab-allowlisted addresses; never open to the real internet* | Exposure | Core | T1190, T1133 | 00, 11, 12 | 07, 11 |
 | SC-27 | B | No central logging, no EDR | Visibility | Core | — | 00 | 07, 13 |
 | SC-28 | B | Weekly backups on a NAS reachable from every desktop | Exposure | Core | T1486, T1490 | 00, 16 | 16 |
@@ -43,7 +43,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-35 | C | Customer login with SMS one-time passcode and no credential-stuffing protection | Exposure | Core | T1110.004 | 09, 12 | 06, 09, 21 |
 | SC-36 | C | Support assistant follows instructions embedded in customer messages | Exposure | Core | AML.T0051, LLM01:2025 | 19 | 19 |
 | SC-37 | A, C | Unsanctioned file-sharing SaaS used by teams with company data | Exposure | Variant | T1567.002 | 00, 08 | 08, 10 |
-| SC-38 | A | Windows Server 2012 R2 server running a legacy reconciliation application | Exposure | Core | T1210 | 00, 11 | 07 |
+| SC-38 | A | Legacy reconciliation application that requires NTLM and runs under a service account with domain admin rights | Exposure | Core | T1550.002, T1078.002 | 00, 12 | 06, 07 |
 | SC-39 | A | Shared admin account on the CDE firewall with no MFA on its management interface | Exposure | Core | T1078 | 00, 12 | 06, 07 |
 | SC-40 | A | TLS 1.0 still enabled on the payment gateway and internal certificates using RSA-1024 | Exposure | Variant | — | 10, 11 | 10 |
 | SC-41 | A | Customer database without audit logging; DBAs share one login | Visibility | Variant | T1078 | 10, 13 | 10 |
@@ -86,3 +86,9 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-78 | A | Security reported to the board as a list of tools and projects, with no risk-based metrics or investment case | Process | Core | — | 00, 01 | 01 |
 | SC-79 | A, C | No records of processing for OrvessaPay; KYC documents kept beyond the retention period | Process | Core | — | 04 | 04, 10 |
 | SC-80 | B | Obfuscated loader used by the intruder is not detected by antivirus signatures | Visibility | Core | T1027 | 15, 23 | 13, 23 |
+| SC-81 | A | Non-admin group can create objects in an OU, enabling dMSA abuse with the BadSuccessor technique even after the CVE-2025-53779 patch | Exposure | Core | T1098 | 00, 12 | 06 |
+| SC-82 | C | Support assistant's MCP tool server has broad database access and trusts tool descriptions without verification | Exposure | Core | OWASP Agentic Top 10 (2026) | 19 | 19 |
+| SC-83 | A | Finance approves payment detail changes on voice or video calls with no call-back verification | Process | Core | T1656 | 20, 21 | 20, 21 |
+| SC-84 | C | No bot controls or rate limiting on public endpoints and no DDoS response plan | Exposure | Core | T1498, T1499 | 08 | 08 |
+| SC-85 | A | BitLocker not enforced on part of the laptop fleet and Credential Guard disabled | Exposure | Variant | T1003.001 | 07, 11 | 07 |
+| SC-86 | A | Lookalike domains of Orvessa registered and unmonitored — *Safe build: Simulated in a lab DNS zone; no lookalike of any real organisation is registered* | Exposure | Core | T1583.001 | 14 | 14 |

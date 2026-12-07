@@ -21,27 +21,45 @@ Make secure software the default output of Orvessa's engineering teams.
 
 ## Deliverables
 
+Progress: 0 of 11 complete.
+
 **Baseline**
 
-- CI pipeline with SAST (Semgrep, CodeQL), SCA (OSV-Scanner, Trivy), secrets, IaC and container scanning
-- Secure SDLC standard with security gates
+| Deliverable | Status | Evidence |
+|---|---|---|
+| CI pipeline with SAST (Semgrep, CodeQL), SCA (OSV-Scanner, Trivy), secrets, IaC and container scanning | Planned | — |
+| Secure SDLC standard with security gates | Planned | — |
 
 **Advanced**
 
-- Threat models for OrvessaPay services as code
-- DAST and API testing against the OWASP API Security Top 10
-- SBOM generation, SLSA provenance and artifact signing with Sigstore Cosign
-- CI/CD hardening: OIDC federation instead of stored keys, pinned actions, least-privilege workflow tokens
-- Security code review findings
-- Vulnerability disclosure policy and bug bounty triage process
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Threat models for OrvessaPay services as code | Planned | — |
+| DAST and API testing against the OWASP Top 10:2025, OWASP API Security Top 10 and ASVS 5.0 | Planned | — |
+| SBOM generation, SLSA provenance and artifact signing with Sigstore Cosign | Planned | — |
+| CI/CD hardening: OIDC federation instead of stored keys, pinned actions, least-privilege workflow tokens | Planned | — |
+| Security code review findings | Planned | — |
+| Vulnerability disclosure policy and bug bounty triage process | Planned | — |
+| Governance of AI coding assistants in the SDLC | Planned | — |
 
 **Leadership**
 
-- Application security posture metrics per team and developer training track
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Application security posture metrics per team and developer training track | Planned | — |
+| Security champions programme | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Every pull request scanned before merge
+- Release artifacts signed, with verifiable SBOM and provenance
+- A planted vulnerable change is blocked by the pipeline
 
 ## Tools
 
-Semgrep CE, CodeQL, OSV-Scanner, Trivy, Gitleaks, TruffleHog, ZAP, Burp Suite Community, Syft, Grype, Cosign, SLSA GitHub generator, OpenSSF Scorecard, StepSecurity Harden-Runner, DefectDojo
+Semgrep CE, CodeQL, OSV-Scanner, Trivy, Gitleaks, TruffleHog, ZAP, Burp Suite Community, Syft, Grype, Cosign, SLSA GitHub generator, OpenSSF Scorecard, StepSecurity Harden-Runner, DefectDojo, OWASP ASVS 5.0
 
 ## Automation
 

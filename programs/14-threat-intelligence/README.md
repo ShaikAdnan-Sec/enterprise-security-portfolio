@@ -21,24 +21,41 @@ Focus Orvessa's defences on the adversaries most likely to target it.
 
 ## Deliverables
 
+Progress: 0 of 7 complete.
+
 **Baseline**
 
-- Priority intelligence requirements agreed with stakeholders
-- Vulnerability intelligence feeding patch prioritisation
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Priority intelligence requirements agreed with stakeholders | Planned | — |
+| Vulnerability intelligence feeding patch prioritisation | Planned | — |
 
 **Advanced**
 
-- Threat actor profiles with ATT&CK Navigator layers and Attack Flow diagrams
-- OpenCTI platform with curated feeds
-- Intelligence-driven detections and hunt hypotheses
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Threat actor profiles with ATT&CK Navigator layers and Attack Flow diagrams | Planned | — |
+| OpenCTI platform with curated feeds | Planned | — |
+| Intelligence-driven detections and hunt hypotheses | Planned | — |
+| Digital risk protection: lookalike domain and leaked credential monitoring for the lab domain | Planned | — |
 
 **Leadership**
 
-- Periodic threat landscape briefings for executives
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Periodic threat landscape briefings for executives | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Intelligence requirements answered in at least two briefings
+- At least three actor profiles with Navigator layers
+- At least ten detections or hunts driven by intelligence
 
 ## Tools
 
-OpenCTI, MISP, ATT&CK Navigator, MITRE Attack Flow, YARA, Sigma
+OpenCTI, MISP, ATT&CK Navigator, MITRE Attack Flow, YARA, Sigma, dnstwist
 
 ## Automation
 
@@ -48,8 +65,8 @@ OpenCTI, MISP, ATT&CK Navigator, MITRE Attack Flow, YARA, Sigma
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-51 |
-| Fixes | SC-51 |
+| Finds | SC-51, SC-86 |
+| Fixes | SC-51, SC-86 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

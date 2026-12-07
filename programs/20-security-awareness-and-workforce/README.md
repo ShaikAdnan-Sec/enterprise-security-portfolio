@@ -21,19 +21,36 @@ Make staff part of the defence and build the security team Orvessa needs.
 
 ## Deliverables
 
+Progress: 0 of 6 complete.
+
 **Baseline**
 
-- Role-based security training curriculum
-- Phishing simulation programme with GoPhish and metrics
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Role-based security training curriculum | Planned | — |
+| Phishing simulation programme with GoPhish and metrics | Planned | — |
 
 **Advanced**
 
-- Secure development training track
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Secure development training track | Planned | — |
+| Deepfake-aware verification training for finance and help desk staff | Planned | — |
 
 **Leadership**
 
-- Security team workforce plan, role definitions and skills matrix aligned to NICE
-- Hiring and onboarding process for security staff
+| Deliverable | Status | Evidence |
+|---|---|---|
+| Security team workforce plan, role definitions and skills matrix aligned to NICE | Planned | — |
+| Hiring and onboarding process for security staff | Planned | — |
+
+## Definition of done
+
+The program is complete when all of these are true and evidenced:
+
+- Two phishing campaigns run with a measured trend
+- Curriculum published for at least five role groups
+- Security team skills matrix aligned to NICE
 
 ## Tools
 
@@ -47,8 +64,8 @@ GoPhish, NICE Framework
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-43 |
-| Fixes | SC-43, SC-57 |
+| Finds | SC-43, SC-83 |
+| Fixes | SC-43, SC-57, SC-83 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 
