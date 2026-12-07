@@ -1,6 +1,9 @@
 site_name: Orvessa Financial Group — Enterprise Security Portfolio
 site_description: A complete enterprise security function built and run on a fictional financial services group
 site_author: Shaik Adnan
+site_url: https://shaikadnan-sec.github.io/enterprise-security-portfolio/
+repo_url: https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio
+repo_name: ShaikAdnan-Sec/enterprise-security-portfolio
 docs_dir: build/site-src
 site_dir: build/site
 

@@ -1,0 +1,123 @@
+name: Images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/images/**"
+      - ".github/workflows/images.yml"
+  pull_request:
+    paths:
+      - "lab/images/**"
+      - ".github/workflows/images.yml"
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "AWS images to build"
+        type: choice
+        default: none
+        options:
+          - none
+          - all
+          - windows_server_2025
+          - rhel_10
+          - ubuntu_2604
+
+permissions:
+  contents: read
+
+env:
+  PACKER_VERSION: "1.16.3"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: ${{ env.PACKER_VERSION }}
+      - name: Formatting
+        run: packer fmt -check -recursive -diff lab/images
+      - name: AWS images
+        working-directory: lab/images/aws
+        run: |
+          packer init .
+          packer validate .
+      - name: Windows 11 image
+        working-directory: lab/images/windows-11
+        run: |
+          packer init .
+          packer validate \
+            -var "iso_url=https://example.invalid/windows-11-enterprise-eval.iso" \
+            -var "iso_checksum=sha256:0000000000000000000000000000000000000000000000000000000000000000" \
+            -var "admin_password=validation-only-password" \
+            .
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: shellcheck lab/images/aws/scripts/*.sh lab/images/aws/user-data/*.sh
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
+          $findings = Invoke-ScriptAnalyzer -Path lab/images -Recurse -Severity Error, Warning
+          $findings | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message
+          if ($findings) { exit 1 }
+      - name: Answer files are well-formed XML
+        run: |
+          python3 - <<'EOF'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          for path in pathlib.Path("lab/images").rglob("*.xml"):
+              text = path.read_text(encoding="utf-8")
+              for name, value in {"image_index": "1", "admin_username": "user", "admin_password": "password"}.items():
+                  text = text.replace("${" + name + "}", value)
+              ET.fromstring(text.encode("utf-8"))
+              print(f"well-formed: {path}")
+          EOF
+
+  build:
+    if: github.event_name == 'workflow_dispatch' && inputs.build != 'none'
+    needs: [validate, scripts]
+    runs-on: ubuntu-latest
+    environment: aws-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+      PKR_VAR_assume_role_arn: ${{ vars.IMAGE_ACCOUNT_ROLE_ARN }}
+      PKR_VAR_organization_arn: ${{ vars.AWS_ORGANIZATION_ARN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: ${{ env.PACKER_VERSION }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Session Manager plugin
+        run: |
+          curl -fsSLo /tmp/session-manager-plugin.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+          sudo dpkg -i /tmp/session-manager-plugin.deb
+      - name: Build
+        working-directory: lab/images/aws
+        run: |
+          packer init .
+          if [ "${{ inputs.build }}" = "all" ]; then
+            packer build -color=false .
+          else
+            packer build -color=false -only="orvessa-aws.amazon-ebs.${{ inputs.build }}" .
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-manifest
+          path: lab/images/aws/manifest.json

@@ -5,7 +5,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "site-src")
 INCLUDE = ["README.md", "ROADMAP.md", "SECURITY.md", "LICENSE-docs.md", "company", "case-studies",
            "programs", "lab", "docs", "market", "releases", "catalog", "tools"]
-EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf", ".tf", ".hcl", ".baseline"}
+EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf", ".tf", ".hcl", ".baseline", ".xml", ".ps1", ".sh"}
 SKIP_DIRS = {".terraform", "output", "__pycache__", ".pytest_cache", "packer_cache"}
 
 

@@ -1,0 +1,80 @@
+# Machine Images
+
+!!! abstract "What this demonstrates"
+    - **Skills:** golden image pipelines, unattended Windows installation, image generalisation, keyless build access, image provenance
+    - **Standards:** IMDSv2-only instances, Session Manager access without inbound ports, Sysprep and cloud-init generalisation, per-image build manifests for asset inventory
+    - **Evidence:** [AWS image sources](aws/sources.pkr.hcl), [AWS build](aws/build.pkr.hcl), [Windows 11 build](windows-11/windows-11.pkr.hcl), [Windows 11 answer file](windows-11/answer/autounattend.pkrtpl.xml)
+
+Every server and desktop in Orvessa starts from one of four base images built with Packer. A base image carries the operating system, its management plumbing and a record of where it came from; it carries no Orvessa security tooling. Endpoint agents, hardening and logging are added by the programs, so the as-found state stays a true starting point.
+
+## Images
+
+| Image | Built on | Source | Access during build | Used for |
+|---|---|---|---|---|
+| Windows Server 2025 Datacenter | AWS, t3.medium | Latest Amazon Windows Server 2025 base AMI | SSH through Session Manager | DC01, DC02, CA01, SYNC01, FS01, LEG01, JMP01, SDC01, LMS01, RAS01 |
+| Red Hat Enterprise Linux 10 | AWS, t3.small | Latest RHEL 10 AMI published by Red Hat | SSH through Session Manager | Linux servers in Zones A and B |
+| Ubuntu 26.04 LTS | AWS, t3.small | Latest Ubuntu 26.04 AMI published by Canonical | SSH through Session Manager | Zone C services and security tooling hosts |
+| Windows 11 Enterprise | Laptop, VMware Workstation Pro | Windows 11 Enterprise evaluation ISO | WinRM over the laptop's VMware NAT network | WS01, WS02, SWS01 as linked clones |
+
+Each image writes a manifest to `C:\ProgramData\Orvessa\image.json` or `/etc/orvessa/image.json` with the image version, source image, operating system build and build time, so asset inventory and vulnerability management can trace every machine back to its image.
+
+## Build access without open ports
+
+Packer normally opens a temporary security group to `0.0.0.0/0` so it can reach the build instance. Here no build instance accepts traffic from outside its VPC:
+
+| Measure | Effect |
+|---|---|
+| `ssh_interface = "session_manager"` | Packer tunnels SSH through Systems Manager; the instance needs outbound access only |
+| `temporary_security_group_source_cidrs` from `build_cidr`, which refuses `0.0.0.0/0` and `::/0` | The temporary group allows the VPC range at most |
+| Temporary instance profile limited to the Session Manager actions | The build instance can register with Systems Manager and nothing else |
+| IMDSv2 required at build, and `imds_support = "v2.0"` on every image | Instances launched from the images default to token-protected metadata |
+| Windows: OpenSSH Server, built into Windows Server 2025, is enabled by user data with the build key from instance metadata | Session Manager port forwarding supports SSH only, so Windows uses SSH instead of WinRM |
+
+Before an image is captured, the build key, SSH host keys and machine identity are removed: EC2Launch v2 runs Sysprep on Windows, and Linux images are generalised with `cloud-init clean`, an empty machine ID and no authorised keys. OpenSSH Server is returned to disabled on Windows Server.
+
+## Windows 11
+
+The Windows 11 build is fully unattended: the [answer file](windows-11/answer/autounattend.pkrtpl.xml) partitions the disk for UEFI, installs the Enterprise edition, creates the local administrator and enables WinRM for the build. The administrator password is supplied at build time and never written to the repository.
+
+| Choice | Reason |
+|---|---|
+| UEFI with Secure Boot | Matches a real Windows 11 estate |
+| Setup's TPM check skipped, software vTPM added to the finished machine | Adding a vTPM during the build can restart the machine mid-install; adding it afterwards gives every clone a TPM for BitLocker, Credential Guard and Windows Hello work |
+| Windows updates installed, preview updates excluded | Current by default; `apply_updates=false` with an older ISO produces a machine that is behind on updates, as SWS01 must be |
+| Store automatic downloads off, per-user packages removed before Sysprep | The two most common causes of Sysprep failure on Windows 11 |
+| Sysprep with a second answer file | Clones get a new name and SID; WinRM Basic authentication and unencrypted traffic, used only for the build, are turned off by policy on every clone |
+| A snapshot named `base` | WS01, WS02 and SWS01 are linked clones of it, so each uses only the space of its own changes |
+
+## Building
+
+AWS images build in the shared-services account. From the laptop, in PowerShell, signed in as the lab administrator with the AWS CLI and the Session Manager plugin installed, after the [cloud foundation](../infrastructure/README.md) is deployed:
+
+```
+cd lab\images\aws
+packer init .
+$role = (terraform -chdir=..\..\infrastructure\aws\organization output -json access_role_arns | ConvertFrom-Json).'shared-services'
+packer build -var "assume_role_arn=$role" .
+```
+
+Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `aws-apply` environment; it reads the apply role, the shared-services access role and the organization ARN from the repository variables `AWS_APPLY_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`, which are set once the foundation is deployed.
+
+Windows 11 builds on the laptop, in PowerShell:
+
+```
+cd lab\images\windows-11
+packer init .
+$env:PKR_VAR_admin_password = Read-Host -Prompt 'Local administrator password'
+packer build -var "iso_url=C:/ISO/windows-11-enterprise-eval.iso" -var "iso_checksum=sha256:$((Get-FileHash C:\ISO\windows-11-enterprise-eval.iso).Hash)" .
+```
+
+The evaluation edition runs for 90 days, which suits a lab where machines are rebuilt from code.
+
+## Checks
+
+| Check | Tool |
+|---|---|
+| Formatting | `packer fmt -check` |
+| Template validity, both builds | `packer validate` after `packer init` |
+| Shell scripts | ShellCheck |
+| PowerShell scripts | PSScriptAnalyzer, errors and warnings |
+| Answer files | XML well-formedness |

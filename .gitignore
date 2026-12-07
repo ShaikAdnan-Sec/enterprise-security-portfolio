@@ -25,3 +25,5 @@ lab/population/output/
 lab/customers/output/
 *_override.tf
 lab/infrastructure/backend.hcl
+lab/images/aws/manifest.json
+lab/images/windows-11/output/
