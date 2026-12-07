@@ -1,0 +1,6 @@
+- "Fictional company defined: business lines, crown jewels, regulators (BNM RMiT, Act 854, PDPA, PCI DSS, MAS, GDPR, DORA), risk appetite, organisation"
+- "24 security programs mapped to all 42 NICE work roles, 8 CISSP domains and 30 job titles, each with a measurable definition of done"
+- "86 seeded weaknesses mapped to MITRE ATT&CK, ATLAS, OWASP and MASVS, with blind seeding so the assessment cannot rely on known answers"
+- "Lab architecture for a hybrid estate across a 16 GB laptop, AWS and Azure, with cost controls and safety rules"
+- "Single-source catalog and generator, CI checks for drift, links and secrets, and a published documentation site"
+- "Pilot job-market scan of 19 current postings: every requested skill maps to a program"

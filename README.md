@@ -81,13 +81,14 @@ Every program has Baseline, Advanced and Leadership deliverables and a measurabl
 
 ## Progress
 
-0 of 214 deliverables complete across 24 programs. Phase 0 (Foundation) is in progress; see the [roadmap](ROADMAP.md).
+0 of 214 deliverables complete across 24 programs. Phase 0 (Foundation) is complete and released as [v0.1](releases/v0.1/README.md). Phase 1 (Build the company) is in progress; see the [roadmap](ROADMAP.md).
 
 ## How it is built
 
 | Document | Contents |
 |---|---|
 | [Roadmap](ROADMAP.md) | Phases, effort estimates, releases and exit criteria |
+| [Releases](releases/README.md) | Changelog, retrospective and one-page overview for each completed phase |
 | [Documentation standard](docs/documentation-standard.md) | Layout, identifiers, framework mapping, ratings, evidence and presentation rules |
 | [Technology baseline](docs/technology-baseline.md) | Platform and standard versions, and how they are kept current |
 | [Tooling strategy](docs/tooling-strategy.md) | Tools used, why, and their commercial equivalents |

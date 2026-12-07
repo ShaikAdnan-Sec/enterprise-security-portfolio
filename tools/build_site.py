@@ -4,8 +4,8 @@ import shutil
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "site-src")
 INCLUDE = ["README.md", "ROADMAP.md", "SECURITY.md", "LICENSE-docs.md", "company", "case-studies",
-           "programs", "lab", "docs", "market"]
-EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml"}
+           "programs", "lab", "docs", "market", "releases"]
+EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".pdf"}
 
 
 def copy_tree(src, dst):

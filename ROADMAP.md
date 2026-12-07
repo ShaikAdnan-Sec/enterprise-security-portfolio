@@ -21,8 +21,8 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 | Phase | Name | Programs | Effort (weeks) | Release | Status |
 |---|---|---|---|---|---|
-| 0 | Foundation | — | 2 | v0.1 | In progress |
-| 1 | Build the company | lab | 8 | v0.2 | Planned |
+| 0 | Foundation | — | 2 | [v0.1](releases/v0.1/README.md) | Complete |
+| 1 | Build the company | lab | 8 | v0.2 | In progress |
 | 2 | Initial assessment (first 90 days) | 00 | 6 | v0.3 | Planned |
 | 3 | Security baseline | 07, 11 | 5 | v0.4 | Planned |
 | 4 | Security operations and detection | 13 | 6 | v0.5 | Planned |
@@ -46,12 +46,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 **Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
 
-**Remaining before v0.1:**
-- Repository settings: GitHub Pages enabled with GitHub Actions as the source, private vulnerability reporting enabled, Renovate app installed, description and topics set
-
-**Exit criteria:** documentation site live; all repository checks green; pilot market scan published (done: 19 postings, every requested skill covered).
-
-The market scan grows to at least 100 postings during Phase 1 and is repeated at every release after that.
+**Released:** [v0.1](releases/v0.1/README.md) on 2026-12-07. The market scan grows to at least 100 postings during Phase 1 and is repeated at every release after that.
 
 ### Phase 1 — Build the company
 
