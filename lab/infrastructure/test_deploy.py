@@ -77,6 +77,7 @@ def lab(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "STACKS", stacks)
     monkeypatch.setattr(deploy, "BACKEND", tmp_path / "backend.hcl")
     monkeypatch.setattr(deploy.time, "sleep", lambda seconds: None)
+    monkeypatch.setenv("TF_PLUGIN_CACHE_DIR", str(tmp_path / "plugin-cache"))
 
     def calls(tool=None):
         if not log.exists():
@@ -206,3 +207,25 @@ def test_every_stack_keeps_state_in_s3_under_its_own_key():
         keys[name] = match.group(1)
     assert len(set(keys.values())) == len(keys)
     assert keys["aws-bootstrap"] == "aws/bootstrap.tfstate"
+
+
+def test_one_shared_plugin_cache_is_used(tmp_path, monkeypatch):
+    monkeypatch.delenv("TF_PLUGIN_CACHE_DIR", raising=False)
+    monkeypatch.setattr(deploy.tempfile, "gettempdir", lambda: str(tmp_path))
+    cache = deploy.use_shared_plugin_cache()
+    assert Path(cache) == tmp_path / "terraform-plugin-cache"
+    assert Path(cache).is_dir()
+    assert os.environ["TF_PLUGIN_CACHE_DIR"] == cache
+
+
+def test_existing_plugin_cache_setting_is_kept(tmp_path, monkeypatch):
+    chosen = tmp_path / "my-cache"
+    monkeypatch.setenv("TF_PLUGIN_CACHE_DIR", str(chosen))
+    assert deploy.use_shared_plugin_cache() == str(chosen)
+    assert chosen.is_dir()
+
+
+def test_terraform_runs_with_the_cache_set(lab):
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(["aws-organization", "--owner-email", "me@example.com", "--alert-email", "me@example.com"]) == 0
+    assert os.environ["TF_PLUGIN_CACHE_DIR"] == str(lab["tmp"] / "plugin-cache")

@@ -86,6 +86,7 @@ Add `--plan-only` to any command to review the plan without changing anything. T
 
 | Step | What the script does |
 |---|---|
+| Provider cache | One shared copy of each provider plugin in the system temporary folder, linked into every stack, so all stacks fit in a small home directory such as CloudShell's 1 GB |
 | Checks | Terraform version; signed-in AWS identity is not root; Azure subscription is reachable |
 | Home region | Enables ap-southeast-5 in the management account if it is off, and waits until it is ready |
 | First bootstrap | Runs on local state, writes `backend.hcl` from the stack's output, then moves the state into the new bucket |

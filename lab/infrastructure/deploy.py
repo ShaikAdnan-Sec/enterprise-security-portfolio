@@ -1,8 +1,10 @@
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -36,6 +38,13 @@ def run(command, cwd=None, capture=False, check=True):
             print(result.stderr, file=sys.stderr)
         raise DeployError(f"Command failed with exit code {result.returncode}: {' '.join(command)}")
     return result.stdout if capture else ""
+
+
+def use_shared_plugin_cache():
+    cache = os.environ.get("TF_PLUGIN_CACHE_DIR") or str(Path(tempfile.gettempdir()) / "terraform-plugin-cache")
+    Path(cache).mkdir(parents=True, exist_ok=True)
+    os.environ["TF_PLUGIN_CACHE_DIR"] = cache
+    return cache
 
 
 def require_tool(name):
@@ -209,6 +218,7 @@ HANDLERS = {
 def main(argv=None):
     args = parse_args(argv if argv is not None else sys.argv[1:])
     try:
+        print(f"Provider plugin cache: {use_shared_plugin_cache()}")
         check_terraform()
         HANDLERS[args.stack](args)
     except DeployError as error:
