@@ -125,5 +125,6 @@ Seeded weaknesses in the zone stacks will be accepted the same way, each with it
 | Situation | Action |
 |---|---|
 | A privileged root task is needed in a member account, for example unlocking a bucket whose policy denies everyone | Detach `lab-guardrails` from that account's organizational unit, run the task with `aws sts assume-root` from the management account, then reattach |
+| A new organization refuses to create more accounts (`ConstraintViolationException`) | New organizations start with a limit of 5 accounts including the management account; the lab needs 8. In Service Quotas, in US East (N. Virginia), request 10 for the AWS Organizations quota "Default maximum number of accounts", then run the organization stack again; it creates only the missing accounts |
 | An account is no longer needed | Remove `prevent_destroy` for that account in a reviewed change; AWS keeps a closed account suspended for 90 days |
 | Spend alert | Budgets email at 80% of an account's limit and when the forecast passes 100%; the organization budget also emails at 50% |

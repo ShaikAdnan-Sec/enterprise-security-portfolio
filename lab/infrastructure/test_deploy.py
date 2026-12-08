@@ -229,3 +229,12 @@ def test_terraform_runs_with_the_cache_set(lab):
     deploy.BACKEND.write_text('bucket = "existing"\n')
     assert deploy.main(["aws-organization", "--owner-email", "me@example.com", "--alert-email", "me@example.com"]) == 0
     assert os.environ["TF_PLUGIN_CACHE_DIR"] == str(lab["tmp"] / "plugin-cache")
+
+
+def test_organization_policies_wait_for_the_organization():
+    text = (deploy.STACKS["aws-organization"] / "main.tf").read_text()
+    blocks = re.findall(r'resource "aws_organizations_policy" "[^"]+" \{.*?\n\}\n', text, re.S)
+    assert len(blocks) == 2
+    for block in blocks:
+        assert "depends_on = [aws_organizations_organization.this]" in block
+

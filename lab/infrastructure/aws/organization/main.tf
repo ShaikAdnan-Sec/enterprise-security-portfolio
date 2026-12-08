@@ -227,6 +227,8 @@ resource "aws_organizations_policy" "lab_guardrails" {
   description = "Lab safety and cost limits. Not part of the Orvessa control set under assessment."
   type        = "SERVICE_CONTROL_POLICY"
   content     = data.aws_iam_policy_document.lab_guardrails.minified_json
+
+  depends_on = [aws_organizations_organization.this]
 }
 
 resource "aws_organizations_policy_attachment" "lab_guardrails" {
@@ -250,6 +252,8 @@ resource "aws_organizations_policy" "lab_tags" {
       }
     }
   })
+
+  depends_on = [aws_organizations_organization.this]
 }
 
 resource "aws_organizations_policy_attachment" "lab_tags" {
