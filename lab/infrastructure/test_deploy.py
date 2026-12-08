@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -111,6 +112,7 @@ def test_bootstrap_rerun_uses_existing_backend(lab):
     assert deploy.main(["aws-bootstrap", "--budget", "250", "--alert-email", "me@example.com"]) == 0
     commands = terraform_commands(lab)
     assert commands[0][0] == "init" and "-reconfigure" not in commands[0]
+    assert "-migrate-state" in commands[0]
     assert any(arg.startswith("-backend-config=") for arg in commands[0])
     assert all(entry["override"] is False for entry in lab["calls"]("terraform"))
 
@@ -193,3 +195,14 @@ def test_stack_directories_exist():
     for key, path in deploy.STACKS.items():
         assert (path / "main.tf").exists(), key
         assert (path / "versions.tf").exists(), key
+
+
+def test_every_stack_keeps_state_in_s3_under_its_own_key():
+    keys = {}
+    for name, path in deploy.STACKS.items():
+        text = (path / "versions.tf").read_text()
+        match = re.search(r'backend\s+"s3"\s*{\s*key\s*=\s*"([^"]+)"', text)
+        assert match, f"{name} has no S3 backend block, so its state would stay on local disk"
+        keys[name] = match.group(1)
+    assert len(set(keys.values())) == len(keys)
+    assert keys["aws-bootstrap"] == "aws/bootstrap.tfstate"

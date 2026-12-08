@@ -134,7 +134,7 @@ def deploy_bootstrap(args):
     ensure_home_region()
 
     if BACKEND.exists() or recover_backend(account_id):
-        run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
+        run(["terraform", "init", "-input=false", "-migrate-state", "-force-copy"] + backend_args(), cwd=stack)
         terraform_action(stack, variables, args.plan_only)
         return
 
