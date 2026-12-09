@@ -5,7 +5,7 @@ data "azuread_client_config" "current" {}
 locals {
   github_issuer   = "https://token.actions.githubusercontent.com"
   github_audience = "api://AzureADTokenExchange"
-  github_sub      = "repo:${var.github_repository}"
+  github_sub      = "repo:${split("/", var.github_repository)[0]}@${var.github_owner_id}/${split("/", var.github_repository)[1]}@${var.github_repository_id}"
 
   tags = {
     lab-zone    = "d"

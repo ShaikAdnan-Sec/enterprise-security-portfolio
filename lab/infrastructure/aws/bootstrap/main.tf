@@ -5,7 +5,7 @@ data "aws_partition" "current" {}
 locals {
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "orvessa-lab-tfstate-${local.account_id}"
-  github_sub   = "repo:${var.github_repository}"
+  github_sub   = "repo:${split("/", var.github_repository)[0]}@${var.github_owner_id}/${split("/", var.github_repository)[1]}@${var.github_repository_id}"
 }
 
 data "aws_iam_policy_document" "state_key" {

@@ -32,6 +32,29 @@ variable "github_repository" {
   default     = "ShaikAdnan-Sec/enterprise-security-portfolio"
 }
 
+variable "github_owner_id" {
+  description = "Numeric ID of the repository owner. GitHub's immutable OIDC subject includes it, so trust cannot pass to anyone who later takes the same name."
+  type        = string
+  default     = "353197477"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "Use the numeric owner ID."
+  }
+}
+
+variable "github_repository_id" {
+  description = "Numeric ID of the repository, part of GitHub's immutable OIDC subject."
+  type        = string
+  default     = "1486685435"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "Use the numeric repository ID."
+  }
+}
+
+
 variable "apply_environment" {
   description = "GitHub environment whose jobs may use the apply identity. Protect it with required reviewers in GitHub."
   type        = string

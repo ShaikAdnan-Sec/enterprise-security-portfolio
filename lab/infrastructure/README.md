@@ -70,7 +70,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Plan | `lab-github-terraform-plan`: `ReadOnlyAccess` plus state bucket and key | `lab-github-terraform-plan`: Reader on the subscription | Pull requests and `main` |
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
 
-The apply identities trust the environment claim, not the branch, so an apply needs the environment's required reviewer to approve it in GitHub. Pull requests from forks receive no OIDC token.
+Both clouds trust GitHub's immutable subject, which carries the numeric owner and repository IDs (`repo:ShaikAdnan-Sec@353197477/enterprise-security-portfolio@1486685435:…`), so the trust cannot pass to anyone who later registers the same names. The apply identities trust the environment claim, not the branch, so an apply needs the environment's required reviewer to approve it in GitHub. Pull requests from forks receive no OIDC token.
 
 The [cloud access workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/cloud-access.yml) tests this every Monday and on demand: each plan identity must sign in without stored credentials, must be refused when it tries to change anything, and each apply identity must refuse a job that is not in its protected environment.
 

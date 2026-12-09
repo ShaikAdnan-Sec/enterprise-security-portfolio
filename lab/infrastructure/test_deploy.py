@@ -238,3 +238,12 @@ def test_organization_policies_wait_for_the_organization():
     for block in blocks:
         assert "depends_on = [aws_organizations_organization.this]" in block
 
+
+def test_github_trust_uses_the_immutable_subject():
+    for name in ("aws-bootstrap", "azure-foundation"):
+        main = (deploy.STACKS[name] / "main.tf").read_text()
+        variables = (deploy.STACKS[name] / "variables.tf").read_text()
+        line = next(item for item in main.splitlines() if item.strip().startswith("github_sub"))
+        assert "@${var.github_owner_id}/" in line and "@${var.github_repository_id}" in line, name
+        assert 'default     = "353197477"' in variables and 'default     = "1486685435"' in variables, name
+
