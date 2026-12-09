@@ -72,6 +72,8 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 
 The apply identities trust the environment claim, not the branch, so an apply needs the environment's required reviewer to approve it in GitHub. Pull requests from forks receive no OIDC token.
 
+The [cloud access workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/cloud-access.yml) tests this every Monday and on demand: each plan identity must sign in without stored credentials, must be refused when it tries to change anything, and each apply identity must refuse a job that is not in its protected environment.
+
 ## Deploying
 
 Prerequisites on the laptop: Terraform 1.10 or later (CI uses 1.17.3), AWS CLI v2 signed in as the lab administrator rather than the root user, Azure CLI signed in to the lab tenant, and Python 3.12.

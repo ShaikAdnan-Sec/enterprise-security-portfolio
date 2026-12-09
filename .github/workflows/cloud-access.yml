@@ -1,0 +1,84 @@
+name: Cloud access
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 1 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloud-access.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  aws:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ap-southeast-5
+    steps:
+      - name: Plan role signs in without stored keys
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Identity is the plan role
+        run: |
+          arn=$(aws sts get-caller-identity --query Arn --output text)
+          echo "Signed in as $arn"
+          case "$arn" in
+            *":assumed-role/lab-github-terraform-plan/"*) ;;
+            *) echo "Unexpected identity"; exit 1 ;;
+          esac
+      - name: Plan role cannot change anything
+        run: |
+          set +e
+          output=$(aws ec2 create-vpc --cidr-block 10.99.0.0/16 --dry-run 2>&1)
+          set -e
+          echo "$output"
+          echo "$output" | grep -q "UnauthorizedOperation"
+      - name: Apply role refuses a job outside the protected environment
+        id: apply
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Apply role was refused
+        run: test "${{ steps.apply.outcome }}" = "failure"
+
+  azure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Plan identity signs in without stored secrets
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_PLAN_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Identity and subscription are the lab's
+        run: |
+          az account show --query "{subscription:name, identity:user.name, type:user.type}" --output table
+          test "$(az account show --query user.name --output tsv)" = "${{ vars.AZURE_PLAN_CLIENT_ID }}"
+          test "$(az account show --query id --output tsv)" = "${{ vars.AZURE_SUBSCRIPTION_ID }}"
+      - name: Plan identity cannot change anything
+        run: |
+          if az group create --name rg-access-check --location westeurope --tags lab-zone=d --output none 2>/tmp/err; then
+            az group delete --name rg-access-check --yes --no-wait
+            echo "The plan identity was able to create a resource group"
+            exit 1
+          fi
+          cat /tmp/err
+          grep -q "AuthorizationFailed" /tmp/err
+      - name: Apply identity refuses a job outside the protected environment
+        id: apply
+        continue-on-error: true
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Apply identity was refused
+        run: test "${{ steps.apply.outcome }}" = "failure"
