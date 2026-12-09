@@ -84,6 +84,8 @@ python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscrip
 
 Add `--plan-only` to any command to review the plan without changing anything. Terraform asks for confirmation before every apply.
 
+In AWS CloudShell, whose home directory holds only 1 GB and whose default Python is older than the Azure CLI supports, run `bash lab/infrastructure/azure-cli-cloudshell.sh` once per session before the Azure stack. It installs a current Python and the Azure CLI into the temporary disk, reuses them while the session lasts, and leaves the Azure sign-in in the home directory.
+
 | Step | What the script does |
 |---|---|
 | Provider cache | One shared copy of each provider plugin in the system temporary folder, linked into every stack, so all stacks fit in a small home directory such as CloudShell's 1 GB |

@@ -69,6 +69,8 @@ jobs:
             tflint --chdir "lab/infrastructure/$stack" --config "$GITHUB_WORKSPACE/lab/infrastructure/.tflint.hcl" --format compact || status=1
           done
           exit $status
+      - name: ShellCheck
+        run: shellcheck lab/infrastructure/*.sh
 
   scan:
     runs-on: ubuntu-latest
