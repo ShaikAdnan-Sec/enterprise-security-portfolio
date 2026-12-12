@@ -26,8 +26,8 @@ source "vmware-iso" "windows_11" {
   network              = "nat"
   network_adapter_type = "e1000e"
   headless             = var.headless
-  boot_wait            = "2s"
-  boot_command         = ["<spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar>"]
+  boot_wait            = "1s"
+  boot_command         = ["<spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar><wait1s><spacebar>"]
   communicator         = "winrm"
   winrm_username       = var.admin_username
   winrm_password       = var.admin_password
