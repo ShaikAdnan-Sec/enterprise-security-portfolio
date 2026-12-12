@@ -51,8 +51,8 @@ source "vmware-iso" "windows_11" {
 
   vmx_data_post = {
     "managedvm.autoAddVTPM" = "software"
-    "memsize"               = tostring(var.memory_mb)
-    "numvcpus"              = tostring(var.cpus)
+    "memsize"               = "${var.memory_mb}"
+    "numvcpus"              = "${var.cpus}"
   }
 }
 
