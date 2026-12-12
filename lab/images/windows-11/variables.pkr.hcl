@@ -69,6 +69,6 @@ variable "apply_updates" {
 
 variable "headless" {
   type        = bool
-  default     = false
-  description = "Build without showing the console window."
+  default     = true
+  description = "Build without opening a VMware window. Starting with a window can leave vmrun waiting indefinitely on Windows hosts, so builds run headless; Packer prints a VNC address for watching the screen."
 }

@@ -38,6 +38,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 
 | Choice | Reason |
 |---|---|
+| Built headless | Starting the VM with its window open left `vmrun` waiting indefinitely on a Windows host with Workstation 17.6, so Packer never reached the boot and WinRM steps; headless builds avoid the window entirely |
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
 | Space pressed every second for the first 12 seconds | The "Press any key to boot from CD or DVD" prompt lasts about five seconds and appears later on a laptop that also runs the Windows hypervisor; repeated presses catch it on any machine, and extra presses are ignored once Setup has started |
 | Setup's TPM check skipped, software vTPM added to the finished machine | Adding a vTPM during the build can restart the machine mid-install; adding it afterwards gives every clone a TPM for BitLocker, Credential Guard and Windows Hello work |
