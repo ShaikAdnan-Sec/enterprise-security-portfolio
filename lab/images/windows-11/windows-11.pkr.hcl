@@ -7,7 +7,12 @@ locals {
     admin_password = var.admin_password
   })
 
-  update_filters = var.apply_updates ? ["exclude:$_.Title -like '*Preview*'", "include:$true"] : ["exclude:$true"]
+  update_filters = var.apply_updates ? [
+    "exclude:$_.Title -like '*Preview*'",
+    "exclude:$_.Type -eq 2",
+    "exclude:$_.InstallationBehavior.CanRequestUserInput",
+    "include:$true",
+  ] : ["exclude:$true"]
 }
 
 source "vmware-iso" "windows_11" {

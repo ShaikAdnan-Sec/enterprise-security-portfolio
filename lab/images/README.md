@@ -42,7 +42,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
 | Space pressed every second for the first 12 seconds | The "Press any key to boot from CD or DVD" prompt lasts about five seconds and appears later on a laptop that also runs the Windows hypervisor; repeated presses catch it on any machine, and extra presses are ignored once Setup has started |
 | Setup's TPM check skipped, software vTPM added to the finished machine | Adding a vTPM during the build can restart the machine mid-install; adding it afterwards gives every clone a TPM for BitLocker, Credential Guard and Windows Hello work |
-| Windows updates installed, preview updates excluded | Current by default; `apply_updates=false` with an older ISO produces a machine that is behind on updates, as SWS01 must be |
+| Windows updates installed; previews, driver updates and updates that may wait for user input excluded; VMware Tools supplies the drivers | Current by default; `apply_updates=false` with an older ISO produces a machine that is behind on updates, as SWS01 must be |
 | Store automatic downloads off, per-user packages removed before Sysprep | The two most common causes of Sysprep failure on Windows 11 |
 | Sysprep with a second answer file | Clones get a new name and SID; WinRM Basic authentication and unencrypted traffic, used only for the build, are turned off by policy on every clone |
 | A snapshot named `base` | WS01, WS02 and SWS01 are linked clones of it, so each uses only the space of its own changes |
