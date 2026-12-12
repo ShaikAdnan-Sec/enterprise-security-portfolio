@@ -38,6 +38,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 
 | Choice | Reason |
 |---|---|
+| Built with 6 GB and 4 CPUs, finished at 4 GB and 2 CPUs; the update step tolerates about 50 minutes without a connection | A large cumulative update pushed a 4 GB build to 95% memory and left Windows unresponsive for longer than the update plugin's default of five retries (about two minutes); the extra memory removes the pressure and the longer retry covers a busy installer. Clones keep the planned size |
 | Built headless | Starting the VM with its window open left `vmrun` waiting indefinitely on a Windows host with Workstation 17.6, so Packer never reached the boot and WinRM steps; headless builds avoid the window entirely |
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
 | Space pressed every second for the first 12 seconds | The "Press any key to boot from CD or DVD" prompt lasts about five seconds and appears later on a laptop that also runs the Windows hypervisor; repeated presses catch it on any machine, and extra presses are ignored once Setup has started |

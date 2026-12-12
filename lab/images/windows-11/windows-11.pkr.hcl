@@ -24,8 +24,8 @@ source "vmware-iso" "windows_11" {
   guest_os_type        = "windows11-64"
   version              = 21
   firmware             = "efi-secure"
-  cpus                 = var.cpus
-  memory               = var.memory_mb
+  cpus                 = var.build_cpus
+  memory               = var.build_memory_mb
   disk_size            = var.disk_size_gb * 1024
   disk_adapter_type    = "nvme"
   network              = "nat"
@@ -51,6 +51,8 @@ source "vmware-iso" "windows_11" {
 
   vmx_data_post = {
     "managedvm.autoAddVTPM" = "software"
+    "memsize"               = tostring(var.memory_mb)
+    "numvcpus"              = tostring(var.cpus)
   }
 }
 
@@ -67,9 +69,10 @@ build {
   }
 
   provisioner "windows-update" {
-    search_criteria = "IsInstalled=0"
-    filters         = local.update_filters
-    update_limit    = 25
+    search_criteria    = "IsInstalled=0"
+    filters            = local.update_filters
+    update_limit       = 25
+    update_max_retries = 120
   }
 
   provisioner "powershell" {

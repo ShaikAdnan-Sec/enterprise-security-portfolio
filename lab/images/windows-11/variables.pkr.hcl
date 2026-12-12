@@ -55,6 +55,18 @@ variable "memory_mb" {
   description = "Memory in MB. The laptop run profiles allow 4 GB per Windows 11 machine."
 }
 
+variable "build_cpus" {
+  type        = number
+  default     = 4
+  description = "Virtual CPUs while the image builds. Windows updates install much faster with more; the finished machine is set back to cpus."
+}
+
+variable "build_memory_mb" {
+  type        = number
+  default     = 6144
+  description = "Memory in MB while the image builds. The cumulative update pushed a 4 GB build to 95% memory and stopped it answering; the finished machine is set back to memory_mb."
+}
+
 variable "disk_size_gb" {
   type        = number
   default     = 64
