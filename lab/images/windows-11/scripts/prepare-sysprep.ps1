@@ -3,6 +3,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 Copy-Item -Path 'A:\sysprep-unattend.xml' -Destination 'C:\Windows\Panther\orvessa-unattend.xml' -Force
 
+Remove-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore' -Recurse -Force -ErrorAction SilentlyContinue
+
 $provisioned = (Get-AppxProvisionedPackage -Online).DisplayName
 Get-AppxPackage -AllUsers |
     Where-Object { -not $_.NonRemovable -and $_.SignatureKind -ne 'System' -and $provisioned -notcontains $_.Name } |
