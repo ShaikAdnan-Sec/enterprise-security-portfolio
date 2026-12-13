@@ -39,14 +39,40 @@ if (Test-Path $IsoPath) {
     $image = Mount-DiskImage -ImagePath $IsoPath -PassThru
     try {
         $drive = ($image | Get-Volume).DriveLetter
-        $setupVersion = [version](Get-Item "$($drive):\setup.exe").VersionInfo.ProductVersion
-        $isoBuild = $setupVersion.Build
+        $wimFile = Get-ChildItem -Path "$($drive):\sources\install.*" -File | Where-Object { $_.Extension -in '.wim', '.esd' } | Select-Object -First 1
+        if (-not $wimFile) {
+            throw "No install.wim or install.esd was found in $IsoPath."
+        }
+        $stream = [System.IO.File]::OpenRead($wimFile.FullName)
+        try {
+            $reader = New-Object System.IO.BinaryReader($stream)
+            $null = $stream.Seek(72, [System.IO.SeekOrigin]::Begin)
+            $sizeBytes = $reader.ReadBytes(8)
+            $sizeBytes[7] = 0
+            $xmlSize = [System.BitConverter]::ToInt64($sizeBytes, 0)
+            $xmlOffset = $reader.ReadInt64()
+            $null = $stream.Seek($xmlOffset, [System.IO.SeekOrigin]::Begin)
+            $xmlBytes = $reader.ReadBytes([int]$xmlSize)
+        } finally {
+            $stream.Dispose()
+        }
+        [xml]$imageInfo = [System.Text.Encoding]::Unicode.GetString($xmlBytes).TrimStart([char]0xFEFF)
+        $editions = @($imageInfo.WIM.IMAGE | ForEach-Object {
+            [pscustomobject]@{
+                Edition = $_.WINDOWS.EDITIONID
+                Build   = [int]$_.WINDOWS.VERSION.BUILD
+                Update  = [int]$_.WINDOWS.VERSION.SPBUILD
+            }
+        })
+        $isoBuild = ($editions | Measure-Object -Property Build -Maximum).Maximum
     } finally {
         Dismount-DiskImage -ImagePath $IsoPath | Out-Null
     }
-    Write-Output "  ISO:         $IsoPath (Windows build $isoBuild)"
+    foreach ($edition in $editions) {
+        Write-Output "  ISO image:   $($edition.Edition) build $($edition.Build).$($edition.Update)"
+    }
     if ($isoBuild -lt $MinimumBuild) {
-        $problems.Add("The ISO contains Windows build $isoBuild; build $MinimumBuild or later is required. Download the current Windows 11 Enterprise evaluation ISO.")
+        $problems.Add("The ISO's Windows image is build $isoBuild; build $MinimumBuild or later is required. Download the current Windows 11 Enterprise evaluation ISO.")
     }
 } else {
     $problems.Add("The ISO was not found at $IsoPath.")
@@ -59,10 +85,10 @@ if ($freeDiskGB -lt $MinimumFreeDiskGB) {
     $problems.Add("Only $freeDiskGB GB is free on $($outputDrive):; at least $MinimumFreeDiskGB GB is needed.")
 }
 
-$freeMemoryGB = [math]::Round((Get-CimInstance -ClassName Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
-Write-Output "  Free memory: $freeMemoryGB GB"
-if ($freeMemoryGB -lt $MinimumFreeMemoryGB) {
-    $problems.Add("Only $freeMemoryGB GB of memory is free; the build uses 6 GB. Close other applications and run again.")
+$availableMemoryGB = [math]::Round((Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes / 1024, 1)
+Write-Output "  Available memory: $availableMemoryGB GB"
+if ($availableMemoryGB -lt $MinimumFreeMemoryGB) {
+    $problems.Add("Only $availableMemoryGB GB of memory is available; the build uses 6 GB and the host needs headroom. Close other applications and run again.")
 }
 
 $pauseUntil = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -Name PauseUpdatesExpiryTime -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime

@@ -73,8 +73,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | Preflight check | Why |
 |---|---|
 | Packer installed; VMware Workstation 17.5 or later | The template's virtual hardware version and TPM setting need it |
-| The ISO's Windows build is 26300 (26H2) or later | An older ISO turns the monthly update into a feature upgrade that takes over an hour and leaves Windows unreachable mid-build |
-| At least 60 GB of disk and 7 GB of memory free | The build disk grows to about 40 GB, and the build VM uses 6 GB |
+| The Windows image inside the ISO is build 26300 (26H2) or later, read from the image metadata | `setup.exe` and the desktop watermark keep the 26100 base build on releases delivered as enablement packages, so only the image metadata gives the real build |
+| At least 60 GB of disk free and 7 GB of memory available | The build disk grows to about 40 GB, and the build VM uses 6 GB |
 | Windows Update on the host is paused | A host restart for its own updates ends the build |
 | No previous build left in the output folder | Packer refuses to overwrite it |
 
