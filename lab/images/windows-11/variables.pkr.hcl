@@ -14,6 +14,12 @@ variable "image_index" {
   description = "Edition index inside install.wim. The Enterprise evaluation ISO has one edition, index 1."
 }
 
+variable "minimum_build" {
+  type        = number
+  default     = 26300
+  description = "Oldest Windows build the ISO may contain. The build stops straight after setup if the ISO is older, because updating across feature versions during the build is slow and unreliable."
+}
+
 variable "admin_username" {
   type        = string
   default     = "orvessa-localadmin"

@@ -61,6 +61,11 @@ build {
   sources = ["source.vmware-iso.windows_11"]
 
   provisioner "powershell" {
+    script           = "${path.root}/scripts/check-build.ps1"
+    environment_vars = ["MINIMUM_BUILD=${var.minimum_build}"]
+  }
+
+  provisioner "powershell" {
     script = "${path.root}/scripts/install-vmware-tools.ps1"
   }
 

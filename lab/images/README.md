@@ -39,6 +39,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 | Choice | Reason |
 |---|---|
 | Built with 6 GB and 4 CPUs, finished at 4 GB and 2 CPUs; the update step tolerates about 50 minutes without a connection | A large cumulative update pushed a 4 GB build to 95% memory and left Windows unresponsive for longer than the update plugin's default of five retries (about two minutes); the extra memory removes the pressure and the longer retry covers a busy installer. Clones keep the planned size |
+| The build checks the installed Windows build straight after setup and stops if it is older than `minimum_build` | An outdated ISO is caught in minutes rather than after an hour of failing updates |
 | Built headless | Starting the VM with its window open left `vmrun` waiting indefinitely on a Windows host with Workstation 17.6, so Packer never reached the boot and WinRM steps; headless builds avoid the window entirely |
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
 | Space pressed every second for the first 12 seconds | The "Press any key to boot from CD or DVD" prompt lasts about five seconds and appears later on a laptop that also runs the Windows hypervisor; repeated presses catch it on any machine, and extra presses are ignored once Setup has started |
@@ -62,14 +63,22 @@ packer build -var "assume_role_arn=$role" .
 
 Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `aws-apply` environment; it reads the apply role, the shared-services access role and the organization ARN from the repository variables `AWS_APPLY_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`, which are set once the foundation is deployed.
 
-Windows 11 builds on the laptop, in PowerShell:
+Windows 11 builds on the laptop. One command runs the preflight checks and then the build:
 
 ```
 cd lab\images\windows-11
-packer init .
-$env:PKR_VAR_admin_password = Read-Host -Prompt 'Local administrator password'
-packer build -var "iso_url=C:/ISO/windows-11-enterprise-eval.iso" -var "iso_checksum=sha256:$((Get-FileHash C:\ISO\windows-11-enterprise-eval.iso).Hash)" .
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
+
+| Preflight check | Why |
+|---|---|
+| Packer installed; VMware Workstation 17.5 or later | The template's virtual hardware version and TPM setting need it |
+| The ISO's Windows build is 26300 (26H2) or later | An older ISO turns the monthly update into a feature upgrade that takes over an hour and leaves Windows unreachable mid-build |
+| At least 60 GB of disk and 7 GB of memory free | The build disk grows to about 40 GB, and the build VM uses 6 GB |
+| Windows Update on the host is paused | A host restart for its own updates ends the build |
+| No previous build left in the output folder | Packer refuses to overwrite it |
+
+The script then asks for the local administrator password twice, without echoing it, passes it to Packer only through an environment variable for the life of the build, and writes a timestamped log to the user's home folder. `-SkipUpdates` builds without Windows updates, for an image that must be behind on patches.
 
 The evaluation edition runs for 90 days, which suits a lab where machines are rebuilt from code.
 
