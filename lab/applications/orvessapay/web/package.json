@@ -1,0 +1,14 @@
+{
+  "name": "orvessapay-web",
+  "private": true,
+  "type": "module",
+  "workspaces": ["merchant-dashboard", "back-office"],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "vitest run",
+    "typecheck": "tsc -p merchant-dashboard && tsc -p back-office"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

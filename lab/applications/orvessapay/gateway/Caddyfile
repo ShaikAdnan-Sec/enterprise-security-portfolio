@@ -40,3 +40,19 @@
 		respond "not found" 404
 	}
 }
+
+:8082 {
+	log {
+		output stdout
+		format json
+	}
+	reverse_proxy merchant-dashboard:3000
+}
+
+:8083 {
+	log {
+		output stdout
+		format json
+	}
+	reverse_proxy back-office:3000
+}

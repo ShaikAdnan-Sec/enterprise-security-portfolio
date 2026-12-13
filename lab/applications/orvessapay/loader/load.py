@@ -5,6 +5,7 @@ import io
 import json
 import os
 import random
+import re
 import secrets
 import sys
 import time
@@ -17,6 +18,9 @@ import httpx
 import psycopg
 
 HERE = Path(__file__).resolve().parent
+BANKS = {"MY": ["Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "AmBank", "Bank Islam", "Bank Rakyat"],
+         "SG": ["DBS Bank", "OCBC Bank", "UOB"]}
+STAFF_ROLES = {"Customer Support": "support-agent", "Fraud Operations": "fraud-analyst", "Compliance": "kyc-reviewer"}
 SYSTEM_WALLETS = ("FUNDING-CARD", "FUNDING-FPX", "FUNDING-PAYNOW", "PROMO", "BANK", "LENDING", "MIGRATION")
 WORDS = ["sayang", "kucing", "rumah", "bunga", "malaysia", "selamat", "nasi", "lemak", "durian", "harimau", "merdeka", "cinta",
          "bintang", "pantai", "kopi", "teh", "langit", "hujan", "singapore", "orchid", "dragon", "lucky", "sunshine", "manchester"]
@@ -99,8 +103,14 @@ def pdf_specimen(customer, document_type):
     return out.getvalue()
 
 
+def otp_credential(secret):
+    return {"type": "otp", "userLabel": "Authenticator app", "secretData": json.dumps({"value": secret}),
+            "credentialData": json.dumps({"subType": "totp", "digits": 6, "counter": 0, "period": 30, "algorithm": "HmacSHA1"})}
+
+
 class Loader:
-    def __init__(self, data_dir, secrets_dir, seed):
+    def __init__(self, data_dir, secrets_dir, seed, workforce_dir=None):
+        self.workforce = Path(workforce_dir) if workforce_dir else None
         self.data = Path(data_dir)
         self.secrets = Path(secrets_dir)
         self.rng = random.Random(seed)
@@ -231,6 +241,11 @@ class Loader:
                                           "risk_tier", "wallet_id"],
                       ([m["merchant_id"], m["name"], m["mcc"], m["mcc_description"], m["country"], m["city"], m["currency"], m["onboarded"],
                         int(m["terminals"]), m["risk_tier"], "W" + m["merchant_id"]] for m in self.merchants))
+            for m in self.merchants:
+                conn.execute("""UPDATE merchants SET payout_bank = %s, payout_account = %s, payout_holder = %s, payout_updated_at = %s,
+                                payout_updated_by = 'onboarding' WHERE merchant_id = %s""",
+                             (self.rng.choice(BANKS[m["country"]]), f"0000{self.rng.randrange(10**7, 10**8)}{self.rng.randrange(10, 100)}",
+                              m["name"] + " Enterprise", m["onboarded"], m["merchant_id"]))
             rows = []
             for m in self.merchants:
                 key_id, secret = secrets.token_hex(6), secrets.token_hex(16)
@@ -270,13 +285,61 @@ class Loader:
                                           "uploaded_at", "reviewed_at", "reviewer"], rows)
         print(f"kyc: {len(rows)} documents")
 
-    def keycloak(self, reuse_share):
+    def admin_headers(self):
         base = os.environ["KEYCLOAK_URL"].rstrip("/")
-        wait_for(f"{base}/realms/orvessapay")
         token = httpx.post(f"{base}/realms/master/protocol/openid-connect/token", data={
             "grant_type": "password", "client_id": "admin-cli", "username": os.environ["KC_ADMIN_USERNAME"],
             "password": os.environ["KC_ADMIN_PASSWORD"]}, timeout=30).json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+        return {"Authorization": f"Bearer {token}"}
+
+    def import_users(self, realm, users, label):
+        base = os.environ["KEYCLOAK_URL"].rstrip("/")
+        wait_for(f"{base}/realms/{realm}")
+        for start in range(0, len(users), 250):
+            batch = users[start:start + 250]
+            response = httpx.post(f"{base}/admin/realms/{realm}/partialImport", headers=self.admin_headers(), timeout=600,
+                                  json={"ifResourceExists": "SKIP", "users": batch})
+            if response.status_code != 200:
+                raise SystemExit(f"keycloak import into {realm} failed: {response.status_code} {response.text[:300]}")
+            print(f"keycloak: {min(start + 250, len(users))}/{len(users)} {label}", flush=True)
+
+    def merchant_users(self):
+        users, rows = [], []
+        for m in self.merchants:
+            username = f"owner@{m['merchant_id'].lower()}.merchant.example"
+            password, secret = secrets.token_urlsafe(15), secrets.token_hex(20)
+            users.append({"username": username, "email": username, "emailVerified": True, "enabled": True, "firstName": "Owner",
+                          "lastName": m["name"], "attributes": {"merchant_id": [m["merchant_id"]]},
+                          "credentials": [{"type": "password", "value": password, "temporary": False}, otp_credential(secret)]})
+            rows.append({"merchant_id": m["merchant_id"], "username": username, "password": password, "totp_secret": secret})
+        self.import_users("orvessapay-merchants", users, "merchant users")
+        self.write_secret("merchant-users.csv", ["merchant_id", "username", "password", "totp_secret"], rows)
+
+    def staff_users(self):
+        if self.workforce is None:
+            return
+        employees = {e["employee_id"]: e for e in read(self.workforce / "hr_employees.csv")}
+        accounts = json.loads((self.workforce / "directory_plan.json").read_text())["accounts"]
+        users, rows = [], []
+        for account in accounts:
+            employee = employees.get(account["employee_id"])
+            if not employee or employee["entity"] != "orvessa" or employee["status"] != "Active" or employee["department"] not in STAFF_ROLES:
+                continue
+            role = STAFF_ROLES[employee["department"]]
+            if role == "support-agent" and re.match(r"^(Lead|Manager|Senior Manager|Head)\b", employee["title"]):
+                role = "support-lead"
+            password, secret = secrets.token_urlsafe(15), secrets.token_hex(20)
+            users.append({"username": account["upn"], "email": account["mail"], "emailVerified": True, "enabled": True,
+                          "firstName": employee["given_name"], "lastName": employee["family_name"], "realmRoles": [role],
+                          "attributes": {}, "credentials": [{"type": "password", "value": password, "temporary": False}, otp_credential(secret)]})
+            rows.append({"username": account["upn"], "name": employee["display_name"], "title": employee["title"], "role": role,
+                         "password": password, "totp_secret": secret})
+        self.import_users("orvessa-staff", users, "staff")
+        self.write_secret("staff-credentials.csv", ["username", "name", "title", "role", "password", "totp_secret"], rows)
+
+    def keycloak(self, reuse_share):
+        base = os.environ["KEYCLOAK_URL"].rstrip("/")
+        wait_for(f"{base}/realms/orvessapay")
         credentials, breach = [], []
         reused = set(self.rng.sample([c["customer_id"] for c in self.customers], max(1, int(len(self.customers) * reuse_share))))
         users = []
@@ -297,13 +360,7 @@ class Loader:
             if phone not in phones:
                 breach.append(f"{phone}:{human_password(self.rng)}")
         self.rng.shuffle(breach)
-        for start in range(0, len(users), 250):
-            batch = users[start:start + 250]
-            response = httpx.post(f"{base}/admin/realms/orvessapay/partialImport", headers=headers, timeout=600,
-                                  json={"ifResourceExists": "SKIP", "users": batch})
-            if response.status_code != 200:
-                raise SystemExit(f"keycloak import failed: {response.status_code} {response.text[:300]}")
-            print(f"keycloak: {min(start + 250, len(users))}/{len(users)} users", flush=True)
+        self.import_users("orvessapay", users, "customers")
         self.write_secret("customer-credentials.csv", ["customer_id", "username", "password"], credentials)
         (self.secrets / "breach-corpus.txt").write_text("\n".join(breach) + "\n")
         print(f"keycloak: {len(users)} users, {len(reused)} reused passwords in a breach corpus of {len(breach)} lines")
@@ -322,10 +379,11 @@ def main():
     parser = argparse.ArgumentParser(description="Load the synthetic OrvessaPay population into the running services")
     parser.add_argument("--data", default="/data")
     parser.add_argument("--secrets", default="/secrets")
+    parser.add_argument("--workforce", default=None)
     parser.add_argument("--seed", type=int, default=int(os.environ.get("LOADER_SEED", "0")) or None)
     parser.add_argument("--reuse-share", type=float, default=0.01)
     args = parser.parse_args()
-    loader = Loader(args.data, args.secrets, args.seed)
+    loader = Loader(args.data, args.secrets, args.seed, args.workforce)
     if loader.already_loaded():
         print("data already loaded; nothing to do")
         return 0
@@ -336,6 +394,8 @@ def main():
     loader.identity()
     loader.kyc()
     loader.keycloak(args.reuse_share)
+    loader.merchant_users()
+    loader.staff_users()
     print("load complete")
     return 0
 

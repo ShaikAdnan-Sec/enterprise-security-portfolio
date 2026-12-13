@@ -1,11 +1,11 @@
 # OrvessaPay Platform
 
 !!! abstract "What this demonstrates"
-    - **Skills:** microservice backend engineering in Python and Go, OAuth2/OIDC with Keycloak, double-entry ledger design, idempotent payment APIs, container orchestration, deliberate-vulnerability engineering with regression tests
-    - **Standards:** OWASP API Security Top 10 (BOLA, unrestricted resource consumption), OWASP ASVS 5.0, PCI DSS 4.0.1 tokenisation and card-data isolation, MITRE ATT&CK T1190, T1110.004, T1451
-    - **Evidence:** [services](services/), [compose file](compose.yaml), [end-to-end tests](tests/test_platform.py), [Keycloak realm](keycloak/orvessapay-realm.json), [loader](loader/load.py)
+    - **Skills:** microservice backend engineering in Python and Go, TypeScript and React web front ends behind a backend-for-frontend, OAuth2/OIDC with Keycloak (authorisation code with PKCE, TOTP multi-factor), double-entry ledger design, idempotent payment APIs, container orchestration, deliberate-vulnerability engineering with regression tests
+    - **Standards:** OWASP API Security Top 10 (BOLA, unrestricted resource consumption), OWASP Top 10:2025 (injection), OWASP ASVS 5.0, IETF OAuth 2.0 for Browser-Based Applications, PCI DSS 4.0.1 tokenisation and card-data isolation, MITRE ATT&CK T1190, T1110.004, T1451
+    - **Evidence:** [services](services/), [web front ends](web/), [compose file](compose.yaml), [end-to-end tests](tests/test_platform.py), [browser tests](web/e2e/tests/), [Keycloak realm](keycloak/orvessapay-realm.json), [loader](loader/load.py)
 
-OrvessaPay is Zone C of the lab: the cloud-native digital wallet described in the [IT environment](../../../company/it-environment.md). This is its backend, built as the real thing a security team would defend — an API gateway, OIDC authentication, seven services each owning its own database, and a double-entry ledger — with the catalogued weaknesses built in on purpose and held in place by tests.
+OrvessaPay is Zone C of the lab: the cloud-native digital wallet described in the [IT environment](../../../company/it-environment.md). This is its platform, built as the real thing a security team would defend — an API gateway, OIDC authentication, seven services each owning its own database, a double-entry ledger, and the two web applications merchants and staff use — with the catalogued weaknesses built in on purpose and held in place by tests.
 
 ## Services
 
@@ -19,11 +19,14 @@ OrvessaPay is Zone C of the lab: the cloud-native digital wallet described in th
 | [promotions](services/go/) | Go | `promotions` database | Top-up cashback campaigns with budgets and per-customer monthly limits |
 | [merchant-api](services/go/) | Go | `merchant` database | Merchant API keys, payment requests, refunds, HMAC-signed webhooks |
 
-Supporting containers: an [API gateway](gateway/Caddyfile) (Caddy) that exposes only customer-facing routes, [Keycloak](keycloak/) 26.8 as the OIDC provider, PostgreSQL 18, an S3-compatible object store, and a [mobile network simulator](telco-sim/) that delivers one-time passcodes and models SIM swaps for the account-takeover scenario.
+| [merchant-dashboard](web/merchant-dashboard/) | TypeScript / React, Fastify | `merchant_web` database (sessions) | Merchants' web app: balance, payment requests, refunds, payout bank account and payouts |
+| [back-office](web/back-office/) | TypeScript / React, Fastify | `back_office` database (sessions) | Staff console: customer search and profile, support tickets, KYC review queue, wallet freezing |
+
+Supporting containers: an [API gateway](gateway/Caddyfile) (Caddy) that exposes only customer-facing routes, [Keycloak](keycloak/) 26.8 as the OIDC provider with three realms (customers, merchants, and staff standing in for Entra ID), PostgreSQL 18, an S3-compatible object store, and a [mobile network simulator](telco-sim/) that delivers one-time passcodes and models SIM swaps for the account-takeover scenario.
 
 ## How requests flow
 
-The gateway publishes the customer API on `:8080` and the merchant API on `:8081`. Nothing else is reachable from outside the network. The mobile app authenticates against `identity`, which drives Keycloak and returns Keycloak-signed access tokens; every other customer request carries that token and is verified against Keycloak's public keys at the service. Services never trust each other's network position: internal calls (wallet-api to ledger, promotions to ledger, wallet-api to merchant-api) carry per-caller service tokens, and the ledger only accepts the transaction types each caller is allowed to post. Money only ever moves through the ledger, in balanced debit-and-credit pairs, so the sum of every wallet's entries always equals its balance.
+The gateway publishes the customer API on `:8080`, the merchant API on `:8081`, the merchant dashboard on `:8082` and the back office on `:8083`. Nothing else is reachable from outside the network; in AWS the back office sits behind an internal load balancer reachable only from staff devices. The mobile app authenticates against `identity`, which drives Keycloak and returns Keycloak-signed access tokens; every other customer request carries that token and is verified against Keycloak's public keys at the service. Services never trust each other's network position: internal calls (wallet-api to ledger, promotions to ledger, wallet-api to merchant-api) carry per-caller service tokens, and the ledger only accepts the transaction types each caller is allowed to post. Both web applications use the backend-for-frontend pattern: the browser holds only an HttpOnly, SameSite session cookie, the Fastify server completes the OIDC authorisation-code flow with PKCE and keeps the tokens server-side, sessions are stored in PostgreSQL and rotated at sign-in, and state-changing requests from another origin are refused. Merchants and staff sign in with a password and an authenticator-app code. The server calls the services on the signed-in user's behalf with its own service token and passes the user's name as the actor, so every change is attributed. Money only ever moves through the ledger, in balanced debit-and-credit pairs, so the sum of every wallet's entries always equals its balance.
 
 ## Running it
 
@@ -34,15 +37,15 @@ docker compose up -d --build --wait
 docker compose run --rm loader
 ```
 
-`new-env.py` writes a `.env` of fresh random secrets for this build; it is git-ignored and never committed. The loader generates the synthetic population and loads it into the running services. `--scale standard` loads the full 50,000 customers; `small` loads 2,000 for a quick start. Afterwards the customer API answers on `http://localhost:8080` and the merchant API on `http://localhost:8081`.
+`new-env.py` writes a `.env` of fresh random secrets for this build; it is git-ignored and never committed. The loader generates the synthetic population and loads it into the running services. `--scale standard` loads the full 50,000 customers; `small` loads 2,000 for a quick start. Afterwards the customer API answers on `http://localhost:8080` and the merchant API on `http://localhost:8081`. To use the two web applications from a browser on the same machine, map the stack's internal names to this machine once, by adding `127.0.0.1 keycloak gateway` to the hosts file (`C:\Windows\System32\drivers\etc\hosts` on Windows, `/etc/hosts` elsewhere), then open `http://gateway:8082` (merchant dashboard) or `http://gateway:8083` (back office). Sign-in redirects go through Keycloak at `http://keycloak:8180`, the same address the services use, so tokens carry one issuer everywhere.
 
-Generated customer logins are written to a `lab-secrets` volume (`customer-credentials.csv`, `merchant-api-keys.csv`) so scenarios can act as real customers and merchants. The loader also writes `breach-corpus.txt`: a password list in which a small share of customers' real passwords appear, for the credential-stuffing scenario.
+Generated customer logins are written to a `lab-secrets` volume (`customer-credentials.csv`, `merchant-api-keys.csv`, `merchant-users.csv` and `staff-credentials.csv`, the last two with each user's password and authenticator secret) so scenarios can act as real customers and merchants. The loader also writes `breach-corpus.txt`: a password list in which a small share of customers' real passwords appear, for the credential-stuffing scenario.
 
 To stop and wipe everything, including the databases: `docker compose down -v`.
 
 ## Loaded data
 
-The loader reuses the [customer and transaction generator](../../customers/) and replays its 90-day history into the ledger as opening balances followed by every money movement, so balances, limits and histories are consistent on day one. Keycloak is populated with one user per customer. Every wallet's entries reconcile to its balance before the loader reports success.
+The loader reuses the [customer and transaction generator](../../customers/) and replays its 90-day history into the ledger as opening balances followed by every money movement, so balances, limits and histories are consistent on day one. Keycloak is populated with one user per customer, one owner per merchant, and the 635 active Customer Support, Fraud Operations and Compliance employees from the [synthetic workforce](../../population/), whose roles follow their department and title: support agents (interns included), support leads, fraud analysts and KYC reviewers. Each merchant starts with a payout bank account recorded at onboarding. Every wallet's entries reconcile to its balance before the loader reports success.
 
 ## Seeded conditions
 
@@ -55,17 +58,22 @@ These weaknesses are built in on purpose and mapped to the [scenario catalogue](
 | SC-62 | every service image | Containers run as root on Debian 12 base images, which carry critical vulnerabilities; the Go services also ship the full build toolchain | [CI check](../../../.github/workflows/orvessapay.yml) that every running service is root on Debian 12; the vulnerabilities themselves are measured by image scanning in programs 08 and 11 |
 | SC-66 | promotions | Cashback can be claimed more than once for one top-up through a race condition | [promotions race test](services/go/internal/promotions/promotions_test.go), [end-to-end](tests/test_seeded_conditions.py) |
 | SC-67 | identity, telco-sim | Account recovery by SMS one-time passcode alone, with no device binding, so a SIM swap takes the account over | [identity test](services/identity/tests/test_identity.py), [end-to-end](tests/test_seeded_conditions.py) |
+| SC-87 | back-office | Customer support messages are rendered as HTML, and the console sends no content security policy, so script in a message runs in the agent's signed-in session | [back-office test](web/back-office/tests/server.test.ts), [browser test](web/e2e/tests/back-office.spec.ts) |
+| SC-88 | merchant-api, merchant-dashboard | A signed-in session changes the payout bank account at once, with no re-authentication, second approver or notice, and the next payout follows it | [merchant-api test](services/go/internal/merchant/merchant_test.go), [browser test](web/e2e/tests/merchant-dashboard.spec.ts) |
+| SC-89 | back-office | Every support agent, interns included, can search any customer, open full KYC documents and export customer lists, with no stated reason, approval or access review; access is logged, but nothing reviews the log | [back-office test](web/back-office/tests/server.test.ts), [browser test](web/e2e/tests/back-office.spec.ts) |
 | SC-84 | gateway | No bot or rate-limit controls on public endpoints | [end-to-end test](tests/test_seeded_conditions.py) |
 
 The remaining Zone C conditions (leaked repository secrets, the IAM and Kubernetes paths, pipeline and supply-chain weaknesses, mobile and AI conditions) are seeded by the infrastructure, pipeline and client work in later phases, not by this backend.
 
 ## What is correct on purpose
 
-Outside the seeded conditions the backend follows current practice, so the only weaknesses in the code are the catalogued ones: OIDC tokens are verified by signature, issuer and audience on every request; service-to-service calls are authenticated and least-privilege; card numbers never reach these services (only the tokenised reference does); money moves only through balanced ledger entries with idempotency keys; merchant webhooks are HMAC-signed and their URLs are checked against private and link-local address ranges; one-time-passcode codes are stored only as hashes and the tokens held mid-login are encrypted; and secrets are generated per build and never committed.
+Outside the seeded conditions the backend follows current practice, so the only weaknesses in the code are the catalogued ones: OIDC tokens are verified by signature, issuer and audience on every request; service-to-service calls are authenticated and least-privilege; card numbers never reach these services (only the tokenised reference does); money moves only through balanced ledger entries with idempotency keys; the web applications keep tokens off the browser, rotate sessions at sign-in, refuse cross-origin changes and send framing and content-type protections; merchants and staff use multi-factor sign-in with lockout after repeated failures; staff roles gate wallet freezing and KYC decisions; merchant webhooks are HMAC-signed and their URLs are checked against private and link-local address ranges; one-time-passcode codes are stored only as hashes and the tokens held mid-login are encrypted; and secrets are generated per build and never committed.
 
 ## Tests
 
 | Layer | What runs |
 |---|---|
 | Per service | Unit and database-backed tests for each service, run against PostgreSQL 18 in [CI](../../../.github/workflows/orvessapay.yml) |
+| Web | Type checking, server tests for sign-in, session handling, cross-origin refusal, role checks and attribution, and production builds of both web applications |
 | End to end | The whole platform is built and started with Compose, loaded, and exercised through the gateway: login with a real SMS code, transfers, cashback, a merchant payment with a verified signed webhook and refund, KYC upload and isolation, and proof that internal routes are not published and that the seeded conditions are present |
+| Browser | Playwright drives Chromium through real Keycloak sign-ins with authenticator codes: a merchant takes a payment and refunds it, a support agent works a customer, a fraud analyst freezes and unfreezes a wallet, a KYC reviewer clears a document, and SC-87, SC-88 and SC-89 are exploited through the interface; screenshots are kept as CI artifacts |

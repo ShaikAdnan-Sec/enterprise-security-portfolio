@@ -1,5 +1,7 @@
 *
 !population/names.yaml
+!population/org-model.yaml
+!population/generate.py
 !customers/generate.py
 !customers/model.yaml
 !applications/orvessapay/loader/requirements.txt

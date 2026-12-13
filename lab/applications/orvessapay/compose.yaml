@@ -13,8 +13,8 @@ x-go-health: &go-health
   retries: 30
 
 x-token-claims: &token-claims
-  JWKS_URL: http://keycloak:8080/realms/orvessapay/protocol/openid-connect/certs
-  TOKEN_ISSUER: http://keycloak:8080/realms/orvessapay
+  JWKS_URL: http://keycloak:8180/realms/orvessapay/protocol/openid-connect/certs
+  TOKEN_ISSUER: http://keycloak:8180/realms/orvessapay
   TOKEN_AUDIENCE: orvessapay-api
 
 x-s3: &s3
@@ -38,6 +38,8 @@ services:
       MERCHANT_DB_PASSWORD: ${MERCHANT_DB_PASSWORD}
       KYC_DB_PASSWORD: ${KYC_DB_PASSWORD}
       NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
+      MERCHANT_WEB_DB_PASSWORD: ${MERCHANT_WEB_DB_PASSWORD}
+      BACK_OFFICE_DB_PASSWORD: ${BACK_OFFICE_DB_PASSWORD}
     volumes:
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
       - postgres-data:/var/lib/postgresql
@@ -55,14 +57,21 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
-      KC_HOSTNAME: http://keycloak:8080
+      KC_HOSTNAME: http://keycloak:8180
       KC_HTTP_ENABLED: "true"
+      KC_HTTP_PORT: "8180"
       KC_HEALTH_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: lab-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
       IDENTITY_CLIENT_SECRET: ${IDENTITY_CLIENT_SECRET}
+      MERCHANT_DASHBOARD_CLIENT_SECRET: ${MERCHANT_DASHBOARD_CLIENT_SECRET}
+      BACK_OFFICE_CLIENT_SECRET: ${BACK_OFFICE_CLIENT_SECRET}
+    ports:
+      - "127.0.0.1:8180:8180"
     volumes:
       - ./keycloak/orvessapay-realm.json:/opt/keycloak/data/import/orvessapay-realm.json:ro
+      - ./keycloak/orvessapay-merchants-realm.json:/opt/keycloak/data/import/orvessapay-merchants-realm.json:ro
+      - ./keycloak/orvessa-staff-realm.json:/opt/keycloak/data/import/orvessa-staff-realm.json:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,12 +111,13 @@ services:
     build: ./services/identity
     environment:
       DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
-      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_URL: http://keycloak:8180
       KEYCLOAK_CLIENT_ID: identity-service
       KEYCLOAK_CLIENT_SECRET: ${IDENTITY_CLIENT_SECRET}
       NOTIFICATIONS_URL: http://notifications:8000
       NOTIFICATIONS_TOKEN: ${NOTIFY_TOKEN_IDENTITY}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+      SERVICE_TOKENS: back-office=${IDENTITY_TOKEN_OFFICE}
     depends_on:
       keycloak:
         condition: service_healthy
@@ -122,7 +132,7 @@ services:
         SERVICE: ledger
     environment:
       DATABASE_URL: postgresql://ledger:${LEDGER_DB_PASSWORD}@postgres:5432/ledger
-      SERVICE_TOKENS: wallet-api=${LEDGER_TOKEN_WALLET},promotions=${LEDGER_TOKEN_PROMOTIONS},merchant-api=${LEDGER_TOKEN_MERCHANT}
+      SERVICE_TOKENS: wallet-api=${LEDGER_TOKEN_WALLET},promotions=${LEDGER_TOKEN_PROMOTIONS},merchant-api=${LEDGER_TOKEN_MERCHANT},back-office=${LEDGER_TOKEN_OFFICE}
     depends_on:
       postgres:
         condition: service_healthy
@@ -152,7 +162,7 @@ services:
       DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
       LEDGER_URL: http://ledger:8000
       LEDGER_TOKEN: ${LEDGER_TOKEN_MERCHANT}
-      SERVICE_TOKENS: wallet-api=${MERCHANT_TOKEN_WALLET},merchant-portal=${MERCHANT_TOKEN_PORTAL}
+      SERVICE_TOKENS: wallet-api=${MERCHANT_TOKEN_WALLET},merchant-portal=${MERCHANT_TOKEN_PORTAL},merchant-dashboard=${MERCHANT_TOKEN_DASHBOARD}
       WEBHOOK_ALLOWED_HOSTS: tests
     depends_on:
       ledger:
@@ -172,6 +182,7 @@ services:
       MERCHANT_API_TOKEN: ${MERCHANT_TOKEN_WALLET}
       NOTIFICATIONS_URL: http://notifications:8000
       NOTIFICATIONS_TOKEN: ${NOTIFY_TOKEN_WALLET}
+      SERVICE_TOKENS: back-office=${WALLET_TOKEN_OFFICE}
     depends_on:
       keycloak:
         condition: service_healthy
@@ -188,13 +199,67 @@ services:
     environment:
       <<: [*token-claims, *s3]
       DATABASE_URL: postgresql://kyc:${KYC_DB_PASSWORD}@postgres:5432/kyc
-      SERVICE_TOKENS: compliance=${KYC_TOKEN_COMPLIANCE}
+      SERVICE_TOKENS: compliance=${KYC_TOKEN_COMPLIANCE},back-office=${KYC_TOKEN_OFFICE}
     depends_on:
       keycloak:
         condition: service_healthy
       s3:
         condition: service_started
     healthcheck: *python-health
+
+  merchant-dashboard:
+    build:
+      context: ./web
+      args:
+        APP: merchant-dashboard
+    environment:
+      DATABASE_URL: postgresql://merchant_web:${MERCHANT_WEB_DB_PASSWORD}@postgres:5432/merchant_web
+      OIDC_ISSUER: http://keycloak:8180/realms/orvessapay-merchants
+      OIDC_CLIENT_ID: merchant-dashboard
+      OIDC_CLIENT_SECRET: ${MERCHANT_DASHBOARD_CLIENT_SECRET}
+      MERCHANT_API_URL: http://merchant-api:8000
+      MERCHANT_API_TOKEN: ${MERCHANT_TOKEN_DASHBOARD}
+      PUBLIC_ORIGIN: http://gateway:8082
+      SESSION_SECRET: ${MERCHANT_DASHBOARD_SESSION_SECRET}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      merchant-api:
+        condition: service_healthy
+    healthcheck: &node-health
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  back-office:
+    build:
+      context: ./web
+      args:
+        APP: back-office
+    environment:
+      DATABASE_URL: postgresql://back_office:${BACK_OFFICE_DB_PASSWORD}@postgres:5432/back_office
+      OIDC_ISSUER: http://keycloak:8180/realms/orvessa-staff
+      OIDC_CLIENT_ID: back-office
+      OIDC_CLIENT_SECRET: ${BACK_OFFICE_CLIENT_SECRET}
+      WALLET_API_URL: http://wallet-api:8000
+      WALLET_API_TOKEN: ${WALLET_TOKEN_OFFICE}
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN: ${LEDGER_TOKEN_OFFICE}
+      KYC_URL: http://kyc:8000
+      KYC_TOKEN: ${KYC_TOKEN_OFFICE}
+      IDENTITY_URL: http://identity:8000
+      IDENTITY_TOKEN: ${IDENTITY_TOKEN_OFFICE}
+      PUBLIC_ORIGIN: http://gateway:8083
+      SESSION_SECRET: ${BACK_OFFICE_SESSION_SECRET}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      wallet-api:
+        condition: service_healthy
+      kyc:
+        condition: service_healthy
+    healthcheck: *node-health
 
   gateway:
     image: caddy:2
@@ -203,7 +268,13 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8083:8083"
     depends_on:
+      merchant-dashboard:
+        condition: service_healthy
+      back-office:
+        condition: service_healthy
       identity:
         condition: service_healthy
       wallet-api:
@@ -228,7 +299,7 @@ services:
       MERCHANT_DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
       IDENTITY_DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
       KYC_DATABASE_URL: postgresql://kyc:${KYC_DB_PASSWORD}@postgres:5432/kyc
-      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_URL: http://keycloak:8180
       KC_ADMIN_USERNAME: lab-admin
       KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
     volumes:
@@ -249,6 +320,20 @@ services:
       SECRETS_DIR: /secrets
     volumes:
       - lab-secrets:/secrets:ro
+
+  browser-tests:
+    profiles: [tools]
+    build: ./web/e2e
+    environment:
+      MERCHANT_WEB_URL: http://gateway:8082
+      BACK_OFFICE_URL: http://gateway:8083
+      ORVESSAPAY_API_URL: http://gateway:8080
+      TELCO_URL: http://telco-sim:8000
+      SECRETS_DIR: /secrets
+    volumes:
+      - lab-secrets:/secrets:ro
+      - ./.lab/browser-results:/e2e/test-results
+      - ./.lab/browser-report:/e2e/playwright-report
 
 volumes:
   postgres-data:
