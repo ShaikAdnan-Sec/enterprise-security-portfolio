@@ -324,7 +324,9 @@ services:
   browser-tests:
     profiles: [tools]
     build: ./web/e2e
+    user: "10001"
     environment:
+      HOME: /tmp
       MERCHANT_WEB_URL: http://gateway:8082
       BACK_OFFICE_URL: http://gateway:8083
       ORVESSAPAY_API_URL: http://gateway:8080
