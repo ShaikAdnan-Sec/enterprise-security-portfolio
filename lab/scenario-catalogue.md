@@ -2,7 +2,7 @@
 
 Generated from `catalog/scenarios.yaml`. How the catalogue is used, including blind seeding, is explained in [scenario design](scenario-design.md).
 
-86 conditions: 68 core, 18 variant.
+89 conditions: 71 core, 18 variant.
 
 | ID | Zone | Condition | Type | Mode | ATT&CK / ATLAS / OWASP | Found by | Fixed by |
 |---|---|---|---|---|---|---|---|
@@ -92,3 +92,6 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-84 | C | No bot controls or rate limiting on public endpoints and no DDoS response plan | Exposure | Core | T1498, T1499 | 08 | 08 |
 | SC-85 | A | BitLocker not enforced on part of the laptop fleet and Credential Guard disabled | Exposure | Variant | T1003.001 | 07, 11 | 07 |
 | SC-86 | A | Lookalike domains of Orvessa registered and unmonitored — *Safe build: Simulated in a lab DNS zone; no lookalike of any real organisation is registered* | Exposure | Core | T1583.001 | 14 | 14 |
+| SC-87 | C | Back-office console renders customer-supplied text without output encoding, so a customer can run script in a support agent's session (stored cross-site scripting) | Exposure | Core | A05:2025 Injection | 09, 12 | 09 |
+| SC-88 | C | Merchant dashboard lets a signed-in user change the payout bank account with no re-authentication, second approver or notification | Exposure | Core | T1657 | 21, 12 | 21, 06 |
+| SC-89 | C | Every support agent can search any customer, open full KYC documents and export results with no stated reason, approval or access review | Exposure | Core | T1213, T1567 | 17, 04 | 17, 06 |

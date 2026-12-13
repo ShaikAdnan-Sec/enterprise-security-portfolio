@@ -77,7 +77,7 @@ BloodHound CE, PingCastle, Certipy, Maester, Entra ID Conditional Access and PIM
 | Role in program | Conditions |
 |---|---|
 | Finds | SC-54 |
-| Fixes | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-08, SC-09, SC-10, SC-11, SC-12, SC-15, SC-22, SC-23, SC-35, SC-38, SC-39, SC-52, SC-54, SC-67, SC-73, SC-81 |
+| Fixes | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-08, SC-09, SC-10, SC-11, SC-12, SC-15, SC-22, SC-23, SC-35, SC-38, SC-39, SC-52, SC-54, SC-67, SC-73, SC-81, SC-88, SC-89 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

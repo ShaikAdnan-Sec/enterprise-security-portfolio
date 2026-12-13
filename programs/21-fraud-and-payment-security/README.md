@@ -67,8 +67,8 @@ Python, pandas, scikit-learn, Neo4j, Elastic Security, Keycloak
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-66, SC-67, SC-68, SC-83 |
-| Fixes | SC-35, SC-66, SC-67, SC-68, SC-83 |
+| Finds | SC-66, SC-67, SC-68, SC-83, SC-88 |
+| Fixes | SC-35, SC-66, SC-67, SC-68, SC-83, SC-88 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

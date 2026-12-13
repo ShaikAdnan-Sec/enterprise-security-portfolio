@@ -63,8 +63,8 @@ Elastic Security, Jupyter, HR dataset
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-44 |
-| Fixes | SC-44 |
+| Finds | SC-44, SC-89 |
+| Fixes | SC-44, SC-89 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 
