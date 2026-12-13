@@ -10,7 +10,7 @@ export const TELCO = process.env.TELCO_URL ?? "http://telco-sim:8000";
 const SECRETS = process.env.SECRETS_DIR ?? "/secrets";
 
 export function readCsv(name: string): Record<string, string>[] {
-  const [header, ...lines] = readFileSync(join(SECRETS, name), "utf8").trim().split("\n");
+  const [header, ...lines] = readFileSync(join(SECRETS, name), "utf8").trim().split(/\r?\n/);
   const columns = parseLine(header!);
   return lines.map((line) => Object.fromEntries(parseLine(line).map((value, i) => [columns[i]!, value])));
 }
