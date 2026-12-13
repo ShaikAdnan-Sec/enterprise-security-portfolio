@@ -98,6 +98,22 @@ In AWS CloudShell, whose home directory holds only 1 GB and whose default Python
 
 `backend.hcl` holds the bucket name and key ARN, which include the account ID, so it is kept out of git.
 
+## Running costs
+
+What the deployed foundation costs while nothing else runs, from the AWS and Azure price lists:
+
+| Item | Cost | Why it is there |
+|---|---|---|
+| KMS customer managed key `alias/orvessa-lab-tfstate` | US$1.00 a month, charged by the hour; automatic yearly rotation adds US$1 after the first rotation and US$1 after the second, then stops at US$3 | Encrypts Terraform state under a key policy limited to the deploy roles, so every read of state is a logged KMS decrypt |
+| KMS requests | Free below 20,000 a month; Terraform runs use a few dozen | |
+| S3 state bucket | Under US$0.01 a month; state files are a few kilobytes with 90 days of versions | |
+| AWS Budgets for the organization and each account | Free; none uses budget actions, which are the only paid feature | |
+| Organizations, SCPs, tag policy, IAM roles, GitHub OIDC provider, member accounts | Free | |
+| Azure resource groups, policy assignments, consumption budget, app registrations | Free | |
+| GitHub Actions on the public repository | Free | |
+
+The standing cost of the foundation is therefore about US$1 a month, all of it the state key. Everything that runs compute or stores images is created per phase and listed with its cost before it is built.
+
 ## Checks
 
 The [infrastructure workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/infrastructure.yml) runs on every change to this folder.
