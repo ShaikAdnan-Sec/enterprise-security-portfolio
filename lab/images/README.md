@@ -85,6 +85,12 @@ The script then asks for the local administrator password twice, without echoing
 
 The evaluation edition runs for 90 days, which suits a lab where machines are rebuilt from code.
 
+## Build record
+
+| Image | Built | Windows build | Updates | Build time | Notes |
+|---|---|---|---|---|---|
+| Windows 11 Enterprise `win11-base`, snapshot `base` | 2026-12-13 | 26H2, 26300.9457 | Not applied (`-SkipUpdates`); the December cumulative update KB5143579 (26300.10251) is outstanding | 45 minutes | Earlier attempts failed on 26100 media, on a build VM that powered off during the cumulative update with its logs deleted by Packer's clean-up, on Sysprep app clean-up and on the WinRM shutdown after Sysprep; each cause is recorded in the decisions above |
+
 ## Checks
 
 | Check | Tool |

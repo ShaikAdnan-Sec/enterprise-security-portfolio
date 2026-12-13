@@ -69,7 +69,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 |---|---|
 | [Synthetic workforce](lab/population/README.md) and [customer and transaction](lab/customers/README.md) datasets | Done, tested in CI |
 | [Cloud foundation](lab/infrastructure/README.md): AWS Organization, Azure subscription, budgets, tagging, guardrails, GitHub OIDC identities | Deployed: state, organization, guardrails, budgets, Azure subscription and keyless GitHub access, verified weekly by the cloud access check; 3 of 7 AWS member accounts await an account-limit increase |
-| [Machine images](lab/images/README.md) for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Code complete and validated in CI; builds after the foundation is deployed |
+| [Machine images](lab/images/README.md) for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Windows 11 built on the laptop; the three AWS images build in the shared-services account once the account limit is raised |
 | CI for Terraform validation, policy-as-code and secret scanning | Done |
 | Zones A to D, application services, directory population, activity simulation, blind seeding | Planned |
 
