@@ -150,9 +150,7 @@ $monitor = Start-Job -ArgumentList (Join-Path $diagnostics 'host-monitor.csv') -
     param($path)
     'Time,AvailableMB,VmRunning' | Set-Content -Path $path
     while ($true) {
-        $available = [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes
-        $running = [bool](Get-Process -Name vmware-vmx -ErrorAction SilentlyContinue)
-        "$(Get-Date -Format s),$available,$running" | Add-Content -Path $path
+        '{0},{1},{2}' -f (Get-Date -Format s), [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes, [bool](Get-Process -Name vmware-vmx -ErrorAction SilentlyContinue) | Add-Content -Path $path
         Start-Sleep -Seconds 30
     }
 }
