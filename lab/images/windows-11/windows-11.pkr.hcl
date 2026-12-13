@@ -40,8 +40,8 @@ source "vmware-iso" "windows_11" {
   tools_mode           = "upload"
   tools_upload_flavor  = "windows"
   tools_upload_path    = "C:/Windows/Temp/vmware-tools.iso"
-  shutdown_command     = "C:\\Windows\\System32\\Sysprep\\sysprep.exe /generalize /oobe /shutdown /quiet /mode:vm /unattend:C:\\Windows\\Panther\\orvessa-unattend.xml"
-  shutdown_timeout     = "1h"
+  shutdown_command     = "shutdown /s /t 5 /f"
+  shutdown_timeout     = "15m"
   snapshot_name        = "base"
   floppy_files         = ["${path.root}/scripts/enable-winrm.ps1", "${path.root}/answer/sysprep-unattend.xml"]
 
@@ -92,5 +92,9 @@ build {
 
   provisioner "powershell" {
     script = "${path.root}/scripts/prepare-sysprep.ps1"
+  }
+
+  provisioner "powershell" {
+    script = "${path.root}/scripts/run-sysprep.ps1"
   }
 }
