@@ -203,5 +203,9 @@ if (Test-Path $vmDirectory) {
 Get-WinEvent -FilterHashtable @{ LogName = 'System', 'Application'; StartTime = $buildStart; Level = 1, 2, 3 } -ErrorAction SilentlyContinue |
     Select-Object TimeCreated, ProviderName, Id, LevelDisplayName, Message |
     Format-List | Out-File -FilePath (Join-Path $diagnostics 'host-events.txt') -Width 200
+$vmwareLog = Join-Path $diagnostics 'vmware.log'
+if (Test-Path $vmwareLog) {
+    Select-String -Path $vmwareLog -Pattern 'orvessa-sysprep: (.*)' | ForEach-Object { "  Sysprep: $($_.Matches[0].Groups[1].Value)" }
+}
 Write-Output "Evidence saved to $diagnostics"
 exit $result

@@ -40,10 +40,10 @@ source "vmware-iso" "windows_11" {
   tools_mode           = "upload"
   tools_upload_flavor  = "windows"
   tools_upload_path    = "C:/Windows/Temp/vmware-tools.iso"
-  shutdown_command     = "shutdown /s /t 5 /f"
-  shutdown_timeout     = "15m"
+  shutdown_command     = "powershell -NoProfile -ExecutionPolicy Bypass -File A:\\run-sysprep.ps1"
+  shutdown_timeout     = "30m"
   snapshot_name        = "base"
-  floppy_files         = ["${path.root}/scripts/enable-winrm.ps1", "${path.root}/answer/sysprep-unattend.xml"]
+  floppy_files         = ["${path.root}/scripts/enable-winrm.ps1", "${path.root}/scripts/run-sysprep.ps1", "${path.root}/answer/sysprep-unattend.xml"]
 
   floppy_content = {
     "autounattend.xml" = local.answer_file
@@ -91,10 +91,7 @@ build {
   }
 
   provisioner "powershell" {
-    script = "${path.root}/scripts/prepare-sysprep.ps1"
-  }
-
-  provisioner "powershell" {
-    script = "${path.root}/scripts/run-sysprep.ps1"
+    script           = "${path.root}/scripts/prepare-sysprep.ps1"
+    environment_vars = ["APPLY_UPDATES=${var.apply_updates}"]
   }
 }

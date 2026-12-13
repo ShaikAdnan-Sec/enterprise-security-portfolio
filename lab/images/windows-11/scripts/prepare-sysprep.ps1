@@ -24,9 +24,11 @@ Stop-Service -Name wuauserv, bits -Force -ErrorAction SilentlyContinue
 Get-ChildItem -Path 'C:\Windows\SoftwareDistribution\Download' -Force -ErrorAction SilentlyContinue |
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
-$dism = Start-Process -FilePath 'C:\Windows\System32\Dism.exe' -ArgumentList '/Online /Cleanup-Image /StartComponentCleanup' -Wait -NoNewWindow -PassThru
-if ($dism.ExitCode -notin 0, 3010) {
-    throw "Component store cleanup failed with exit code $($dism.ExitCode)"
+if ($env:APPLY_UPDATES -eq 'true') {
+    $dism = Start-Process -FilePath 'C:\Windows\System32\Dism.exe' -ArgumentList '/Online /Cleanup-Image /StartComponentCleanup' -Wait -NoNewWindow -PassThru
+    if ($dism.ExitCode -notin 0, 3010) {
+        throw "Component store cleanup failed with exit code $($dism.ExitCode)"
+    }
 }
 
 Write-Output 'Ready for Sysprep'
