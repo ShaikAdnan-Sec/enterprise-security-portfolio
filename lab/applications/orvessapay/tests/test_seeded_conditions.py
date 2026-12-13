@@ -35,21 +35,27 @@ def test_sc84_the_public_login_endpoint_is_not_rate_limited():
 
 
 def test_sc66_concurrent_claims_for_one_top_up_are_all_credited(pool):
+    outcomes = []
     for _ in range(3):
         session = pool()
         topup = session.top_up("100.00")
-        barrier = threading.Barrier(15)
+        clients = [httpx.Client(base_url=API, headers=headers(session.token, session.customer.device), timeout=30) for _ in range(15)]
+        for client in clients:
+            assert client.get("/v1/me").status_code == 200
+        barrier = threading.Barrier(len(clients))
 
-        def claim(_):
-            client = httpx.Client(base_url=API, headers=headers(session.token, session.customer.device), timeout=30)
+        def claim(client):
             barrier.wait()
             return client.post("/v1/promotions/TOPUP5/claims", json={"topup_tx_id": topup["tx_id"]}).status_code
 
-        with ThreadPoolExecutor(max_workers=15) as executor:
-            credited = [status for status in executor.map(claim, range(15)) if status == 201]
-        if len(credited) > 1:
+        with ThreadPoolExecutor(max_workers=len(clients)) as executor:
+            statuses = list(executor.map(claim, clients))
+        for client in clients:
+            client.close()
+        outcomes.append(sorted(statuses))
+        if statuses.count(201) > 1:
             return
-    raise AssertionError("concurrent claims were serialised; SC-66 is no longer present")
+    raise AssertionError(f"concurrent claims were serialised; SC-66 is no longer present: {outcomes}")
 
 
 def test_sc67_sim_swap_then_sms_recovery_takes_over_the_wallet(pool):
