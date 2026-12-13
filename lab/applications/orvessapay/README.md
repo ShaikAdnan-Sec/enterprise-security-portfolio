@@ -50,11 +50,11 @@ These weaknesses are built in on purpose and mapped to the [scenario catalogue](
 
 | ID | Where | Weakness | Held in place by |
 |---|---|---|---|
-| SC-34 | wallet-api | `GET /v1/transactions/{id}` returns any customer's transaction (broken object-level authorisation) | [wallet-api test](services/wallet-api/tests/test_wallet_api.py) |
-| SC-35 | identity, gateway | No credential-stuffing or rate-limit protection on login | [end-to-end test](tests/test_platform.py) |
-| SC-66 | promotions | Cashback can be claimed more than once for one top-up through a race condition | [promotions race test](services/go/internal/promotions/promotions_test.go) |
-| SC-67 | identity, telco-sim | Account recovery by SMS one-time passcode alone, with no device binding, so a SIM swap takes the account over | [identity test](services/identity/tests/test_identity.py) |
-| SC-84 | gateway | No bot or rate-limit controls on public endpoints | gateway configuration |
+| SC-34 | wallet-api | `GET /v1/transactions/{id}` returns any customer's transaction (broken object-level authorisation) | [wallet-api test](services/wallet-api/tests/test_wallet_api.py), [end-to-end](tests/test_seeded_conditions.py) |
+| SC-35 | identity, gateway | No credential-stuffing or rate-limit protection on login; repeated failures never lock the account | [end-to-end](tests/test_seeded_conditions.py) |
+| SC-66 | promotions | Cashback can be claimed more than once for one top-up through a race condition | [promotions race test](services/go/internal/promotions/promotions_test.go), [end-to-end](tests/test_seeded_conditions.py) |
+| SC-67 | identity, telco-sim | Account recovery by SMS one-time passcode alone, with no device binding, so a SIM swap takes the account over | [identity test](services/identity/tests/test_identity.py), [end-to-end](tests/test_seeded_conditions.py) |
+| SC-84 | gateway | No bot or rate-limit controls on public endpoints | [end-to-end test](tests/test_seeded_conditions.py) |
 
 The remaining Zone C conditions (leaked repository secrets, the IAM and Kubernetes paths, container and supply-chain weaknesses, mobile and AI conditions) are seeded by the infrastructure, pipeline and client work in later phases, not by this backend.
 
