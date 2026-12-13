@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import secrets
 
 import jwt
 import pytest
@@ -11,12 +12,14 @@ from app.keycloak import InvalidCredentials, PasswordRejected
 from app.main import create_app, masked
 
 PHONE = "+60012345678"
+PASSWORD = secrets.token_urlsafe(12)
+NEW_PASSWORD = secrets.token_urlsafe(12)
 KEY = base64.b64encode(b"k" * 32).decode()
 
 
 class FakeKeycloak:
     def __init__(self):
-        self.passwords = {PHONE: "Orchid-River-42"}
+        self.passwords = {PHONE: PASSWORD}
         self.resets = []
 
     def _tokens(self, username):
@@ -67,7 +70,7 @@ def stack(pool):
         yield client, keycloak, notifier, pool
 
 
-def login(client, password="Orchid-River-42", device="dev-1"):
+def login(client, password=PASSWORD, device="dev-1"):
     return client.post("/v1/auth/login", json={"username": PHONE, "password": password},
                        headers={"X-Device-Id": device, "X-Forwarded-For": "192.0.2.10"})
 
@@ -134,10 +137,10 @@ def test_recovery_by_sms_resets_the_password_and_signs_in_a_new_device(stack, ca
     assert started.status_code == 202
     assert notifier.sent[-1][:2] == (PHONE, "otp_recovery")
     finished = client.post("/v1/auth/recovery/verify",
-                           json={"challenge_id": started.json()["challenge_id"], "code": notifier.last_code(), "new_password": "Lantern-Moss-77"},
+                           json={"challenge_id": started.json()["challenge_id"], "code": notifier.last_code(), "new_password": NEW_PASSWORD},
                            headers={"X-Device-Id": "dev-9"})
     assert finished.status_code == 200
-    assert keycloak.resets == ["Lantern-Moss-77"]
+    assert keycloak.resets == [NEW_PASSWORD]
     assert ("password_changed" in [t for _, t, _ in notifier.sent])
     assert [e["event_type"] for e in auth_events(caplog)] == ["OTP_RESET", "LOGIN_SUCCESS", "NEW_DEVICE_REGISTERED"]
 
