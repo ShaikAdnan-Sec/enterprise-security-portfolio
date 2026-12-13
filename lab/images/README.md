@@ -39,6 +39,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 | Choice | Reason |
 |---|---|
 | Built with up to 6 GB and 4 CPUs, finished at 4 GB and 2 CPUs; the update step tolerates about 50 minutes without a connection | On 26100 media the 26H2 update pushed a 4 GB build to 95% memory and left Windows unresponsive for longer than the update plugin's default of five retries (about two minutes). Building from 26300 media leaves only the monthly update, the build takes whatever memory the host can spare above 4 GB while keeping 1.5 GB for the host, and the longer retry covers a busy installer. Clones keep the planned size |
+| A failed build keeps its evidence: Packer runs with `-on-error=abort`, and `build.ps1` saves the VM's logs, any crash dump, a host memory and VM-process timeline and the host's warning and error events before removing the machine | Packer's default clean-up deletes the VM folder, and with it `vmware.log`; when a build VM switched itself off during the December cumulative update, the record of why went with it |
 | The build checks the installed Windows build straight after setup and stops if it is older than `minimum_build` | An outdated ISO is caught in minutes rather than after an hour of failing updates |
 | Built headless | Starting the VM with its window open left `vmrun` waiting indefinitely on a Windows host with Workstation 17.6, so Packer never reached the boot and WinRM steps; headless builds avoid the window entirely |
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
@@ -78,7 +79,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | Windows Update on the host is paused | A host restart for its own updates ends the build |
 | No previous build left in the output folder | Packer refuses to overwrite it |
 
-The script then asks for the local administrator password twice, without echoing it, passes it to Packer only through an environment variable for the life of the build, and writes a timestamped log to the user's home folder. `-SkipUpdates` builds without Windows updates, for an image that must be behind on patches.
+The script then asks for the local administrator password twice, without echoing it, passes it to Packer only through an environment variable for the life of the build, and writes the build log to a timestamped folder in the user's home folder, alongside a host monitor that records available memory and whether the VM process is running every 30 seconds. If the build fails, the script copies the VM's own logs and any crash dump into that folder, stops the machine, removes it, and saves the host's warning and error events since the build started. `-SkipUpdates` builds without Windows updates, for an image that must be behind on patches.
 
 The evaluation edition runs for 90 days, which suits a lab where machines are rebuilt from code.
 

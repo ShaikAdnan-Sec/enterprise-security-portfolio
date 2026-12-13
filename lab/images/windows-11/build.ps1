@@ -138,13 +138,28 @@ if ($password.Length -lt 14 -or $password -match '[<>&"'']') {
 }
 
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
+$buildStart = Get-Date
+$diagnostics = Join-Path $HOME "packer-windows-11-$stamp"
+New-Item -ItemType Directory -Force -Path $diagnostics | Out-Null
 $env:PKR_VAR_admin_password = $password
 $env:PACKER_LOG = '1'
-$env:PACKER_LOG_PATH = Join-Path $HOME "packer-windows-11-$stamp.log"
-Write-Output "Full log: $env:PACKER_LOG_PATH"
+$env:PACKER_LOG_PATH = Join-Path $diagnostics 'packer.log'
+Write-Output "Build log and diagnostics: $diagnostics"
+
+$monitor = Start-Job -ArgumentList (Join-Path $diagnostics 'host-monitor.csv') -ScriptBlock {
+    param($path)
+    'Time,AvailableMB,VmRunning' | Set-Content -Path $path
+    while ($true) {
+        $available = [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes
+        $running = [bool](Get-Process -Name vmware-vmx -ErrorAction SilentlyContinue)
+        "$(Get-Date -Format s),$available,$running" | Add-Content -Path $path
+        Start-Sleep -Seconds 30
+    }
+}
 
 $arguments = @(
     'build',
+    '-on-error=abort',
     '-var', "iso_url=$($IsoPath -replace '\\', '/')",
     '-var', "iso_checksum=sha256:$hash",
     '-var', "output_directory=$($OutputDirectory -replace '\\', '/')",
@@ -156,20 +171,39 @@ if ($SkipUpdates) {
 }
 $arguments += $templateDir
 
+$result = 1
 try {
     & packer init $templateDir
-    if ($LASTEXITCODE -ne 0) {
-        exit $LASTEXITCODE
+    if ($LASTEXITCODE -eq 0) {
+        & packer @arguments
     }
-    & packer @arguments
     $result = $LASTEXITCODE
 } finally {
     Remove-Item Env:\PKR_VAR_admin_password -ErrorAction SilentlyContinue
     Remove-Item Env:\PACKER_LOG -ErrorAction SilentlyContinue
     Remove-Item Env:\PACKER_LOG_PATH -ErrorAction SilentlyContinue
+    Stop-Job -Job $monitor
+    Remove-Job -Job $monitor
 }
 
 if ($result -eq 0) {
     Write-Output "Image built: $vmDirectory (snapshot 'base')"
+    exit 0
 }
+
+Write-Output ''
+Write-Output 'The build failed. Saving the evidence before removing the failed machine.'
+if (Test-Path $vmDirectory) {
+    Get-ChildItem -Path $vmDirectory -File | Where-Object { $_.Extension -in '.log', '.dmp', '.vmx' } | Copy-Item -Destination $diagnostics
+    $vmrun = Join-Path ${env:ProgramFiles(x86)} 'VMware\VMware Workstation\vmrun.exe'
+    $vmx = Get-ChildItem -Path $vmDirectory -Filter *.vmx | Select-Object -First 1
+    if ($vmx -and ((& $vmrun -T ws list) -contains $vmx.FullName)) {
+        & $vmrun -T ws stop $vmx.FullName hard
+    }
+    Remove-Item -Path $vmDirectory -Recurse -Force
+}
+Get-WinEvent -FilterHashtable @{ LogName = 'System', 'Application'; StartTime = $buildStart; Level = 1, 2, 3 } -ErrorAction SilentlyContinue |
+    Select-Object TimeCreated, ProviderName, Id, LevelDisplayName, Message |
+    Format-List | Out-File -FilePath (Join-Path $diagnostics 'host-events.txt') -Width 200
+Write-Output "Evidence saved to $diagnostics"
 exit $result
