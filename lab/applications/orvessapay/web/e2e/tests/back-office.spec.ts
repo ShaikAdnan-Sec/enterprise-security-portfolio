@@ -20,7 +20,7 @@ test("a support agent finds a customer and sees their wallet, devices, documents
   await expect(page.getByText("Identity no.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent transactions" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Freeze wallet/ })).toHaveCount(0);
-  await page.screenshot({ path: "test-results/back-office-customer.png", fullPage: true });
+  await page.screenshot({ path: "out/screens/back-office-customer.png", fullPage: true });
 });
 
 test("SC-89: any support agent can open a customer's KYC document and export customer lists", async ({ page }) => {
@@ -48,7 +48,7 @@ test("SC-87: script in a customer's support message runs in the agent's session"
   await page.goto(`${BACK_OFFICE}/#/tickets/${opened.body.ticket_id}`);
   await expect(page.getByRole("heading", { name: "Top-up not received" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.dataset.sc87 ?? "")).toContain("support-agent");
-  await page.screenshot({ path: "test-results/sc-87-ticket.png", fullPage: true });
+  await page.screenshot({ path: "out/screens/sc-87-ticket.png", fullPage: true });
 });
 
 test("a fraud analyst freezes a wallet with a recorded reason, which stops its transfers", async ({ page }) => {

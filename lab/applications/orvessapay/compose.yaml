@@ -334,8 +334,7 @@ services:
       SECRETS_DIR: /secrets
     volumes:
       - lab-secrets:/secrets:ro
-      - ./.lab/browser-results:/e2e/test-results
-      - ./.lab/browser-report:/e2e/playwright-report
+      - ./.lab/browser:/e2e/out
 
 volumes:
   postgres-data:

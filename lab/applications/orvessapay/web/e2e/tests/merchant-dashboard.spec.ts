@@ -53,7 +53,7 @@ test("a merchant signs in with a password and authenticator code, takes a paymen
   await page.locator('input[name="refund"]').fill("2.50");
   await page.locator('form:has(input[name="refund"])').getByRole("button", { name: "Refund", exact: true }).click();
   await expect(page.getByRole("status")).toContainText(`Refunded RM 2.50 on ${requestId}`);
-  await page.screenshot({ path: "test-results/merchant-dashboard-payments.png", fullPage: true });
+  await page.screenshot({ path: "out/screens/merchant-dashboard-payments.png", fullPage: true });
 });
 
 test("SC-88: a signed-in session can redirect payouts to a new bank account with no step-up, approval or notice", async ({ page }) => {
@@ -71,7 +71,7 @@ test("SC-88: a signed-in session can redirect payouts to a new bank account with
   await page.getByRole("button", { name: "Pay out" }).click();
   await expect(page.getByRole("status")).toContainText("sent to Bank Rakyat ****6666");
   await expect(page.getByRole("row", { name: /\*\*\*\*6666/ })).toBeVisible();
-  await page.screenshot({ path: "test-results/sc-88-payout-redirected.png", fullPage: true });
+  await page.screenshot({ path: "out/screens/sc-88-payout-redirected.png", fullPage: true });
 });
 
 test("the dashboard refuses cross-site changes and keeps its session cookie away from scripts", async ({ page, request }) => {
