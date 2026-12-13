@@ -146,11 +146,11 @@ $env:PACKER_LOG = '1'
 $env:PACKER_LOG_PATH = Join-Path $diagnostics 'packer.log'
 Write-Output "Build log and diagnostics: $diagnostics"
 
-$monitor = Start-Job -ArgumentList (Join-Path $diagnostics 'host-monitor.csv') -ScriptBlock {
-    param($path)
-    'Time,AvailableMB,VmRunning' | Set-Content -Path $path
+$monitorPath = Join-Path $diagnostics 'host-monitor.csv'
+$monitor = Start-Job -ScriptBlock {
+    'Time,AvailableMB,VmRunning' | Set-Content -Path $using:monitorPath
     while ($true) {
-        '{0},{1},{2}' -f (Get-Date -Format s), [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes, [bool](Get-Process -Name vmware-vmx -ErrorAction SilentlyContinue) | Add-Content -Path $path
+        '{0},{1},{2}' -f (Get-Date -Format s), [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes, [bool](Get-Process -Name vmware-vmx -ErrorAction SilentlyContinue) | Add-Content -Path $using:monitorPath
         Start-Sleep -Seconds 30
     }
 }
