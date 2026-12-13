@@ -32,14 +32,25 @@ function decodePayload(jwt: string): Record<string, unknown> {
 
 export async function oidcAuthenticator(issuer: string, clientId: string, clientSecret: string): Promise<Authenticator> {
   const insecure = new URL(issuer).protocol === "http:";
-  const config = await client.discovery(new URL(issuer), clientId, clientSecret, undefined,
-    insecure ? { execute: [client.allowInsecureRequests] } : undefined);
+  let config: client.Configuration | undefined;
+  for (let attempt = 1; config === undefined; attempt++) {
+    try {
+      config = await client.discovery(new URL(issuer), clientId, clientSecret, undefined,
+        insecure ? { execute: [client.allowInsecureRequests] } : undefined);
+    } catch (error) {
+      if (attempt >= 60) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+  const ready: client.Configuration = config;
   return {
     async start(redirectUri) {
       const verifier = client.randomPKCECodeVerifier();
       const state = client.randomState();
       const nonce = client.randomNonce();
-      const url = client.buildAuthorizationUrl(config, {
+      const url = client.buildAuthorizationUrl(ready, {
         redirect_uri: redirectUri,
         scope: "openid profile email",
         code_challenge: await client.calculatePKCECodeChallenge(verifier),
@@ -50,7 +61,7 @@ export async function oidcAuthenticator(issuer: string, clientId: string, client
       return { url: url.href, verifier, state, nonce };
     },
     async finish(callbackUrl, login) {
-      const tokens = await client.authorizationCodeGrant(config, callbackUrl, {
+      const tokens = await client.authorizationCodeGrant(ready, callbackUrl, {
         pkceCodeVerifier: login.verifier,
         expectedState: login.state,
         expectedNonce: login.nonce,
@@ -73,7 +84,7 @@ export async function oidcAuthenticator(issuer: string, clientId: string, client
       if (idToken) {
         params.id_token_hint = idToken;
       }
-      return client.buildEndSessionUrl(config, params).href;
+      return client.buildEndSessionUrl(ready, params).href;
     },
   };
 }
