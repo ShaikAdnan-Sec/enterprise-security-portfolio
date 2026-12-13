@@ -33,6 +33,7 @@ func setup(t *testing.T) *world {
 		"INSERT INTO wallets (wallet_id, owner_type, owner_id, currency, balance_minor, kyc_level) VALUES ('W0000001', 'customer', 'C0000001', 'MYR', 10000, 'Full')",
 		"INSERT INTO wallets (wallet_id, owner_type, owner_id, currency) VALUES ('WM000001', 'merchant', 'M000001', 'MYR')",
 		"INSERT INTO wallets (wallet_id, owner_type, owner_id, currency) VALUES ('WM000002', 'merchant', 'M000002', 'MYR')",
+		"INSERT INTO wallets (wallet_id, owner_type, owner_id, currency, allow_negative) VALUES ('SYS-BANK-MYR', 'system', 'BANK', 'MYR', true)",
 	} {
 		if _, err := ledgerPool.Exec(ctx, stmt); err != nil {
 			t.Fatal(err)
@@ -62,7 +63,7 @@ func setup(t *testing.T) *world {
 	w.hookURL = receiver.URL + "/hooks"
 	api := &API{Pool: pool, Ledger: platform.NewServiceClient("ledger", ledgerServer.URL, "m"), Logger: platform.Logger("merchant-test"),
 		AllowedHosts: map[string]bool{"127.0.0.1": true}, RetryDelay: 10 * time.Millisecond}
-	server := httptest.NewServer(api.Routes(map[string]string{"w": "wallet-api", "portal": "merchant-portal"}))
+	server := httptest.NewServer(api.Routes(map[string]string{"w": "wallet-api", "portal": "merchant-portal", "dash": "merchant-dashboard"}))
 	t.Cleanup(func() { api.Close(); server.Close() })
 	w.merchant, w.ledger = server, ledgerServer
 	return w
@@ -217,5 +218,57 @@ func TestWebhookURLsMustBePublicHTTPS(t *testing.T) {
 		if got := api.webhookAllowed(raw); got != want {
 			t.Errorf("webhookAllowed(%q) = %v, want %v", raw, got, want)
 		}
+	}
+}
+
+func TestDashboardRunsPaymentsAndPayoutsForTheSignedInMerchant(t *testing.T) {
+	w := setup(t)
+	base := w.merchant.URL + "/internal/dashboard/merchants/M000001"
+	if status, _ := w.call("GET", base, "w", nil); status != http.StatusForbidden {
+		t.Fatalf("wallet-api used the dashboard routes: %d", status)
+	}
+	if status, _ := w.call("GET", w.merchant.URL+"/internal/dashboard/merchants/M999999", "dash", nil); status != http.StatusNotFound {
+		t.Fatalf("unknown merchant: %d", status)
+	}
+	_, created := w.call("POST", base+"/payment-requests", "dash", map[string]any{"amount": "60.00", "reference": "DASH-1"})
+	w.pay(created["payment_request_id"].(string))
+	_, listed := w.call("GET", base+"/payment-requests?status=PAID", "dash", nil)
+	if len(listed["payment_requests"].([]any)) != 1 {
+		t.Fatalf("listed: %v", listed)
+	}
+	if status, _ := w.call("POST", base+"/payouts", "dash", map[string]string{"amount": "10.00", "actor": "owner"}); status != http.StatusConflict {
+		t.Fatalf("payout without an account: %d", status)
+	}
+	if status, _ := w.call("PUT", base+"/payout-account", "dash", map[string]string{"bank": "Maybank", "account": "12ab", "holder": "x", "actor": "owner"}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid account accepted: %d", status)
+	}
+	w.call("PUT", base+"/payout-account", "dash", map[string]string{"bank": "Maybank", "account": "000011112222", "holder": "Kasih Jaya Enterprise", "actor": "owner"})
+	_, profile := w.call("GET", base, "dash", nil)
+	payout := profile["payout_account"].(map[string]any)
+	if profile["balance"] != "60.00" || payout["account"] != "****2222" {
+		t.Fatalf("profile: %v", profile)
+	}
+	if status, body := w.call("POST", base+"/payouts", "dash", map[string]string{"amount": "60.01", "actor": "owner"}); status != http.StatusConflict || body["error"] != "INSUFFICIENT_FUNDS" {
+		t.Fatalf("overdrawn payout: %d %v", status, body)
+	}
+	status, paid := w.call("POST", base+"/payouts", "dash", map[string]string{"amount": "50.00", "actor": "owner"})
+	if status != http.StatusCreated || paid["account"] != "****2222" {
+		t.Fatalf("payout: %d %v", status, paid)
+	}
+}
+
+func TestSC88PayoutAccountChangesTakeEffectImmediatelyWithoutApproval(t *testing.T) {
+	w := setup(t)
+	base := w.merchant.URL + "/internal/dashboard/merchants/M000001"
+	_, created := w.call("POST", base+"/payment-requests", "dash", map[string]any{"amount": "45.00"})
+	w.pay(created["payment_request_id"].(string))
+	w.call("PUT", base+"/payout-account", "dash", map[string]string{"bank": "Maybank", "account": "000011112222", "holder": "Kasih Jaya Enterprise", "actor": "owner"})
+	status, changed := w.call("PUT", base+"/payout-account", "dash", map[string]string{"bank": "Bank Rakyat", "account": "000099998888", "holder": "Someone Else", "actor": "owner"})
+	if status != http.StatusOK || changed["account"] != "****8888" {
+		t.Fatalf("change: %d %v", status, changed)
+	}
+	_, paid := w.call("POST", base+"/payouts", "dash", map[string]string{"amount": "45.00", "actor": "owner"})
+	if paid["account"] != "****8888" || paid["bank"] != "Bank Rakyat" {
+		t.Fatalf("payout did not follow the new account at once: %v", paid)
 	}
 }

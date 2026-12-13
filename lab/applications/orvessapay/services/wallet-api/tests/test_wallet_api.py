@@ -50,7 +50,8 @@ def stack(pool):
     notifications = Recorder()
     app = create_app(pool=pool, verifier=TokenVerifier(None, ISSUER, "orvessapay-api", jwks_client=FakeJwks()),
                      ledger=upstream("ledger", ledger.handle), promotions=upstream("promotions", promotions.handle),
-                     merchants=upstream("merchant-api", merchants.handle), notifications=upstream("notifications", notifications.handle))
+                     merchants=upstream("merchant-api", merchants.handle), notifications=upstream("notifications", notifications.handle),
+                     tokens={"office-token": "back-office"})
     with TestClient(app) as client:
         yield client, ledger, promotions, merchants, notifications
 
@@ -169,3 +170,37 @@ def test_withdrawal_goes_to_the_bank_settlement_wallet_with_a_masked_account(sta
     assert sent["credit_wallet"] == "SYS-BANK-MYR"
     assert sent["reference"] == "BANK-9012"
     assert "5123456789012" not in str(sent)
+
+
+OFFICE = {"Authorization": "Bearer office-token"}
+
+
+def test_support_ticket_round_trip_between_customer_and_staff(stack):
+    client, *_ = stack
+    opened = client.post("/v1/support/tickets", json={"subject": "Top-up missing", "message": "My RM50 top-up has not arrived"}, headers=auth("C0000001"))
+    assert opened.status_code == 201
+    ticket_id = opened.json()["ticket_id"]
+    queue = client.get("/internal/tickets", headers=OFFICE).json()["tickets"]
+    assert queue[0]["ticket_id"] == ticket_id and queue[0]["customer_name"] == "Aisyah binti Rahman"
+    replied = client.post(f"/internal/tickets/{ticket_id}/replies", json={"body": "Credited now", "author": "agent.siti"}, headers=OFFICE)
+    assert replied.json()["status"] == "ANSWERED"
+    mine = client.get(f"/v1/support/tickets/{ticket_id}", headers=auth("C0000001")).json()
+    assert [m["author_type"] for m in mine["messages"]] == ["customer", "staff"]
+    assert client.get(f"/v1/support/tickets/{ticket_id}", headers=auth("C0000002")).status_code == 404
+
+
+def test_ticket_text_is_stored_exactly_as_the_customer_wrote_it(stack):
+    client, *_ = stack
+    text = '<img src=x onerror="alert(document.domain)"> please help'
+    ticket_id = client.post("/v1/support/tickets", json={"subject": "Card declined", "message": text}, headers=auth("C0000002")).json()["ticket_id"]
+    assert client.get(f"/internal/tickets/{ticket_id}", headers=OFFICE).json()["messages"][0]["body"] == text
+
+
+def test_staff_lookups_need_the_service_token(stack):
+    client, *_ = stack
+    assert client.get("/internal/customers", params={"q": "C0000001"}).status_code == 401
+    found = client.get("/internal/customers", params={"q": "+600111100"}, headers=OFFICE).json()["customers"]
+    assert {c["customer_id"] for c in found} == {"C0000001", "C0000002"}
+    profile = client.get("/internal/customers/C0000001", headers=OFFICE).json()
+    assert profile["national_id"].startswith("900101") and profile["cards"][0]["last4"] == "1111"
+    assert client.get("/internal/customers/C9999999", headers=OFFICE).status_code == 404

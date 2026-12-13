@@ -1,10 +1,11 @@
+import hmac
 import ipaddress
 import os
 import uuid
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import db, logs
@@ -71,7 +72,15 @@ def token_response(tokens):
     }
 
 
-def create_app(pool=None, keycloak=None, notifier=None, sealer=None):
+def parse_tokens(value):
+    tokens = {}
+    for item in filter(None, (part.strip() for part in value.split(","))):
+        caller, _, token = item.partition("=")
+        tokens[token] = caller
+    return tokens
+
+
+def create_app(pool=None, keycloak=None, notifier=None, sealer=None, tokens=None):
     state = {}
 
     @asynccontextmanager
@@ -85,6 +94,7 @@ def create_app(pool=None, keycloak=None, notifier=None, sealer=None):
         )
         state["notifier"] = notifier or Notifier(os.environ["NOTIFICATIONS_URL"], os.environ["NOTIFICATIONS_TOKEN"])
         state["challenges"] = Challenges(state["pool"], sealer or Sealer(os.environ["TOKEN_ENCRYPTION_KEY"]))
+        state["tokens"] = tokens if tokens is not None else parse_tokens(os.environ.get("SERVICE_TOKENS", ""))
         yield
         if pool is None:
             state["pool"].close()
@@ -111,6 +121,21 @@ def create_app(pool=None, keycloak=None, notifier=None, sealer=None):
             state["notifier"].sms(phone, template, {"code": code})
         except httpx.HTTPError:
             raise HTTPException(status_code=502, detail="could not send the code, try again")
+
+    def service_caller(authorization: str = Header(default="")):
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() == "bearer":
+            for known, name in state["tokens"].items():
+                if hmac.compare_digest(known, token):
+                    return name
+        raise HTTPException(status_code=401, detail="unauthorised")
+
+    @app.get("/internal/customers/{customer_id}/devices")
+    def devices(customer_id: str, caller: str = Depends(service_caller)):
+        with state["pool"].connection() as conn:
+            rows = conn.execute("SELECT device_id, platform, app_version, first_seen, last_seen FROM devices WHERE customer_id = %s ORDER BY first_seen",
+                                (customer_id,)).fetchall()
+        return {"devices": [dict(zip(("device_id", "platform", "app_version", "first_seen", "last_seen"), r)) for r in rows]}
 
     @app.get("/healthz")
     def healthz():

@@ -121,6 +121,29 @@ def create_app(pool=None, verifier=None, s3=None, tokens=None, kyc_bucket=None, 
         body = state["s3"].get_object(Bucket=state["kyc_bucket"], Key=document["object_key"])["Body"].read()
         return Response(content=body, media_type=document["content_type"])
 
+    @app.get("/internal/documents")
+    def queue(status: Literal["PENDING", "VERIFIED", "REJECTED"] = "PENDING", limit: int = 50, caller: str = Depends(staff)):
+        with state["pool"].connection() as conn:
+            rows = conn.execute(f"SELECT {', '.join(DOCUMENT_FIELDS)}, customer_id FROM documents WHERE status = %s ORDER BY uploaded_at LIMIT %s",
+                                (status, min(max(limit, 1), 200))).fetchall()
+        return {"documents": [dict(zip(DOCUMENT_FIELDS + ("customer_id",), r)) for r in rows]}
+
+    @app.get("/internal/customers/{customer_id}/documents")
+    def customer_documents(customer_id: str, caller: str = Depends(staff)):
+        with state["pool"].connection() as conn:
+            rows = conn.execute(f"SELECT {', '.join(DOCUMENT_FIELDS)} FROM documents WHERE customer_id = %s ORDER BY uploaded_at", (customer_id,)).fetchall()
+        return {"documents": [dict(zip(DOCUMENT_FIELDS, r)) for r in rows]}
+
+    @app.get("/internal/documents/{document_id}/content")
+    def staff_download(document_id: str, caller: str = Depends(staff)):
+        with state["pool"].connection() as conn:
+            row = conn.execute("SELECT object_key, content_type, customer_id FROM documents WHERE document_id = %s", (document_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="document not found")
+        body = state["s3"].get_object(Bucket=state["kyc_bucket"], Key=row[0])["Body"].read()
+        logs.event("kyc_document_viewed", document_id=document_id, customer_id=row[2], caller=caller)
+        return Response(content=body, media_type=row[1])
+
     @app.post("/internal/documents/{document_id}/review")
     def review(document_id: str, body: Review, caller: str = Depends(staff)):
         with state["pool"].connection() as conn:

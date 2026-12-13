@@ -127,6 +127,17 @@ func (s *Store) CreateWallet(ctx context.Context, w Wallet) (Wallet, bool, error
 	return stored, tag.RowsAffected() == 1, err
 }
 
+func (s *Store) SetStatus(ctx context.Context, walletID, status string) (Wallet, error) {
+	tag, err := s.Pool.Exec(ctx, "UPDATE wallets SET status = $2 WHERE wallet_id = $1 AND owner_type <> 'system'", walletID, status)
+	if err != nil {
+		return Wallet{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return Wallet{}, ErrNotFound
+	}
+	return s.Wallet(ctx, walletID)
+}
+
 func (s *Store) Transaction(ctx context.Context, txID string) (Transaction, error) {
 	return scanTransaction(s.Pool.QueryRow(ctx, "SELECT "+txColumns+" FROM transactions WHERE tx_id = $1", txID))
 }

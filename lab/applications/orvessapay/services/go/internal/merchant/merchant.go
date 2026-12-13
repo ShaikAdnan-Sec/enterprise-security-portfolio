@@ -120,6 +120,7 @@ func (a *API) Routes(tokens map[string]string) http.Handler {
 	internal.HandleFunc("POST /internal/payment-requests/{id}/paid", a.internalPaid)
 	internal.HandleFunc("POST /internal/payment-requests/{id}/release", a.internalRelease)
 	internal.HandleFunc("POST /internal/merchants/{id}/api-keys", a.issueKey)
+	a.dashboardRoutes(internal)
 	mux.Handle("/internal/", platform.ServiceAuth(tokens, internal))
 	return mux
 }

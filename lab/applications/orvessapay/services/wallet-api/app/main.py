@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, condecimal
 
 from . import db, logs
 from .auth import TokenVerifier, bearer
+from .internal import TICKET_FIELDS, parse_tokens, router
 from .upstream import Upstream
 
 Amount = condecimal(gt=Decimal("0"), max_digits=12, decimal_places=2)
@@ -37,6 +38,15 @@ class Withdrawal(BaseModel):
     idempotency_key: str = Field(default_factory=lambda: str(uuid.uuid4()), max_length=64)
 
 
+class Ticket(BaseModel):
+    subject: str = Field(min_length=3, max_length=120)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class TicketMessage(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
 class Claim(BaseModel):
     topup_tx_id: str
 
@@ -60,7 +70,7 @@ def money(value):
     return f"{Decimal(value):.2f}"
 
 
-def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants=None, notifications=None):
+def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants=None, notifications=None, tokens=None):
     state = {}
 
     @asynccontextmanager
@@ -73,6 +83,7 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
         state["promotions"] = promotions or Upstream("promotions", os.environ["PROMOTIONS_URL"], os.environ["PROMOTIONS_TOKEN"])
         state["merchants"] = merchants or Upstream("merchant-api", os.environ["MERCHANT_API_URL"], os.environ["MERCHANT_API_TOKEN"])
         state["notifications"] = notifications or Upstream("notifications", os.environ["NOTIFICATIONS_URL"], os.environ["NOTIFICATIONS_TOKEN"])
+        state["tokens"] = tokens if tokens is not None else parse_tokens(os.environ.get("SERVICE_TOKENS", ""))
         yield
         if pool is None:
             state["pool"].close()
@@ -96,6 +107,20 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
         if response.status_code not in (200, 201):
             raise HTTPException(status_code=422, detail=response.json().get("error", "transaction rejected"))
         return response.json()
+
+    def load_ticket(ticket_id, customer_id=None):
+        with state["pool"].connection() as conn:
+            row = conn.execute(f"SELECT {', '.join(TICKET_FIELDS)} FROM support_tickets WHERE ticket_id = %s AND (%s::text IS NULL OR customer_id = %s)",
+                               (ticket_id, customer_id, customer_id)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="ticket not found")
+            messages = conn.execute("SELECT author_type, author, body, created_at FROM ticket_messages WHERE ticket_id = %s ORDER BY message_id",
+                                    (ticket_id,)).fetchall()
+        return {**dict(zip(TICKET_FIELDS, row)),
+                "messages": [dict(zip(("author_type", "author", "body", "created_at"), m)) for m in messages]}
+
+    state["ticket"] = load_ticket
+    app.include_router(router(state))
 
     @app.get("/healthz")
     def healthz():
@@ -180,6 +205,36 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
             "idempotency_key": f"{customer['customer_id']}:{body.idempotency_key}",
             "context": {**client_context(request, x_device_id), "customer_id": customer["customer_id"]},
         })
+
+    @app.post("/v1/support/tickets", status_code=201)
+    def open_ticket(body: Ticket, customer=Depends(current_customer)):
+        with state["pool"].connection() as conn, conn.transaction():
+            ticket_id = conn.execute("INSERT INTO support_tickets (customer_id, subject) VALUES (%s, %s) RETURNING ticket_id",
+                                     (customer["customer_id"], body.subject)).fetchone()[0]
+            conn.execute("INSERT INTO ticket_messages (ticket_id, author_type, author, body) VALUES (%s, 'customer', %s, %s)",
+                         (ticket_id, customer["customer_id"], body.message))
+        logs.event("support_ticket_opened", ticket_id=ticket_id, customer_id=customer["customer_id"])
+        return load_ticket(ticket_id, customer["customer_id"])
+
+    @app.get("/v1/support/tickets")
+    def my_tickets(customer=Depends(current_customer)):
+        with state["pool"].connection() as conn:
+            rows = conn.execute(f"SELECT {', '.join(TICKET_FIELDS)} FROM support_tickets WHERE customer_id = %s ORDER BY created_at DESC LIMIT 50",
+                                (customer["customer_id"],)).fetchall()
+        return {"tickets": [dict(zip(TICKET_FIELDS, r)) for r in rows]}
+
+    @app.get("/v1/support/tickets/{ticket_id}")
+    def my_ticket(ticket_id: str, customer=Depends(current_customer)):
+        return load_ticket(ticket_id, customer["customer_id"])
+
+    @app.post("/v1/support/tickets/{ticket_id}/messages", status_code=201)
+    def add_message(ticket_id: str, body: TicketMessage, customer=Depends(current_customer)):
+        load_ticket(ticket_id, customer["customer_id"])
+        with state["pool"].connection() as conn:
+            conn.execute("INSERT INTO ticket_messages (ticket_id, author_type, author, body) VALUES (%s, 'customer', %s, %s)",
+                         (ticket_id, customer["customer_id"], body.message))
+            conn.execute("UPDATE support_tickets SET status = 'OPEN', updated_at = now() WHERE ticket_id = %s", (ticket_id,))
+        return load_ticket(ticket_id, customer["customer_id"])
 
     @app.get("/v1/promotions")
     def list_promotions(customer=Depends(current_customer)):

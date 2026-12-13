@@ -65,7 +65,7 @@ class FakeNotifier:
 @pytest.fixture
 def stack(pool):
     keycloak, notifier = FakeKeycloak(), FakeNotifier()
-    app = create_app(pool=pool, keycloak=keycloak, notifier=notifier, sealer=Sealer(KEY))
+    app = create_app(pool=pool, keycloak=keycloak, notifier=notifier, sealer=Sealer(KEY), tokens={"office-token": "back-office"})
     with TestClient(app) as client:
         yield client, keycloak, notifier, pool
 
@@ -169,3 +169,12 @@ def test_sealer_round_trip_is_bound_to_the_challenge():
     with pytest.raises(Exception):
         sealer.open(blob, "challenge-2")
     assert json.dumps({"a": 1}).encode() not in blob
+
+
+def test_back_office_can_list_a_customers_devices(stack):
+    client, _, notifier, _ = stack
+    challenge = login(client, device="dev-77").json()["challenge_id"]
+    client.post("/v1/auth/login/verify", json={"challenge_id": challenge, "code": notifier.last_code()}, headers={"X-Device-Id": "dev-77"})
+    assert client.get("/internal/customers/C0000001/devices").status_code == 401
+    devices = client.get("/internal/customers/C0000001/devices", headers={"Authorization": "Bearer office-token"}).json()["devices"]
+    assert [d["device_id"] for d in devices] == ["dev-77"]

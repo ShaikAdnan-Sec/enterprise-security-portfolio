@@ -15,7 +15,7 @@ import (
 	"orvessapay/internal/platformtest"
 )
 
-var tokens = map[string]string{"wallet-token": "wallet-api", "promo-token": "promotions", "merchant-token": "merchant-api"}
+var tokens = map[string]string{"wallet-token": "wallet-api", "promo-token": "promotions", "merchant-token": "merchant-api", "office-token": "back-office"}
 
 type harness struct {
 	t      *testing.T
@@ -209,5 +209,25 @@ func TestConcurrentDebitsNeverOverdraw(t *testing.T) {
 	_, recon := h.call("GET", "/v1/reconciliation", "wallet-token", nil)
 	if recon["wallets"].(float64) != 5 {
 		t.Fatalf("reconciliation: %v", recon)
+	}
+}
+
+func TestBackOfficeCanFreezeAWalletAndFrozenWalletsCannotPay(t *testing.T) {
+	h := setup(t)
+	if status, _ := h.call("PUT", "/v1/wallets/W0000001/status", "wallet-token", map[string]string{"status": "FROZEN", "reason": "x", "actor": "a"}); status != http.StatusForbidden {
+		t.Fatalf("wallet-api froze a wallet: %d", status)
+	}
+	if status, _ := h.call("PUT", "/v1/wallets/W0000001/status", "office-token", map[string]string{"status": "FROZEN", "actor": "a"}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("freeze without a reason accepted: %d", status)
+	}
+	status, wallet := h.call("PUT", "/v1/wallets/W0000001/status", "office-token", map[string]string{"status": "FROZEN", "reason": "suspected takeover", "actor": "fraud.analyst"})
+	if status != http.StatusOK || wallet["status"] != "FROZEN" {
+		t.Fatalf("freeze: %d %v", status, wallet)
+	}
+	if status, out := h.call("POST", "/v1/transactions", "wallet-token", transfer("W0000001", "W0000002", "1.00", "frozen")); status != http.StatusUnprocessableEntity || out["error"] != "WALLET_INACTIVE" {
+		t.Fatalf("frozen wallet paid: %d %v", status, out)
+	}
+	if status, _ := h.call("PUT", "/v1/wallets/SYS-FUNDING-FPX-MYR/status", "office-token", map[string]string{"status": "FROZEN", "reason": "x", "actor": "a"}); status != http.StatusNotFound {
+		t.Fatalf("system wallet status changed: %d", status)
 	}
 }

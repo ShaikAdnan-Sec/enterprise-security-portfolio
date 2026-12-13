@@ -14,7 +14,7 @@ import (
 var permitted = map[string]map[string]bool{
 	"wallet-api":   {"P2P_TRANSFER": true, "TOPUP": true, "MERCHANT_PAYMENT": true, "BILL_PAYMENT": true, "WITHDRAWAL": true},
 	"promotions":   {"PROMO_CASHBACK": true},
-	"merchant-api": {"REFUND": true},
+	"merchant-api": {"REFUND": true, "MERCHANT_PAYOUT": true},
 }
 
 var walletCreators = map[string]bool{"wallet-api": true, "merchant-api": true}
@@ -70,6 +70,7 @@ func (a *API) Routes(tokens map[string]string) http.Handler {
 	api.HandleFunc("GET /v1/transactions/{id}", a.getTransaction)
 	api.HandleFunc("POST /v1/transactions", a.postTransaction)
 	api.HandleFunc("GET /v1/reconciliation", a.reconcile)
+	api.HandleFunc("PUT /v1/wallets/{id}/status", a.setStatus)
 	mux.Handle("/v1/", platform.ServiceAuth(tokens, api))
 	return mux
 }
@@ -203,6 +204,38 @@ func (a *API) postTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.WriteJSON(w, http.StatusOK, viewTransaction(t))
+}
+
+func (a *API) setStatus(w http.ResponseWriter, r *http.Request) {
+	if platform.Caller(r) != "back-office" {
+		platform.WriteError(w, http.StatusForbidden, "FORBIDDEN")
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+		Actor  string `json:"actor"`
+	}
+	if err := platform.ReadJSON(r, &body); err != nil {
+		platform.WriteError(w, http.StatusBadRequest, "INVALID_JSON")
+		return
+	}
+	if (body.Status != "ACTIVE" && body.Status != "FROZEN") || body.Reason == "" || body.Actor == "" || len(body.Reason) > 280 {
+		platform.WriteError(w, http.StatusUnprocessableEntity, "INVALID_STATUS_CHANGE")
+		return
+	}
+	wallet, err := a.Store.SetStatus(r.Context(), r.PathValue("id"), body.Status)
+	if errors.Is(err, ErrNotFound) {
+		platform.WriteError(w, http.StatusNotFound, "NOT_FOUND")
+		return
+	}
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	a.Logger.Info("wallet_status_changed", "wallet_id", wallet.WalletID, "status", body.Status, "reason", body.Reason, "actor", body.Actor,
+		"caller", platform.Caller(r))
+	platform.WriteJSON(w, http.StatusOK, viewWallet(wallet))
 }
 
 func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {

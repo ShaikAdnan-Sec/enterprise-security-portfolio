@@ -94,3 +94,14 @@ def test_review_of_unknown_document(stack):
     response = client.post("/internal/documents/DNOPE/review", json={"decision": "REJECTED", "reviewer": "x"},
                            headers={"Authorization": "Bearer compliance-token"})
     assert response.status_code == 404
+
+
+def test_staff_can_work_the_review_queue_and_open_documents(stack):
+    client, _ = stack
+    staff = {"Authorization": "Bearer compliance-token"}
+    document_id = upload(client, "C0000003").json()["document_id"]
+    queue = client.get("/internal/documents", headers=staff).json()["documents"]
+    assert [d["document_id"] for d in queue] == [document_id] and queue[0]["customer_id"] == "C0000003"
+    assert client.get("/internal/customers/C0000003/documents", headers=staff).json()["documents"][0]["document_id"] == document_id
+    assert client.get(f"/internal/documents/{document_id}/content", headers=staff).content == PDF
+    assert client.get(f"/internal/documents/{document_id}/content").status_code == 401
