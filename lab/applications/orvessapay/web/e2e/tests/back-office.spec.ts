@@ -7,7 +7,7 @@ async function signInAs(page: Page, role: string, index = 0) {
   const member = staff(role, index);
   await page.context().clearCookies();
   await signIn(page, BACK_OFFICE, member.username!, member.password!, member.totp_secret!);
-  await expect(page.getByText(member.name!)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   return member;
 }
 

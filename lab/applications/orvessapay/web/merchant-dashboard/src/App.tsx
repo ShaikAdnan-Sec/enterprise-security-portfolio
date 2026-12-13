@@ -344,7 +344,7 @@ export function App() {
         {profile && tab === "overview" && <Overview profile={profile} requests={requests} />}
         {profile && tab === "payments" && <Payments requests={requests} currency={profile.currency} reload={reload} />}
         {profile && tab === "payouts" && <Payouts profile={profile} reload={reload} />}
-        {profile && tab === "account" && <PayoutAccount key={profile.payout_account.updated_at ?? "none"} profile={profile} reload={reload} />}
+        {profile && tab === "account" && <PayoutAccount profile={profile} reload={reload} />}
       </main>
     </div>
   );
