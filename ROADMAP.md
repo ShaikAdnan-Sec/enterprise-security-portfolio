@@ -55,7 +55,8 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 **Deliverables:**
 - AWS Organization, Azure subscription, budgets, tagging and safety guardrails in Terraform
 - Packer images on current platforms (Windows Server 2025, Windows 11, RHEL 10, Ubuntu 26.04 LTS) and Terraform and Ansible for Zones A to D
-- OrvessaPay services (Python and Go microservices with deliberate flaws), payment switch simulator, loan management application
+- OrvessaPay services (Python and Go microservices with deliberate flaws), merchant dashboard and staff back-office console (TypeScript), payment switch simulator, loan management application
+- Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery
 - Synthetic HR, customer and transaction datasets; population of AD and Entra ID
 - User activity simulation
 - Blind seeding with published seed hash

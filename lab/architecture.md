@@ -100,6 +100,8 @@ graph LR
 | RAS01 — remote access gateway | Zone B | t3.micro | Assessment and offensive phases |
 | EKS cluster with ~6 representative services | Zone C | 2 × t3.large nodes | Cloud, AppSec, mobile, fraud and AI phases only |
 | RDS, S3, Keycloak, support assistant | Zone C | db.t4g.micro, S3, t3.small, hosted model API | Same as EKS |
+| Merchant dashboard and staff back-office console (TypeScript) | Zone C | Served from EKS | Application security, fraud and insider risk phases |
+| Fraud and finance analytics on BigQuery | Google Cloud | BigQuery within the free tier | Fraud, data security and cloud phases |
 | Elastic Security | Security account | t3.xlarge | Whenever any AWS zone runs |
 | OpenCTI, DefectDojo, Shuffle, DFIR-IRIS | Security account | t3.large, started per phase | Phases that use them |
 | WireGuard gateway | Shared services | t4g.nano | Whenever the laptop connects |
@@ -142,11 +144,12 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 | AWS | Organizations: management, security, shared-services, zone-a-datacentre, zone-b-sendera, zone-c-prod, zone-c-staging, and a forgotten sandbox account |
 | AWS region | ap-southeast-5 (Malaysia); ap-southeast-1 (Singapore) for any service not yet available there |
 | Azure | One subscription in West Europe under the lab Entra ID tenant |
+| Google Cloud | One project for OrvessaPay fraud and finance analytics in BigQuery, in asia-southeast1 |
 | Domain | A lab-owned public domain, so external discovery, email authentication and phishing simulations are realistic |
 | Infrastructure as code | Terraform with remote state in S3 and state locking |
 | Configuration | Ansible for Windows and Linux; Group Policy exported and versioned |
 | Images | Packer |
-| CI/CD | GitHub Actions with OIDC federation to AWS and Azure; no stored cloud keys |
+| CI/CD | GitHub Actions with OIDC federation to AWS, Azure and Google Cloud (Workload Identity Federation); no stored cloud keys |
 | Secrets | Lab credentials generated per build, stored in AWS Secrets Manager, never committed |
 | Exposure | Every "internet-facing" service allowlisted, as set out in the [safety rules](../docs/safety-and-rules-of-engagement.md) |
 

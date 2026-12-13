@@ -57,6 +57,8 @@ The Group runs four environments at very different maturity levels. Together the
 | Data | Amazon RDS PostgreSQL for ledger and accounts; S3 for KYC document storage |
 | Delivery | GitHub repositories with GitHub Actions deploying through Terraform and Helm |
 | Mobile | Android and iOS apps; Android is the larger user base |
+| Web | Merchant dashboard for payment requests, refunds and payouts; staff back-office console for customer support, KYC review and fraud operations |
+| Analytics | Fraud and finance analytics in BigQuery on Google Cloud, fed daily from the ledger |
 | Customer identity | Customer login with password and SMS one-time passcode |
 | APIs | Public REST API for the mobile app and merchant integrations behind an API gateway and WAF |
 | Fraud | Rules-based transaction limits in the ledger service |
