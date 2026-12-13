@@ -71,7 +71,8 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | [Cloud foundation](lab/infrastructure/README.md): AWS Organization, Azure subscription, budgets, tagging, guardrails, GitHub OIDC identities | Deployed: state, organization, guardrails, budgets, Azure subscription and keyless GitHub access, verified weekly by the cloud access check; 3 of 7 AWS member accounts await an account-limit increase |
 | [Machine images](lab/images/README.md) for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS | Windows 11 built on the laptop; the three AWS images build in the shared-services account once the account limit is raised |
 | CI for Terraform validation, policy-as-code and secret scanning | Done |
-| Zones A to D, application services, directory population, activity simulation, blind seeding | Planned |
+| [OrvessaPay platform](lab/applications/orvessapay/README.md): wallet, ledger, merchant, identity, KYC and notification services with their seeded conditions | Built and tested end to end in CI |
+| Zones A to D, remaining application services, directory population, activity simulation, blind seeding | Planned |
 
 ### Phase 2 — Initial assessment (first 90 days)
 

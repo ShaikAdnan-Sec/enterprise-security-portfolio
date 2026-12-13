@@ -18,6 +18,7 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | [Customer and transaction data](customers/README.md) | 50,000 OrvessaPay customers, 1.9 million transactions, 1.16 million login events, labelled fraud | Done |
 | [Cloud foundation](infrastructure/README.md) | AWS Organization, Azure subscription, budgets, tagging, guardrails, GitHub OIDC identities, lab safety checks | Deployed in AWS and Azure; keyless access tested weekly; 3 of 7 AWS member accounts await an account-limit increase |
 | [Images](images/README.md) | Packer builds for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS, with no inbound build access | Windows 11 built; AWS images build once the shared-services account exists |
+| [OrvessaPay platform](applications/orvessapay/README.md) | Zone C backend: API gateway, OIDC identity, seven Python and Go services, double-entry ledger, with seeded conditions and end-to-end tests | Built and tested in CI; runs with one command |
 | Zone A | Group data centre: directory, PKI, file services, payment switch, CDE segmentation | Planned |
 | Zone B | Sendera: directory, loan system, remote access gateway | Planned |
 | Zone C | OrvessaPay: EKS services, data stores, customer identity, support assistant | Planned |

@@ -1,0 +1,255 @@
+name: orvessapay
+
+x-python-health: &python-health
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+x-go-health: &go-health
+  test: ["CMD", "curl", "-fsS", "http://localhost:8000/healthz"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+x-token-claims: &token-claims
+  JWKS_URL: http://keycloak:8080/realms/orvessapay/protocol/openid-connect/certs
+  TOKEN_ISSUER: http://keycloak:8080/realms/orvessapay
+  TOKEN_AUDIENCE: orvessapay-api
+
+x-s3: &s3
+  S3_ENDPOINT_URL: http://s3:5000
+  AWS_ACCESS_KEY_ID: lab
+  AWS_SECRET_ACCESS_KEY: lab
+  AWS_DEFAULT_REGION: ap-southeast-5
+  KYC_BUCKET: orvessapay-kyc
+  EXPORT_BUCKET: orvessapay-kyc-exports
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/new-env.py first}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      WALLET_DB_PASSWORD: ${WALLET_DB_PASSWORD}
+      LEDGER_DB_PASSWORD: ${LEDGER_DB_PASSWORD}
+      PROMOTIONS_DB_PASSWORD: ${PROMOTIONS_DB_PASSWORD}
+      MERCHANT_DB_PASSWORD: ${MERCHANT_DB_PASSWORD}
+      KYC_DB_PASSWORD: ${KYC_DB_PASSWORD}
+      NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
+    volumes:
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: http://keycloak:8080
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: lab-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+      IDENTITY_CLIENT_SECRET: ${IDENTITY_CLIENT_SECRET}
+    volumes:
+      - ./keycloak/orvessapay-realm.json:/opt/keycloak/data/import/orvessapay-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  s3:
+    image: motoserver/moto:5.2.7
+    environment:
+      MOTO_PORT: "5000"
+
+  telco-sim:
+    build: ./telco-sim
+    environment:
+      TELCO_API_KEY: ${TELCO_API_KEY}
+    healthcheck: *python-health
+
+  notifications:
+    build: ./services/notifications
+    environment:
+      DATABASE_URL: postgresql://notifications:${NOTIFICATIONS_DB_PASSWORD}@postgres:5432/notifications
+      SERVICE_TOKENS: identity=${NOTIFY_TOKEN_IDENTITY},wallet-api=${NOTIFY_TOKEN_WALLET}
+      TELCO_URL: http://telco-sim:8000
+      TELCO_API_KEY: ${TELCO_API_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      telco-sim:
+        condition: service_healthy
+    healthcheck: *python-health
+
+  identity:
+    build: ./services/identity
+    environment:
+      DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_CLIENT_ID: identity-service
+      KEYCLOAK_CLIENT_SECRET: ${IDENTITY_CLIENT_SECRET}
+      NOTIFICATIONS_URL: http://notifications:8000
+      NOTIFICATIONS_TOKEN: ${NOTIFY_TOKEN_IDENTITY}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    healthcheck: *python-health
+
+  ledger:
+    build:
+      context: ./services/go
+      args:
+        SERVICE: ledger
+    environment:
+      DATABASE_URL: postgresql://ledger:${LEDGER_DB_PASSWORD}@postgres:5432/ledger
+      SERVICE_TOKENS: wallet-api=${LEDGER_TOKEN_WALLET},promotions=${LEDGER_TOKEN_PROMOTIONS},merchant-api=${LEDGER_TOKEN_MERCHANT}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *go-health
+
+  promotions:
+    build:
+      context: ./services/go
+      args:
+        SERVICE: promotions
+    environment:
+      DATABASE_URL: postgresql://promotions:${PROMOTIONS_DB_PASSWORD}@postgres:5432/promotions
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN: ${LEDGER_TOKEN_PROMOTIONS}
+      SERVICE_TOKENS: wallet-api=${PROMOTIONS_TOKEN_WALLET}
+    depends_on:
+      ledger:
+        condition: service_healthy
+    healthcheck: *go-health
+
+  merchant-api:
+    build:
+      context: ./services/go
+      args:
+        SERVICE: merchant-api
+    environment:
+      DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN: ${LEDGER_TOKEN_MERCHANT}
+      SERVICE_TOKENS: wallet-api=${MERCHANT_TOKEN_WALLET},merchant-portal=${MERCHANT_TOKEN_PORTAL}
+      WEBHOOK_ALLOWED_HOSTS: tests
+    depends_on:
+      ledger:
+        condition: service_healthy
+    healthcheck: *go-health
+
+  wallet-api:
+    build: ./services/wallet-api
+    environment:
+      <<: *token-claims
+      DATABASE_URL: postgresql://wallet:${WALLET_DB_PASSWORD}@postgres:5432/wallet
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN: ${LEDGER_TOKEN_WALLET}
+      PROMOTIONS_URL: http://promotions:8000
+      PROMOTIONS_TOKEN: ${PROMOTIONS_TOKEN_WALLET}
+      MERCHANT_API_URL: http://merchant-api:8000
+      MERCHANT_API_TOKEN: ${MERCHANT_TOKEN_WALLET}
+      NOTIFICATIONS_URL: http://notifications:8000
+      NOTIFICATIONS_TOKEN: ${NOTIFY_TOKEN_WALLET}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      promotions:
+        condition: service_healthy
+      merchant-api:
+        condition: service_healthy
+      notifications:
+        condition: service_healthy
+    healthcheck: *python-health
+
+  kyc:
+    build: ./services/kyc
+    environment:
+      <<: [*token-claims, *s3]
+      DATABASE_URL: postgresql://kyc:${KYC_DB_PASSWORD}@postgres:5432/kyc
+      SERVICE_TOKENS: compliance=${KYC_TOKEN_COMPLIANCE}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      s3:
+        condition: service_started
+    healthcheck: *python-health
+
+  gateway:
+    image: caddy:2
+    volumes:
+      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      identity:
+        condition: service_healthy
+      wallet-api:
+        condition: service_healthy
+      kyc:
+        condition: service_healthy
+      merchant-api:
+        condition: service_healthy
+
+  loader:
+    profiles: [tools]
+    build:
+      context: ../..
+      dockerfile: applications/orvessapay/loader/Dockerfile
+    environment:
+      <<: *s3
+      DATA_SCALE: ${DATA_SCALE:-small}
+      LOADER_SEED: ${LOADER_SEED}
+      WALLET_DATABASE_URL: postgresql://wallet:${WALLET_DB_PASSWORD}@postgres:5432/wallet
+      LEDGER_DATABASE_URL: postgresql://ledger:${LEDGER_DB_PASSWORD}@postgres:5432/ledger
+      PROMOTIONS_DATABASE_URL: postgresql://promotions:${PROMOTIONS_DB_PASSWORD}@postgres:5432/promotions
+      MERCHANT_DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
+      IDENTITY_DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
+      KYC_DATABASE_URL: postgresql://kyc:${KYC_DB_PASSWORD}@postgres:5432/kyc
+      KEYCLOAK_URL: http://keycloak:8080
+      KC_ADMIN_USERNAME: lab-admin
+      KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+    volumes:
+      - lab-secrets:/secrets
+    depends_on:
+      gateway:
+        condition: service_started
+
+  tests:
+    profiles: [tools]
+    build: ./tests
+    environment:
+      ORVESSAPAY_API_URL: http://gateway:8080
+      ORVESSAPAY_MERCHANT_URL: http://gateway:8081
+      TELCO_URL: http://telco-sim:8000
+      KYC_URL: http://kyc:8000
+      KYC_TOKEN_COMPLIANCE: ${KYC_TOKEN_COMPLIANCE}
+      SECRETS_DIR: /secrets
+    volumes:
+      - lab-secrets:/secrets:ro
+
+volumes:
+  postgres-data:
+  lab-secrets:
