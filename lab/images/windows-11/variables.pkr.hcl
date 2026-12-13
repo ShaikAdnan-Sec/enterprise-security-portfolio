@@ -70,7 +70,7 @@ variable "build_cpus" {
 variable "build_memory_mb" {
   type        = number
   default     = 6144
-  description = "Memory in MB while the image builds. The cumulative update pushed a 4 GB build to 95% memory and stopped it answering; the finished machine is set back to memory_mb."
+  description = "Memory in MB while the image builds. build.ps1 sets it from the memory the host has available, between 4 GB and 6 GB; the finished machine is set back to memory_mb."
 }
 
 variable "disk_size_gb" {

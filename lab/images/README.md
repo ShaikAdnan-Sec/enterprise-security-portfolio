@@ -38,7 +38,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 
 | Choice | Reason |
 |---|---|
-| Built with 6 GB and 4 CPUs, finished at 4 GB and 2 CPUs; the update step tolerates about 50 minutes without a connection | A large cumulative update pushed a 4 GB build to 95% memory and left Windows unresponsive for longer than the update plugin's default of five retries (about two minutes); the extra memory removes the pressure and the longer retry covers a busy installer. Clones keep the planned size |
+| Built with up to 6 GB and 4 CPUs, finished at 4 GB and 2 CPUs; the update step tolerates about 50 minutes without a connection | On 26100 media the 26H2 update pushed a 4 GB build to 95% memory and left Windows unresponsive for longer than the update plugin's default of five retries (about two minutes). Building from 26300 media leaves only the monthly update, the build takes whatever memory the host can spare above 4 GB while keeping 1.5 GB for the host, and the longer retry covers a busy installer. Clones keep the planned size |
 | The build checks the installed Windows build straight after setup and stops if it is older than `minimum_build` | An outdated ISO is caught in minutes rather than after an hour of failing updates |
 | Built headless | Starting the VM with its window open left `vmrun` waiting indefinitely on a Windows host with Workstation 17.6, so Packer never reached the boot and WinRM steps; headless builds avoid the window entirely |
 | UEFI with Secure Boot | Matches a real Windows 11 estate |
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 |---|---|
 | Packer installed; VMware Workstation 17.5 or later | The template's virtual hardware version and TPM setting need it |
 | The Windows image inside the ISO is build 26300 (26H2) or later, read from the image metadata | `setup.exe` and the desktop watermark keep the 26100 base build on releases delivered as enablement packages, so only the image metadata gives the real build |
-| At least 60 GB of disk free and 7 GB of memory available | The build disk grows to about 40 GB, and the build VM uses 6 GB |
+| At least 60 GB of disk free and 5.5 GB of memory available | The build disk grows to about 40 GB; the build VM gets the available memory less 1.5 GB for the host, rounded down to 512 MB, between 4 GB and 6 GB |
 | Windows Update on the host is paused | A host restart for its own updates ends the build |
 | No previous build left in the output folder | Packer refuses to overwrite it |
 

@@ -4,7 +4,9 @@ param(
     [string]$OutputDirectory = 'C:\VMs\orvessa',
     [int]$MinimumBuild = 26300,
     [int]$MinimumFreeDiskGB = 60,
-    [int]$MinimumFreeMemoryGB = 7,
+    [int]$MaximumBuildMemoryMB = 6144,
+    [int]$MinimumBuildMemoryMB = 4096,
+    [int]$HostReserveMB = 1536,
     [switch]$SkipUpdates,
     [switch]$IgnoreHostUpdates
 )
@@ -85,10 +87,14 @@ if ($freeDiskGB -lt $MinimumFreeDiskGB) {
     $problems.Add("Only $freeDiskGB GB is free on $($outputDrive):; at least $MinimumFreeDiskGB GB is needed.")
 }
 
-$availableMemoryGB = [math]::Round((Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes / 1024, 1)
-Write-Output "  Available memory: $availableMemoryGB GB"
-if ($availableMemoryGB -lt $MinimumFreeMemoryGB) {
-    $problems.Add("Only $availableMemoryGB GB of memory is available; the build uses 6 GB and the host needs headroom. Close other applications and run again.")
+$availableMemoryMB = [int](Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Memory).AvailableMBytes
+$buildMemoryMB = [math]::Min($MaximumBuildMemoryMB, [math]::Floor(($availableMemoryMB - $HostReserveMB) / 512) * 512)
+Write-Output "  Available memory: $([math]::Round($availableMemoryMB / 1024, 1)) GB"
+if ($buildMemoryMB -lt $MinimumBuildMemoryMB) {
+    $neededGB = [math]::Round(($MinimumBuildMemoryMB + $HostReserveMB) / 1024, 1)
+    $problems.Add("Only $([math]::Round($availableMemoryMB / 1024, 1)) GB of memory is available; the build needs $neededGB GB (a 4 GB build VM plus headroom for this computer). Close other applications and run again.")
+} else {
+    Write-Output "  Build memory: $([math]::Round($buildMemoryMB / 1024, 1)) GB, leaving at least $([math]::Round($HostReserveMB / 1024, 1)) GB for this computer"
 }
 
 $pauseUntil = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings' -Name PauseUpdatesExpiryTime -ErrorAction SilentlyContinue).PauseUpdatesExpiryTime
@@ -142,7 +148,8 @@ $arguments = @(
     '-var', "iso_url=$($IsoPath -replace '\\', '/')",
     '-var', "iso_checksum=sha256:$hash",
     '-var', "output_directory=$($OutputDirectory -replace '\\', '/')",
-    '-var', "minimum_build=$MinimumBuild"
+    '-var', "minimum_build=$MinimumBuild",
+    '-var', "build_memory_mb=$buildMemoryMB"
 )
 if ($SkipUpdates) {
     $arguments += @('-var', 'apply_updates=false')
