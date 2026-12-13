@@ -27,3 +27,6 @@ lab/customers/output/
 lab/infrastructure/backend.hcl
 lab/images/aws/manifest.json
 lab/images/windows-11/output/
+
+lab/applications/orvessapay/.env
+lab/applications/orvessapay/.lab/

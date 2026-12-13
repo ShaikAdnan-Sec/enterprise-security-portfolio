@@ -1,0 +1,78 @@
+name: OrvessaPay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/applications/orvessapay/**"
+      - ".github/workflows/orvessapay.yml"
+  pull_request:
+    paths:
+      - "lab/applications/orvessapay/**"
+      - ".github/workflows/orvessapay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [notifications, identity, wallet-api, kyc]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay/services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt -r requirements-test.txt
+      - run: python -m pytest -q tests
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay/services/go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache-dependency-path: lab/applications/orvessapay/services/go/go.sum
+      - name: Formatting
+        run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+  simulator-and-loader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r lab/applications/orvessapay/telco-sim/requirements.txt -r lab/applications/orvessapay/telco-sim/requirements-test.txt -r lab/applications/orvessapay/loader/requirements.txt
+      - run: python -m pytest -q lab/applications/orvessapay/telco-sim
+      - run: python -m py_compile lab/applications/orvessapay/loader/load.py
