@@ -49,6 +49,13 @@ def wait_for(url, attempts=90):
 
 
 def human_password(rng):
+    while True:
+        candidate = human_candidate(rng)
+        if len(candidate) >= 8:
+            return candidate
+
+
+def human_candidate(rng):
     word = rng.choice(WORDS)
     style = rng.randrange(4)
     if style == 0:
