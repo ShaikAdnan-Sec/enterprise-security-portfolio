@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mux class="org.jpos.q2.iso.QMUX" logger="Q2" name="network">
+  <key>41 11</key>
+  <in>network-receive</in>
+  <out>network-send</out>
+  <ready>network-channel.ready</ready>
+</mux>

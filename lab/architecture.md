@@ -92,7 +92,7 @@ graph LR
 | LEG01 — Windows Server 2025 running the legacy NTLM-dependent reconciliation app | Zone A | t3.medium | Baseline, identity and offensive phases |
 | JMP01 — vendor jump host | Zone A | t3.medium | Third-party and offensive phases |
 | OPNsense — CDE segmentation | Zone A | t3.small | CDE and network phases |
-| APP01, DB01 — payment switch simulator (jPOS) | Zone A | t3.small each | CDE, PCI DSS and resilience phases |
+| APP01, DB01 — [card payment switch](applications/payment-switch/README.md) (jPOS), HSM and card network simulators | Zone A | t3.small each | CDE, PCI DSS and resilience phases |
 | BMS01 — BACnet and Modbus simulator | Zone A | t3.micro | OT/IoT phase |
 | NSM01 — Zeek and Suricata fed by VPC Traffic Mirroring | Zone A | t3.large | Detection, IR and OT phases |
 | SDC01 — Windows Server 2025 DC, left unpatched by the scenario | Zone B | t3.medium | Any Zone B work |

@@ -1,0 +1,122 @@
+name: payment-switch
+
+x-simulators: &simulators
+  build:
+    context: ../..
+    dockerfile: applications/payment-switch/simulators/Dockerfile
+    target: runtime
+  image: orvessa/card-simulators:local
+
+x-listening: &listening
+  interval: 5s
+  timeout: 3s
+  retries: 60
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/new-env.py first}
+      SWITCH_DB_PASSWORD: ${SWITCH_DB_PASSWORD}
+      NETWORK_DB_PASSWORD: ${NETWORK_DB_PASSWORD}
+    volumes:
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  hsm:
+    <<: *simulators
+    command: ["python", "-m", "cardsim.hsm"]
+    environment:
+      HSM_LMK: ${HSM_LMK}
+    healthcheck:
+      <<: *listening
+      test: ["CMD-SHELL", "grep -qE ':05DC [0-9A-F:]+ 0A' /proc/net/tcp /proc/net/tcp6"]
+
+  network:
+    <<: *simulators
+    command: ["python", "-m", "cardsim.network"]
+    environment:
+      NETWORK_DATABASE_URL: postgresql://network:${NETWORK_DB_PASSWORD}@postgres:5432/network
+      HSM_HOST: hsm
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hsm:
+        condition: service_healthy
+    healthcheck:
+      <<: *listening
+      test: ["CMD-SHELL", "grep -qE ':2328 [0-9A-F:]+ 0A' /proc/net/tcp /proc/net/tcp6"]
+
+  switch:
+    build: ./switch
+    environment:
+      SWITCH_DATABASE_URL: jdbc:postgresql://postgres:5432/switch
+      SWITCH_DATABASE_USER: switch
+      SWITCH_DATABASE_PASSWORD: ${SWITCH_DB_PASSWORD}
+      HSM_HOST: hsm
+      NETWORK_HOST: network
+      PAN_TOKEN_KEY: ${PAN_TOKEN_KEY}
+    ports:
+      - "127.0.0.1:8583:8000"
+    volumes:
+      - switch-logs:/opt/cardswitch/log
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hsm:
+        condition: service_healthy
+      network:
+        condition: service_healthy
+    healthcheck:
+      <<: *listening
+      test: ["CMD-SHELL", "grep -qE ':1F40 [0-9A-F:]+ 0A' /proc/net/tcp /proc/net/tcp6"]
+
+  loader:
+    <<: *simulators
+    profiles: [tools]
+    command: ["python", "-m", "cardsim.loader"]
+    environment:
+      HSM_LMK: ${HSM_LMK}
+      LOADER_SEED: ${LOADER_SEED}
+      DATA_SCALE: ${DATA_SCALE:-small}
+      SWITCH_DATABASE_URL: postgresql://switch:${SWITCH_DB_PASSWORD}@postgres:5432/switch
+      NETWORK_DATABASE_URL: postgresql://network:${NETWORK_DB_PASSWORD}@postgres:5432/network
+    volumes:
+      - card-secrets:/secrets
+    depends_on:
+      switch:
+        condition: service_healthy
+
+  terminals:
+    <<: *simulators
+    profiles: [tools]
+    command: ["python", "-m", "cardsim.terminal", "--host", "switch", "--port", "8000", "traffic", "--count", "500"]
+    volumes:
+      - card-secrets:/secrets:ro
+
+  tests:
+    profiles: [tools]
+    build:
+      context: ../..
+      dockerfile: applications/payment-switch/simulators/Dockerfile
+      target: tests
+    environment:
+      SWITCH_HOST: switch
+      SWITCH_PORT: "8000"
+      SWITCH_DATABASE_URL: postgresql://switch:${SWITCH_DB_PASSWORD}@postgres:5432/switch
+      NETWORK_DATABASE_URL: postgresql://network:${NETWORK_DB_PASSWORD}@postgres:5432/network
+      SECRETS_DIR: /secrets
+      SWITCH_LOG_DIR: /switch-logs
+    volumes:
+      - card-secrets:/secrets:ro
+      - switch-logs:/switch-logs:ro
+
+volumes:
+  postgres-data:
+  card-secrets:
+  switch-logs:

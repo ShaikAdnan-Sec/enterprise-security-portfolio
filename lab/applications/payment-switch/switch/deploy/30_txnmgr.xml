@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<txnmgr class="org.jpos.transaction.TransactionManager" logger="Q2" realm="txnmgr">
+  <property name="queue" value="CARDSWITCH.TXN" />
+  <property name="sessions" value="8" />
+  <property name="max-sessions" value="64" />
+
+  <participant class="com.orvessa.cardswitch.PrepareTransaction" logger="Q2" />
+  <participant class="org.jpos.transaction.participant.Switch" logger="Q2">
+    <property name="0200" value="terminal financial" />
+    <property name="0400" value="terminal reversal" />
+    <property name="0420" value="terminal reversal" />
+    <property name="0800" value="netmgmt" />
+    <property name="unknown" value="unsupported" />
+  </participant>
+  <participant class="com.orvessa.cardswitch.RecordTransaction" logger="Q2">
+    <property name="pan-token-key" value="$env{PAN_TOKEN_KEY}" />
+  </participant>
+  <participant class="org.jpos.transaction.participant.SendResponse" logger="Q2" />
+  <participant class="org.jpos.transaction.ProtectDebugInfo" logger="Q2">
+    <property name="protect-entry" value="REQUEST RESPONSE NETWORK_REQUEST NETWORK_RESPONSE" />
+    <property name="protect-ISOMsg" value="2" />
+    <property name="wipe-ISOMsg" value="35 52 64 128" />
+    <property name="wipe-entry" value="NETWORK_PIN_BLOCK" />
+  </participant>
+
+  <group name="terminal">
+    <participant class="com.orvessa.cardswitch.CheckTerminal" logger="Q2" />
+    <participant class="com.orvessa.cardswitch.VerifyMac" logger="Q2">
+      <property name="require-mac" value="false" />
+    </participant>
+  </group>
+
+  <group name="financial">
+    <participant class="com.orvessa.cardswitch.RouteByBin" logger="Q2" />
+    <participant class="com.orvessa.cardswitch.TranslatePin" logger="Q2" />
+    <participant class="com.orvessa.cardswitch.BuildNetworkRequest" logger="Q2">
+      <property name="acquirer-id" value="458001" />
+    </participant>
+    <participant class="com.orvessa.cardswitch.QueryNetwork" logger="Q2">
+      <property name="timeout" value="8000" />
+    </participant>
+    <participant class="com.orvessa.cardswitch.ApplyNetworkResponse" logger="Q2">
+      <property name="stand-in-limit" value="0" />
+    </participant>
+  </group>
+
+  <group name="reversal">
+    <participant class="com.orvessa.cardswitch.FindOriginal" logger="Q2" />
+    <participant class="com.orvessa.cardswitch.BuildNetworkRequest" logger="Q2">
+      <property name="acquirer-id" value="458001" />
+    </participant>
+    <participant class="com.orvessa.cardswitch.QueryNetwork" logger="Q2">
+      <property name="timeout" value="8000" />
+    </participant>
+    <participant class="com.orvessa.cardswitch.ApplyReversal" logger="Q2" />
+  </group>
+
+  <group name="netmgmt">
+    <participant class="com.orvessa.cardswitch.Echo" logger="Q2" />
+  </group>
+
+  <group name="unsupported">
+    <participant class="com.orvessa.cardswitch.Reject" logger="Q2" />
+  </group>
+</txnmgr>

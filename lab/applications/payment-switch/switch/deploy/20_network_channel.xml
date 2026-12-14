@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel-adaptor name="network-channel" logger="Q2">
+  <channel class="org.jpos.iso.channel.NACChannel" logger="Q2" realm="network-channel"
+           packager="org.jpos.iso.packager.GenericPackager">
+    <property name="packager-config" value="jar:packager/iso87ascii.xml" />
+    <property name="host" value="$env{NETWORK_HOST}" />
+    <property name="port" value="9000" />
+    <property name="timeout" value="300000" />
+    <property name="connect-timeout" value="5000" />
+  </channel>
+  <in>network-send</in>
+  <out>network-receive</out>
+  <reconnect-delay>3000</reconnect-delay>
+</channel-adaptor>

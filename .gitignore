@@ -30,3 +30,4 @@ lab/images/windows-11/output/
 
 lab/applications/orvessapay/.env
 lab/applications/orvessapay/.lab/
+lab/applications/payment-switch/switch/target/

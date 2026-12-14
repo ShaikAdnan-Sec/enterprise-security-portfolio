@@ -67,7 +67,7 @@ Kali Linux, Nmap, NetExec, Impacket, Certipy, Rubeus, Responder, BloodHound CE, 
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-10, SC-11, SC-14, SC-22, SC-23, SC-24, SC-26, SC-30, SC-33, SC-34, SC-35, SC-38, SC-39, SC-55, SC-56, SC-59, SC-66, SC-81, SC-87, SC-88 |
+| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-10, SC-11, SC-14, SC-22, SC-23, SC-24, SC-26, SC-30, SC-33, SC-34, SC-35, SC-38, SC-39, SC-55, SC-56, SC-59, SC-66, SC-81, SC-87, SC-88, SC-90, SC-92, SC-93 |
 | Fixes | — |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).

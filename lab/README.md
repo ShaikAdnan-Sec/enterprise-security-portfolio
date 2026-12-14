@@ -19,7 +19,8 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | [Cloud foundation](infrastructure/README.md) | AWS Organization, Azure subscription, budgets, tagging, guardrails, GitHub OIDC identities, lab safety checks | Deployed in AWS and Azure; keyless access tested weekly; 3 of 7 AWS member accounts await an account-limit increase |
 | [Images](images/README.md) | Packer builds for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS, with no inbound build access | Windows 11 built; AWS images build once the shared-services account exists |
 | [OrvessaPay platform](applications/orvessapay/README.md) | Zone C backend: API gateway, OIDC identity, seven Python and Go services, double-entry ledger, with seeded conditions and end-to-end tests | Built and tested in CI; runs with one command |
-| Zone A | Group data centre: directory, PKI, file services, payment switch, CDE segmentation | Planned |
+| [Card payment switch](applications/payment-switch/README.md) | Zone A card switch on jPOS with an HSM, card network and POS terminal fleet: PIN translation and verification, MAC checks, BIN routing, stand-in, reversals, with seeded conditions and end-to-end tests | Built and tested in CI; runs with one command |
+| Zone A | Group data centre: directory, PKI, file services, CDE segmentation, and the switch deployed on APP01 and DB01 | Planned |
 | Zone B | Sendera: directory, loan system, remote access gateway | Planned |
 | Zone C | OrvessaPay: EKS services, data stores, customer identity, support assistant | Planned |
 | Zone D | Orvessa Europe: Azure platform and Sentinel | Planned |

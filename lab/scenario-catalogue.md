@@ -2,7 +2,7 @@
 
 Generated from `catalog/scenarios.yaml`. How the catalogue is used, including blind seeding, is explained in [scenario design](scenario-design.md).
 
-89 conditions: 71 core, 18 variant.
+93 conditions: 75 core, 18 variant.
 
 | ID | Zone | Condition | Type | Mode | ATT&CK / ATLAS / OWASP | Found by | Fixed by |
 |---|---|---|---|---|---|---|---|
@@ -95,3 +95,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-87 | C | Back-office console renders customer-supplied text without output encoding, so a customer can run script in a support agent's session (stored cross-site scripting) | Exposure | Core | A05:2025 Injection | 09, 12 | 09 |
 | SC-88 | C | Merchant dashboard lets a signed-in user change the payout bank account with no re-authentication, second approver or notification | Exposure | Core | T1657 | 21, 12 | 21, 06 |
 | SC-89 | C | Every support agent can search any customer, open full KYC documents and export results with no stated reason, approval or access review | Exposure | Core | T1213, T1567 | 17, 04 | 17, 06 |
+| SC-90 | A | Payment switch writes full card numbers, track 2 data and PIN blocks to its daily log files, while the console log the platform team watches is masked | Exposure | Core | T1005 | 10, 12 | 10 |
+| SC-91 | A | Every POS terminal shares one fixed TDES PIN encryption key instead of a unique key per terminal, so one extracted terminal key decrypts every PIN block | Exposure | Core | T1552 | 10, 21 | 10, 21 |
+| SC-92 | A | Payment switch accepts terminal messages without a MAC, a setting left off after a terminal migration, so anyone who reaches the terminal port can transact as any terminal — *Safe build: Terminal port published on localhost only; all cards are synthetic and use test BIN ranges* | Exposure | Core | T1565.002 | 21, 12 | 21, 09 |
+| SC-93 | A | Stand-in processing approves any amount while the card network is unreachable, the cash-out pattern behind FASTCash attacks | Exposure | Core | T1657 | 21, 12 | 21, 16 |

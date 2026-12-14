@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<database class="com.orvessa.cardswitch.Database" logger="Q2">
+  <property name="url" value="$env{SWITCH_DATABASE_URL}" />
+  <property name="user" value="$env{SWITCH_DATABASE_USER}" />
+  <property name="password" value="$env{SWITCH_DATABASE_PASSWORD}" />
+  <property name="pool-size" value="12" />
+</database>

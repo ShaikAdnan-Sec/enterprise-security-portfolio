@@ -66,7 +66,7 @@ AWS Backup, Azure Backup, restic, AWS Fault Injection Service
 | Role in program | Conditions |
 |---|---|
 | Finds | SC-18, SC-28, SC-50 |
-| Fixes | SC-18, SC-28, SC-50 |
+| Fixes | SC-18, SC-28, SC-50, SC-93 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

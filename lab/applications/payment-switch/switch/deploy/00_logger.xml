@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<logger name="Q2" class="org.jpos.q2.qbean.LoggerAdaptor" realm="system">
+  <log-listener class="org.jpos.util.SimpleLogListener">
+    <writer class="org.jpos.util.JsonlLogWriter" />
+  </log-listener>
+
+  <log-listener class="org.jpos.util.DailyLogListener">
+    <property name="prefix" value="log/q2" />
+    <property name="suffix" value=".log" />
+    <property name="date-format" value="-yyyy-MM-dd" />
+    <property name="compression-format" value="gzip" />
+  </log-listener>
+</logger>

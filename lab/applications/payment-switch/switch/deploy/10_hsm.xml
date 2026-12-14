@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hsm class="com.orvessa.cardswitch.HsmClient" logger="Q2">
+  <property name="host" value="$env{HSM_HOST}" />
+  <property name="port" value="1500" />
+  <property name="timeout" value="5000" />
+</hsm>

@@ -1,0 +1,8 @@
+*
+!population/names.yaml
+!customers/model.yaml
+!applications/payment-switch/simulators/requirements.txt
+!applications/payment-switch/simulators/requirements-test.txt
+!applications/payment-switch/simulators/cardsim
+!applications/payment-switch/tests
+**/__pycache__
