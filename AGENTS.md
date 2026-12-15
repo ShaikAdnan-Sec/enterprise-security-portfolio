@@ -30,7 +30,8 @@ A security portfolio built around a fictional company, Orvessa Financial Group. 
 - No real secrets in the repository. Each stack generates its own with `scripts/new-env.py` into a git-ignored `.env`. Never read, print or commit a `.env`.
 - Seeded weaknesses are realistic, documented, added to `catalog/scenarios.yaml` and held in place by a test that fails if the weakness disappears. Everything else is built to current good practice.
 - Documentation is concrete: no filler, no placeholders, no generic advice. Follow `docs/documentation-standard.md`.
-- Use current stable versions (see `docs/technology-baseline.md`) and check the latest release before pinning anything new. Renovate keeps pins current afterwards.
+- Use current stable versions (see `docs/technology-baseline.md`) and check the latest release before pinning anything new. Renovate proposes updates every Monday; merge those whose checks pass.
+- `main` is protected by a ruleset that blocks force-pushes and deletion.
 
 ## Seeded conditions
 
@@ -48,7 +49,14 @@ Each application under `lab/applications/<name>/` follows the same shape, as `or
 - unit tests per service, end-to-end tests against the running stack, and a test per seeded condition
 - `.github/workflows/<name>.yml` running all of it
 
-Order of work: agree a short plan first, build, test locally where possible, push, and treat the work as done only when every workflow on the commit is green. Then update `lab/README.md`, `lab/architecture.md` and `ROADMAP.md` where they describe the component.
+Order of work:
+
+1. Agree a short plan: what will be built, the seeded conditions, what it costs, and anything the owner must do.
+2. Build, test locally where possible, push, and wait until every workflow on the commit is green.
+3. Have a reviewer who did not build it check the change for security defects, departures from this file, and claims in the README that no test proves. Fix what it finds and push again.
+4. Update `lab/README.md`, `lab/architecture.md` and `ROADMAP.md` where they describe the component.
+
+Independent pieces of work, such as research across many sources or a review, can run in parallel. Building runs in sequence, because each component depends on the conventions and data of the last.
 
 ## Verification
 
