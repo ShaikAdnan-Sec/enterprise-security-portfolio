@@ -46,7 +46,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 **Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
 
-**Released:** [v0.1](releases/v0.1/README.md) on 2026-12-07. The market scan grows to at least 100 postings during Phase 1 and is repeated at every release after that.
+**Released:** [v0.1](releases/v0.1/README.md) on 2026-12-07. The market scan grew to 120 postings on 2026-12-15 and is repeated at every release.
 
 ### Phase 1 — Build the company
 
@@ -76,7 +76,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | [Card payment switch](lab/applications/payment-switch/README.md): jPOS switch, HSM, card network and terminal fleet, with their seeded conditions | Built and tested end to end in CI |
 | [Sendera loan management system](lab/applications/loan-system/README.md) (Zone B): borrowers, credit decisions, disbursement, repayments and collections, with SC-55, SC-94, SC-95 and SC-96 | Built and tested end to end in CI, including browser tests |
 | Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery | Planned; needs the owner's Google Cloud account and a cost check before anything is created |
-| Market scan grown from 20 to at least 100 postings | Planned |
+| [Market scan](market/README.md) grown from 20 to at least 100 postings | Done: 120 postings on 2026-12-15, every requested skill covered |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |
 | Zones A to D, directory population, activity simulation, blind seeding | Planned |
 

@@ -18,6 +18,15 @@ At least 100 postings per scan, and every skill requested by 10% or more of post
 
 ## Report
 
-The first scan is a pilot of 19 postings from Malaysia and Singapore across SOC, SIEM engineering, penetration testing, cloud security, GRC, IAM and PAM, security architecture, threat intelligence, DFIR and vulnerability management. The full scan of at least 100 postings completes Phase 0.
+The scan of 2026-12-15 used 120 postings: 47 in Malaysia, 37 in Singapore and 36 elsewhere (Australia, the United Kingdom, Hong Kong, the United States, Europe and the Middle East), covering all 30 job roles from analyst to CISO. Every one of the 68 skills the postings ask for is covered by a program, and the most requested are GRC (52% of postings), incident response (40%), scripting and programming (39%), SIEM (30%) and AWS security (25%). 42% of postings name a certification, most often CISSP, OSCP and CISM.
+
+Limits of this scan:
+
+| Limit | Effect |
+|---|---|
+| 71 pages showed no posting date and are dated by the day they were read | The scan reflects postings open in December 2026 rather than a dated sample across the year |
+| Insider risk, malware analysis, threat hunting, network security, product security and business continuity have three or four postings each | Skill shares for those roles rest on few postings; the next scan adds more |
+| Most posting text was saved as a close paraphrase, with tool, framework, regulation and certification names kept as written | Matching works on those names, so skill counts are unaffected; wording-level analysis is not possible |
+| Frequent terms that match no skill were all general words (for example "hands-on", "computer science", "triage") | They were added to the tool's stopword list; none was a missing skill |
 
 [Coverage report](coverage-report.md). Posting files follow the [posting format](postings/FORMAT.md).

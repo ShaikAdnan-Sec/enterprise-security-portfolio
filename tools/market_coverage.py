@@ -16,6 +16,12 @@ security cyber cybersecurity management risk engineer engineering analyst inform
 application applications cloud incident vulnerability threat data network systems system platform platforms
 solutions services operations senior lead team teams process processes environment environments tools
 kuala lumpur singapore malaysia reviews regulatory review requirements
+technical build nice into reports standards hands-on related design develop improve threats maintain frameworks
+remediation least science field run computer vulnerabilities development findings incidents other complex risks
+communication workflows identify industry equivalent track research financial against advise procedures plans analyse
+critical ensure operating impact help global similar find new familiarity coordinate technologies regulated recommend
+projects building keep best improvements written multiple set conduct respond advanced emerging software external
+verbal issues through techniques products background turn documentation digital contribute focused product trends
 """.split())
 
 
@@ -106,7 +112,8 @@ def main():
     L += ["", "## Postings used", "", "| Title | Location | Date | Source |", "|---|---|---|---|"]
     for _, _, meta in postings:
         src = f"[link]({meta['Source']})" if meta["Source"].startswith("http") else meta["Source"]
-        L.append(f"| {meta['Title']} | {meta['Location']} | {meta['Date']} | {src} |")
+        cells = [meta[k].replace("|", "\\|") for k in ("Title", "Location", "Date")]
+        L.append(f"| {cells[0]} | {cells[1]} | {cells[2]} | {src} |")
     with open(REPORT, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
     print(f"Wrote {os.path.relpath(REPORT, ROOT)}")
