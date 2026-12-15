@@ -12,7 +12,7 @@ using Sendera.Lms.Web.Infrastructure;
 namespace Sendera.Lms.Web.Pages;
 
 [EnableRateLimiting("login")]
-public sealed class LoginModel(UserStore users, Passwords passwords, SecurityEvents events, AuditLog audit, Db db) : PageModel
+public sealed class LoginModel(UserStore users, Passwords passwords, SecurityEvents events, AuditLog audit, Db db, LmsSettings settings) : PageModel
 {
     private const string Generic = "The username or password is incorrect, or the account is locked or disabled.";
 
@@ -70,6 +70,7 @@ public sealed class LoginModel(UserStore users, Passwords passwords, SecurityEve
             new(Infrastructure.Claim.DisplayName, user.DisplayName),
             new(Infrastructure.Claim.Branch, user.BranchCode),
             new(Infrastructure.Claim.Stamp, user.SecurityStamp.ToString()),
+            new(Infrastructure.Claim.SignedIn, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
         };
         if (user.MustChangePassword) claims.Add(new(Infrastructure.Claim.MustChange, "true"));
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
@@ -82,7 +83,7 @@ public sealed class LoginModel(UserStore users, Passwords passwords, SecurityEve
 
     private async Task<IActionResult> FailAsync(string username, string reason, string? ip, int? userId = null)
     {
-        var recorded = userId is null ? Text.Fingerprint(username) : username;
+        var recorded = userId is null ? Text.Fingerprint(username, settings.LogKey) : username;
         events.LoginFailed(recorded, reason, ip);
         await AuditAsync(userId, recorded, "auth.login_failed", new { reason });
         Error = Generic;

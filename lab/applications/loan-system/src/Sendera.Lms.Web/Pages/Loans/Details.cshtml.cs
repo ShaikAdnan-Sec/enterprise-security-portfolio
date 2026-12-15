@@ -149,6 +149,7 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
             return Back("Choose the type of contact and record the outcome.", true);
         if (ActionType == "PromiseToPay" && (PromiseDate is not { } pd || pd < Today || PromiseAmount is not (> 0 and <= 1_000_000)))
             return Back("A promise to pay needs a future date and an amount.", true);
+        Outcome = Text.Flatten(Outcome);
         if (Text.HasControl(Outcome)) return Back("The outcome contains characters that are not allowed.", true);
         if (Text.TooLong("The outcome", Outcome, 200) is { } tooLong) return Back(tooLong, true);
         await loans.AddActionAsync(Id, ActionType, Outcome.Trim(), ActionType == "PromiseToPay" ? PromiseDate : null, ActionType == "PromiseToPay" ? PromiseAmount : null);
@@ -193,7 +194,7 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         Trail = await users.AuditAsync(null, null, "loan", Id.ToString(System.Globalization.CultureInfo.InvariantCulture), 50);
         if (Instalments.Count > 0)
         {
-            var domain = Instalments.Select(i => i.ToDomain()).ToList();
+            var domain = InstalmentRow.ToDomain(Instalments, Loan.DisbursedOn);
             if (Loan.Status == LoanStatus.Active)
             {
                 Position = Arrears.Position(domain, Today);

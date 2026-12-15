@@ -12,7 +12,8 @@ public sealed record LmsSettings(
     IReadOnlyList<string> TrustedProxyNetworks,
     string CaCertificate,
     string DataProtectionCertificate,
-    string DataProtectionKey)
+    string DataProtectionKey,
+    byte[] LogKey)
 {
     public static LmsSettings From(IConfiguration config)
     {
@@ -38,7 +39,8 @@ public sealed record LmsSettings(
             (config["LMS_TRUSTED_PROXIES"] ?? "172.16.0.0/12").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Required("LMS_CA_CERTIFICATE"),
             Required("LMS_DATA_PROTECTION_CERTIFICATE"),
-            Required("LMS_DATA_PROTECTION_KEY"));
+            Required("LMS_DATA_PROTECTION_KEY"),
+            System.Text.Encoding.UTF8.GetBytes(Required("LMS_LOG_KEY")));
     }
 }
 

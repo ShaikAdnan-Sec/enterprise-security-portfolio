@@ -31,6 +31,9 @@ public static partial class Text
         return text.TrimStart('=', '+', '-', '@');
     }
 
-    public static string Fingerprint(string value) =>
-        "unknown:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..12];
+    public static string Flatten(string? value) =>
+        value is null ? "" : string.Join(' ', value.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+
+    public static string Fingerprint(string value, byte[] key) =>
+        "unknown:" + Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(value)))[..16];
 }

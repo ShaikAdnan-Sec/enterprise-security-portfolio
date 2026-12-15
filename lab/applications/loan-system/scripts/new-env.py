@@ -30,6 +30,7 @@ def main():
         f"LMS_APP_PASSWORD={sql_password()}",
         f"BUREAU_API_KEY={secrets.token_urlsafe(32)}",
         f"BUREAU_SEED={secrets.token_hex(16)}",
+        f"LMS_LOG_KEY={secrets.token_urlsafe(32)}",
         f"LOADER_SEED={secrets.randbelow(2**31 - 1) + 1}",
         f"DATA_SCALE={args.scale}",
     ]

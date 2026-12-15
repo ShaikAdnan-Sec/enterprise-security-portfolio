@@ -31,7 +31,7 @@ public class SharedFixtureTests
         Assert.Equal(Dec(expect.GetProperty("first_instalment")), quote.Instalments[0].Total);
         Assert.Equal(Dec(expect.GetProperty("effective_rate")), quote.EffectiveAnnualRate);
 
-        var rows = quote.Instalments.Select(i => new Instalment { Number = i.Number, DueDate = i.DueDate, PrincipalDue = i.Principal, InterestDue = i.Interest }).ToList();
+        var rows = quote.ToInstalments();
         var payments = c.GetProperty("payments").EnumerateArray().ToList();
         var allocations = expect.GetProperty("allocations").EnumerateArray().ToList();
         for (var p = 0; p < payments.Count; p++)

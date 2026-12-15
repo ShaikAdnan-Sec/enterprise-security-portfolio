@@ -98,7 +98,8 @@ def schedule(amount: Decimal, rate: Decimal, term: int, disbursed: dt.date) -> l
     for n in range(1, term + 1):
         principal = p_each if n < term else amount - p_each * (term - 1)
         month_interest = i_each if n < term else interest - i_each * (term - 1)
-        rows.append({"number": n, "due_date": add_months(disbursed, n), "principal_due": principal, "interest_due": month_interest,
+        rows.append({"number": n, "due_date": add_months(disbursed, n), "period_start": disbursed if n == 1 else add_months(disbursed, n - 1) + dt.timedelta(days=1),
+                     "principal_due": principal, "interest_due": month_interest,
                      "principal_paid": Decimal(0), "interest_paid": Decimal(0), "late_charge_paid": Decimal(0),
                      "late_charge_accrued": Decimal(0), "late_accrued_to": None, "paid_on": None})
     return rows
@@ -149,7 +150,7 @@ def accrue(inst: dict, as_of: dt.date) -> None:
 
 
 def unearned(inst: dict, as_of: dt.date) -> bool:
-    return inst["due_date"] > as_of and add_months(inst["due_date"], -1) >= as_of
+    return inst["due_date"] > as_of and inst["period_start"] > as_of
 
 
 def allocate(instalments: list[dict], amount: Decimal, received: dt.date) -> dict:
@@ -450,7 +451,7 @@ class Builder:
         channel = self.rng.choices(["DuitNow", "Cash", "FPX", "IBG", "Cheque"], weights=[48, 30, 12, 8, 2])[0]
         self.book.repayments.append({
             "id": len(self.book.repayments) + 1, "loan_id": loan["id"], "received_on": on, "amount": amount, "channel": channel,
-            "reference": None if channel == "Cash" else f"{channel[:3].upper()}{self.rng.randrange(10**9, 10**10)}",
+            "reference": None if channel == "Cash" else f"{channel[:3].upper()}{len(self.book.repayments) + 1:010d}",
             "late_charge": result["late_charge"], "interest": result["interest"], "principal": result["principal"], "rebate": result["rebate"],
             "unapplied": result["unapplied"], "posted_by": poster.id,
             "posted_at": dt.datetime.combine(on, dt.time(16, 0)) + dt.timedelta(minutes=self.rng.randint(0, 90)),

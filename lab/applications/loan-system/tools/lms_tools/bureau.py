@@ -39,6 +39,12 @@ def report(seed: bytes, mykad: str) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "bureau"
     sys_version = ""
+    timeout = 15
+
+    def setup(self):
+        self.request.settimeout(self.timeout)
+        self.request.do_handshake()
+        super().setup()
 
     def log_message(self, format, *args):
         return
@@ -99,7 +105,8 @@ def main() -> int:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(os.environ.get("BUREAU_CERT", "/tls/bureau.crt"), os.environ.get("BUREAU_KEY", "/tls/bureau.key"))
-    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server.daemon_threads = True
     server.api_key = api_key
     server.seed = seed
     print(json.dumps({"service": "bureau", "event": "listening", "port": server.server_address[1]}), flush=True)

@@ -170,12 +170,19 @@ public sealed class InstalmentRow
     public DateOnly? LateAccruedTo { get; init; }
     public DateOnly? PaidOn { get; init; }
 
-    public Instalment ToDomain() => new()
+    public Instalment ToDomain(DateOnly? periodStart) => new()
     {
         Number = Number, DueDate = DueDate, PrincipalDue = PrincipalDue, InterestDue = InterestDue,
         PrincipalPaid = PrincipalPaid, InterestPaid = InterestPaid, LateChargePaid = LateChargePaid,
-        LateChargeAccrued = LateChargeAccrued, LateAccruedTo = LateAccruedTo, PaidOn = PaidOn,
+        LateChargeAccrued = LateChargeAccrued, LateAccruedTo = LateAccruedTo, PaidOn = PaidOn, PeriodStart = periodStart,
     };
+
+    public static List<Instalment> ToDomain(IEnumerable<InstalmentRow> rows, DateOnly? disbursedOn)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ordered = rows.OrderBy(r => r.Number).ToList();
+        return ordered.Select((r, i) => r.ToDomain(i == 0 ? disbursedOn : ordered[i - 1].DueDate.AddDays(1))).ToList();
+    }
 }
 
 public sealed class RepaymentRow

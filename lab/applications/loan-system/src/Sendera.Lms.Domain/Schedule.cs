@@ -1,6 +1,6 @@
 namespace Sendera.Lms.Domain;
 
-public sealed record ScheduledInstalment(int Number, DateOnly DueDate, decimal Principal, decimal Interest)
+public sealed record ScheduledInstalment(int Number, DateOnly DueDate, decimal Principal, decimal Interest, DateOnly PeriodStart)
 {
     public decimal Total => Principal + Interest;
 }
@@ -15,6 +15,12 @@ public sealed record LoanQuote(
     IReadOnlyList<ScheduledInstalment> Instalments)
 {
     public decimal TotalRepayable => Amount + TotalInterest;
+
+    public List<Instalment> ToInstalments() =>
+        Instalments.Select(i => new Instalment
+        {
+            Number = i.Number, DueDate = i.DueDate, PrincipalDue = i.Principal, InterestDue = i.Interest, PeriodStart = i.PeriodStart,
+        }).ToList();
 }
 
 public static class FlatRateSchedule
@@ -36,7 +42,7 @@ public static class FlatRateSchedule
         {
             var principal = n < termMonths ? principalEach : amount - principalEach * (termMonths - 1);
             var monthInterest = n < termMonths ? interestEach : interest - interestEach * (termMonths - 1);
-            lines.Add(new ScheduledInstalment(n, disbursedOn.AddMonths(n), principal, monthInterest));
+            lines.Add(new ScheduledInstalment(n, disbursedOn.AddMonths(n), principal, monthInterest, n == 1 ? disbursedOn : disbursedOn.AddMonths(n - 1).AddDays(1)));
         }
 
         return new LoanQuote(amount, termMonths, annualFlatRate, interest, principalEach + interestEach,

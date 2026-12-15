@@ -175,10 +175,11 @@ public sealed class LoanStore(Db db, AuditLog audit, CurrentUser user, Clock clo
         await using var conn = await db.OpenAsync();
         return await conn.InTransactionAsync(async tx =>
         {
-            var status = await conn.ExecuteScalarAsync<string>("SELECT status FROM lms.loans WITH (UPDLOCK, HOLDLOCK) WHERE id = @loanId", new { loanId }, tx);
-            if (status != LoanStatus.Active) throw new ConflictException("Repayments can only be posted to active loans");
+            var loan = await conn.QuerySingleAsync<(string Status, DateOnly? DisbursedOn)>(
+                "SELECT status, disbursed_on FROM lms.loans WITH (UPDLOCK, HOLDLOCK) WHERE id = @loanId", new { loanId }, tx);
+            if (loan.Status != LoanStatus.Active) throw new ConflictException("Repayments can only be posted to active loans");
             var rows = await conn.QueryAsync<InstalmentRow>("SELECT * FROM lms.instalments WITH (UPDLOCK) WHERE loan_id = @loanId ORDER BY number", new { loanId }, tx);
-            var instalments = rows.Select(r => r.ToDomain()).ToList();
+            var instalments = InstalmentRow.ToDomain(rows, loan.DisbursedOn);
             static (decimal, decimal, decimal, decimal, decimal, DateOnly?) State(Instalment i) =>
                 (i.InterestDue, i.PrincipalPaid, i.InterestPaid, i.LateChargePaid, i.LateChargeAccrued, i.LateAccruedTo);
             var before = instalments.ToDictionary(i => i.Number, State);
@@ -196,16 +197,25 @@ public sealed class LoanStore(Db db, AuditLog audit, CurrentUser user, Clock clo
                     "SELECT COUNT(*) FROM lms.repayments WITH (UPDLOCK, HOLDLOCK) WHERE channel = @channel AND reference = @reference", new { channel, reference }, tx) > 0)
                 throw new ConflictException($"A {channel} payment with reference {reference} has already been posted");
 
-            var repaymentId = await conn.ExecuteScalarAsync<int>("""
-                INSERT INTO lms.repayments (loan_id, received_on, amount, channel, reference, late_charge, interest, principal, rebate, unapplied, posted_by)
-                OUTPUT inserted.id
-                VALUES (@loanId, @receivedOn, @amount, @channel, @reference, @late, @interest, @principal, @rebate, @unapplied, @userId)
-                """, new
+            int repaymentId;
+            try
             {
-                loanId, receivedOn, amount, channel, reference,
-                late = result.Lines.Sum(l => l.LateCharge), interest = result.Lines.Sum(l => l.Interest), principal = result.Lines.Sum(l => l.Principal),
-                rebate = result.RebatedInterest, unapplied = result.Unapplied, userId = user.Id,
-            }, tx);
+                repaymentId = await conn.ExecuteScalarAsync<int>("""
+                    INSERT INTO lms.repayments (loan_id, received_on, amount, channel, reference, late_charge, interest, principal, rebate, unapplied, posted_by)
+                    OUTPUT inserted.id
+                    VALUES (@loanId, @receivedOn, @amount, @channel, @reference, @late, @interest, @principal, @rebate, @unapplied, @userId)
+                    """, new
+                {
+                    loanId, receivedOn, amount, channel, reference,
+                    late = result.Lines.Sum(l => l.LateCharge), interest = result.Lines.Sum(l => l.Interest), principal = result.Lines.Sum(l => l.Principal),
+                    rebate = result.RebatedInterest, unapplied = result.Unapplied, userId = user.Id,
+                }, tx);
+            }
+            catch (Microsoft.Data.SqlClient.SqlException e) when (e.Number is 2601 or 2627)
+            {
+                throw new ConflictException($"A {channel} payment with reference {reference} has already been posted");
+            }
+
             if (result.Settled)
                 await conn.ExecuteAsync("UPDATE lms.loans SET status = 'Settled', settled_on = @receivedOn WHERE id = @loanId", new { loanId, receivedOn }, tx);
             await audit.WriteAsync(conn, "repayment.posted", "loan", loanId, new { repaymentId, amount, channel, receivedOn, settled = result.Settled }, tx);

@@ -111,6 +111,7 @@ services:
       LMS_DATA_PROTECTION_KEY: /tls/data-protection.key
       BUREAU_URL: https://bureau:8443
       BUREAU_API_KEY: ${BUREAU_API_KEY}
+      LMS_LOG_KEY: ${LMS_LOG_KEY:?run scripts/new-env.py first}
       LMS_TRUSTED_PROXIES: 172.29.40.10/32
     volumes:
       - pki:/pki:ro

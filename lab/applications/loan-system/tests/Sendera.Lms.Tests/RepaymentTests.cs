@@ -5,9 +5,7 @@ namespace Sendera.Lms.Tests;
 public class RepaymentTests
 {
     private static List<Instalment> Loan(decimal amount = 6_000m, decimal rate = 16m, int term = 6, DateOnly? disbursed = null) =>
-        FlatRateSchedule.Quote(amount, rate, term, disbursed ?? new DateOnly(2026, 1, 15)).Instalments
-            .Select(i => new Instalment { Number = i.Number, DueDate = i.DueDate, PrincipalDue = i.Principal, InterestDue = i.Interest })
-            .ToList();
+        FlatRateSchedule.Quote(amount, rate, term, disbursed ?? new DateOnly(2026, 1, 15)).ToInstalments();
 
     [Fact]
     public void A_loan_with_nothing_overdue_is_current()

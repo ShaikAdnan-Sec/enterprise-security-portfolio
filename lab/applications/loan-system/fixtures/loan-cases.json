@@ -188,6 +188,37 @@
         "late_charge_owed": "0",
         "settlement_quote": "446.67"
       }
+    },
+    {
+      "amount": "3000",
+      "annual_flat_rate": "16",
+      "term_months": 3,
+      "disbursed_on": "2026-01-31",
+      "payments": [
+        {
+          "amount": "1040.00",
+          "on": "2026-02-28"
+        }
+      ],
+      "as_of": "2026-03-31",
+      "expect": {
+        "total_interest": "120.00",
+        "first_instalment": "1040.00",
+        "effective_rate": "23.84",
+        "allocations": [
+          {
+            "late_charge": "0",
+            "interest": "40.00",
+            "principal": "1000.00",
+            "rebate": "0",
+            "unapplied": "0.00",
+            "settled": false
+          }
+        ],
+        "days_past_due": 0,
+        "late_charge_owed": "0",
+        "settlement_quote": "2040.00"
+      }
     }
   ]
 }

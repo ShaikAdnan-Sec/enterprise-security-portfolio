@@ -9,6 +9,7 @@ import statistics
 import subprocess
 import sys
 import time
+from decimal import Decimal
 
 import httpx
 import pymssql
@@ -216,8 +217,8 @@ def test_lockout_lasts_fifteen_minutes_and_resets_once_it_expires(pick):
     member = pick("LoanOfficer", "MYY-BR")
     for _ in range(5):
         Session().login(member.__class__(member.username, "wrong-password-123", member.role, member.branch, True, ""))
-    minutes = query("SELECT DATEDIFF(second, SYSUTCDATETIME(), locked_until) / 60.0 FROM lms.app_users WHERE username = %s", (member.username,))[0][0]
-    assert 14 <= minutes <= 15
+    minutes = query("SELECT DATEDIFF(millisecond, SYSUTCDATETIME(), locked_until) / 60000.0 FROM lms.app_users WHERE username = %s", (member.username,))[0][0]
+    assert Decimal("14.9") <= minutes <= Decimal("15.01")
     query("UPDATE lms.app_users SET locked_until = DATEADD(second, -1, SYSUTCDATETIME()) WHERE username = %s", (member.username,))
     Session().login(member.__class__(member.username, "wrong-password-123", member.role, member.branch, True, ""))
     assert query("SELECT failed_logins, locked_until FROM lms.app_users WHERE username = %s", (member.username,))[0] == (1, None)

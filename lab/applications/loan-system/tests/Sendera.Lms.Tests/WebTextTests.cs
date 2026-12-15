@@ -43,10 +43,37 @@ public class WebTextTests
     [Fact]
     public void Unknown_usernames_are_recorded_as_a_fingerprint_not_as_typed()
     {
-        var fingerprint = Text.Fingerprint("harvest-river-lantern-42");
+        byte[] key = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        byte[] other = [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+        var fingerprint = Text.Fingerprint("harvest-river-lantern-42", key);
+        var plain = "unknown:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("harvest-river-lantern-42")))[..16];
         Assert.StartsWith("unknown:", fingerprint, StringComparison.Ordinal);
         Assert.DoesNotContain("harvest", fingerprint, StringComparison.Ordinal);
-        Assert.Equal(fingerprint, Text.Fingerprint("harvest-river-lantern-42"));
+        Assert.Equal(fingerprint, Text.Fingerprint("harvest-river-lantern-42", key));
+        Assert.NotEqual(fingerprint, Text.Fingerprint("harvest-river-lantern-42", other));
+        Assert.NotEqual(plain, fingerprint);
+    }
+
+    [Theory]
+    [InlineData("Promised to pay\r\nby Friday", "Promised to pay by Friday")]
+    [InlineData("\tNo answer\n", "No answer")]
+    [InlineData(null, "")]
+    public void Free_text_line_breaks_become_spaces(string? input, string expected)
+    {
+        Assert.Equal(expected, Text.Flatten(input));
+        Assert.False(Text.HasControl(Text.Flatten(input)));
+    }
+
+    [Fact]
+    public void A_session_ends_ten_hours_after_sign_in_however_active_it_is()
+    {
+        var now = DateTimeOffset.UtcNow;
+        string At(TimeSpan ago) => (now - ago).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.False(SessionValidator.Expired(At(TimeSpan.FromMinutes(5)), now));
+        Assert.False(SessionValidator.Expired(At(TimeSpan.FromHours(9.9)), now));
+        Assert.True(SessionValidator.Expired(At(TimeSpan.FromHours(10.1)), now));
+        Assert.True(SessionValidator.Expired(null, now));
+        Assert.True(SessionValidator.Expired("not-a-time", now));
     }
 
     [Theory]

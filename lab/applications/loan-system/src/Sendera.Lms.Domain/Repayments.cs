@@ -11,6 +11,7 @@ public sealed class Instalment
     public decimal LateChargePaid { get; set; }
     public decimal LateChargeAccrued { get; set; }
     public DateOnly? LateAccruedTo { get; set; }
+    public DateOnly? PeriodStart { get; init; }
     public DateOnly? PaidOn { get; set; }
 
     public decimal Outstanding => PrincipalDue + InterestDue - PrincipalPaid - InterestPaid;
@@ -105,7 +106,8 @@ public static class Settlement
     public static bool IsUnearned(Instalment instalment, DateOnly asOf)
     {
         ArgumentNullException.ThrowIfNull(instalment);
-        return instalment.DueDate > asOf && instalment.DueDate.AddMonths(-1) >= asOf;
+        var start = instalment.PeriodStart ?? instalment.DueDate.AddMonths(-1).AddDays(1);
+        return instalment.DueDate > asOf && start > asOf;
     }
 }
 

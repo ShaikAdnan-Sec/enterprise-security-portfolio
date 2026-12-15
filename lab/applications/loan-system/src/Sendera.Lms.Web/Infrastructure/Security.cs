@@ -14,6 +14,7 @@ public static class Claim
     public const string Stamp = "lms:stamp";
     public const string MustChange = "lms:must-change";
     public const string DisplayName = "lms:display";
+    public const string SignedIn = "lms:signed-in";
 }
 
 public sealed class CurrentUser(IHttpContextAccessor accessor)
@@ -79,6 +80,10 @@ public static class SessionValidator
 {
     public static readonly TimeSpan MaximumLifetime = TimeSpan.FromHours(10);
 
+    public static bool Expired(string? signedIn, DateTimeOffset now) =>
+        !long.TryParse(signedIn, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+        || now - DateTimeOffset.FromUnixTimeSeconds(seconds) > MaximumLifetime;
+
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -90,7 +95,7 @@ public static class SessionValidator
             return;
         }
 
-        if (context.Properties.IssuedUtc is not { } issued || DateTimeOffset.UtcNow - issued > MaximumLifetime)
+        if (Expired(context.Principal?.FindFirstValue(Claim.SignedIn), DateTimeOffset.UtcNow))
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
