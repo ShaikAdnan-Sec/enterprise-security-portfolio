@@ -12,7 +12,6 @@ theme:
   logo: docs/assets/orvessa-logo.svg
   favicon: docs/assets/orvessa-logo.svg
   features:
-    - navigation.indexes
     - navigation.sections
     - navigation.top
     - navigation.footer

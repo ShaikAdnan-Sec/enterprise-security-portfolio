@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r tools/requirements.txt
       - run: python tools/build_site.py
-      - run: zensical build --strict --config-file mkdocs.yml
+      - run: zensical build --strict --config-file build/site.yml
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && !github.event.repository.private
         with:

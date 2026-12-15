@@ -65,7 +65,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Area | Command |
 |---|---|
 | Catalog and generated docs | `python tools/build_catalog.py --check` |
-| Documentation site | `python tools/build_site.py && zensical build --strict --config-file mkdocs.yml` |
+| Documentation site | `python tools/build_site.py && zensical build --strict --config-file build/site.yml` |
 | Secrets | `gitleaks git --redact .` |
 | Terraform (1.17.3) | `terraform fmt -check -recursive`, `terraform validate`, `tflint`, `checkov` in `lab/infrastructure/` |
 | Packer (1.16.3) | `packer fmt -check -recursive -diff lab/images` |
