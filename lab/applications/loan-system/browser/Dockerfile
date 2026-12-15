@@ -6,6 +6,6 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json playwright.config.ts ./
 COPY tests tests
-RUN chown -R tester /browser
+RUN mkdir -p out && chown -R tester /browser
 USER 10001
 CMD ["npx", "playwright", "test"]

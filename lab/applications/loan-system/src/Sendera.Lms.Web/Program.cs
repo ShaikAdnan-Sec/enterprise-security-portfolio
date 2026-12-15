@@ -1,3 +1,6 @@
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Dapper;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -38,10 +41,23 @@ builder.Services.AddScoped<BorrowerStore>();
 builder.Services.AddScoped<LoanStore>();
 builder.Services.AddScoped<DisbursementStore>();
 builder.Services.AddScoped<ReportStore>();
+var labRoot = X509CertificateLoader.LoadCertificateFromFile(settings.CaCertificate);
 builder.Services.AddHttpClient<BureauClient>(c =>
 {
     c.BaseAddress = new Uri(settings.BureauUrl);
     c.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    SslOptions = new SslClientAuthenticationOptions
+    {
+        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+        CertificateChainPolicy = new X509ChainPolicy
+        {
+            TrustMode = X509ChainTrustMode.CustomRootTrust,
+            CustomTrustStore = { labRoot },
+            RevocationMode = X509RevocationMode.NoCheck,
+        },
+    },
 });
 builder.Services.AddHttpContextAccessor();
 builder.Services.Configure<PasswordHasherOptions>(o =>
@@ -52,9 +68,12 @@ builder.Services.Configure<PasswordHasherOptions>(o =>
 builder.Services.AddSingleton<IPasswordHasher<object>, PasswordHasher<object>>();
 builder.Services.AddSingleton<Passwords>();
 
+var protection = X509Certificate2.CreateFromPemFile(settings.DataProtectionCertificate, settings.DataProtectionKey);
 builder.Services.AddDataProtection()
     .SetApplicationName("sendera-lms")
-    .PersistKeysToFileSystem(new DirectoryInfo(settings.KeysDirectory));
+    .PersistKeysToFileSystem(new DirectoryInfo(settings.KeysDirectory))
+    .ProtectKeysWithCertificate(protection)
+    .UnprotectKeysWithAnyCertificate(protection);
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -70,6 +89,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         o.LogoutPath = "/Logout";
         o.AccessDeniedPath = "/AccessDenied";
         o.Events.OnValidatePrincipal = SessionValidator.ValidateAsync;
+        o.Events.OnRedirectToAccessDenied = ctx =>
+        {
+            ctx.HttpContext.RequestServices.GetRequiredService<SecurityEvents>()
+                .Denied(ctx.HttpContext.User.Identity?.Name ?? "", ctx.Request.Path, ctx.HttpContext.Connection.RemoteIpAddress?.ToString());
+            ctx.Response.Redirect(ctx.RedirectUri);
+            return Task.CompletedTask;
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery(o =>

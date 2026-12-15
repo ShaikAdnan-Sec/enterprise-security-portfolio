@@ -14,12 +14,9 @@ public static partial class MyKad
 
     private static HashSet<string> BuildCodes()
     {
-        var codes = new HashSet<string>();
-        for (var i = 1; i <= 16; i++) codes.Add(i.ToString("00", CultureInfo.InvariantCulture));
-        for (var i = 21; i <= 59; i++) codes.Add(i.ToString("00", CultureInfo.InvariantCulture));
-        codes.Add("82");
-        for (var i = 60; i <= 99; i++) codes.Add(i.ToString("00", CultureInfo.InvariantCulture));
-        return codes;
+        int[][] ranges = [[1, 16], [21, 68], [71, 72], [74, 79], [82, 93], [98, 99]];
+        return ranges.SelectMany(r => Enumerable.Range(r[0], r[1] - r[0] + 1))
+            .Select(i => i.ToString("00", CultureInfo.InvariantCulture)).ToHashSet();
     }
 
     public static string Normalise(string input)

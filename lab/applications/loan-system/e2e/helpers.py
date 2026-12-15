@@ -37,8 +37,12 @@ def load_staff() -> list[StaffMember]:
         return [StaffMember(r["username"], r["password"], r["role"], r["branch"], r["active"] == "true", r["display_name"]) for r in csv.DictReader(f)]
 
 
+OPEN: list["Session"] = []
+
+
 class Session:
     def __init__(self, member: StaffMember | None = None):
+        OPEN.append(self)
         self.member = member
         self.http = httpx.Client(base_url=BASE, verify=tls(), follow_redirects=False, timeout=30, trust_env=False)
         self.last: httpx.Response | None = None
@@ -96,14 +100,14 @@ def query(sql: str, params: tuple = ()) -> list[tuple]:
 
 def bureau_report(mykad: str) -> dict:
     response = httpx.post(f"{BUREAU}/v1/reports", json={"mykad": mykad, "consent_reference": "TEST-PROBE"},
-                          headers={"Authorization": f"Bearer {os.environ['BUREAU_API_KEY']}"}, trust_env=False, timeout=10)
+                          headers={"Authorization": f"Bearer {os.environ['BUREAU_API_KEY']}"}, trust_env=False, timeout=10, verify=tls())
     response.raise_for_status()
     return response.json()
 
 
 def fresh_mykad(rng: random.Random, minimum_score: int = 0, maximum_score: int = 1000, maximum_commitments: float = 400) -> str:
     taken = {r[0] for r in query("SELECT mykad FROM lms.borrowers")}
-    while True:
+    for _ in range(2000):
         dob = dt.date(rng.randint(1965, 2000), rng.randint(1, 12), rng.randint(1, 28))
         value = f"{dob:%y%m%d}-13-{rng.randrange(0, 10000):04d}"
         if value in taken:
@@ -111,6 +115,7 @@ def fresh_mykad(rng: random.Random, minimum_score: int = 0, maximum_score: int =
         report = bureau_report(value)
         if minimum_score <= report["score"] <= maximum_score and report["monthly_commitments"] <= maximum_commitments:
             return value
+    raise AssertionError(f"no MyKad with a bureau score between {minimum_score} and {maximum_score} in 2000 tries")
 
 
 def create_borrower(session: Session, rng: random.Random, minimum_score: int = 640, **overrides) -> int:
@@ -148,3 +153,10 @@ def loan_row(loan_id: int) -> dict:
 
 def user_id(username: str) -> int:
     return query("SELECT id FROM lms.app_users WHERE username = %s", (username,))[0][0]
+
+
+def approve_fast_track(officer: Session, finance: Session, loan_id: int) -> None:
+    officer.follow(loan_action(officer, loan_id, "Submit", {"Consent": "true"}))
+    assert "Loan approved" in flash(officer.follow(loan_action(officer, loan_id, "Approve", {"Note": ""})))
+    response = finance.post("/Disbursements", {"ids": str(loan_id)})
+    assert "Batch created" in flash(finance.follow(response))

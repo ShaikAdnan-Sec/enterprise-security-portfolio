@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -17,6 +18,7 @@ public sealed class LogoutModel(AuditLog audit, Db db, CurrentUser me) : PageMod
         if (User.Identity?.IsAuthenticated == true)
         {
             await using var conn = await db.OpenAsync();
+            await conn.ExecuteAsync("UPDATE lms.app_users SET security_stamp = newid() WHERE id = @id", new { id = me.Id });
             await audit.WriteAsync(conn, "auth.logout", "user", me.Id);
         }
 

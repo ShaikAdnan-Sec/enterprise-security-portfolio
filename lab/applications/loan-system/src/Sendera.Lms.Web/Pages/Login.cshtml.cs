@@ -82,8 +82,9 @@ public sealed class LoginModel(UserStore users, Passwords passwords, SecurityEve
 
     private async Task<IActionResult> FailAsync(string username, string reason, string? ip, int? userId = null)
     {
-        events.LoginFailed(username, reason, ip);
-        await AuditAsync(userId, username.Length > 64 ? username[..64] : username, "auth.login_failed", new { reason });
+        var recorded = userId is null ? Text.Fingerprint(username) : username;
+        events.LoginFailed(recorded, reason, ip);
+        await AuditAsync(userId, recorded, "auth.login_failed", new { reason });
         Error = Generic;
         Password = "";
         return Page();

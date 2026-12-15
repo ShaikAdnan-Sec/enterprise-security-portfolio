@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from helpers import create_borrower, create_loan, flash, fresh_mykad, loan_action, loan_row, query, soup, user_id
+from helpers import approve_fast_track, create_borrower, create_loan, flash, fresh_mykad, loan_action, loan_row, query, soup, user_id
 
 
 def fact(response, label: str) -> str:
@@ -55,7 +55,7 @@ def test_standard_loan_runs_from_application_to_settlement(pick, signed_in, rng)
     assert sum(r[2] for r in schedule) == Decimal("1280.00")
 
     first_instalment = schedule[0][1] + schedule[0][2]
-    response = loan_action(finance, loan, "Repayment", {"PaymentAmount": str(first_instalment), "Channel": "DuitNow", "PaymentReference": "DN2612150001"})
+    response = loan_action(finance, loan, "Repayment", {"PaymentAmount": str(first_instalment), "Channel": "DuitNow", "PaymentReference": f"DN{rng.randrange(10**11, 10**12)}"})
     assert flash(finance.follow(response)) == "Payment posted."
     page = finance.get(f"/Loans/{loan}")
     quote = money(fact(page, "Settlement today"))
@@ -135,6 +135,8 @@ def test_roles_only_reach_their_own_functions(pick, signed_in):
     ("Input.Phone", "0828 1234", "mobile number"),
     ("Input.BankAccount", "12AB", "8 to 20 digits"),
     ("Input.Town", "Miri", "town served by the branch"),
+    ("Input.FullName", "Ali\n=cmd|'/C calc'!A0", "not allowed"),
+    ("Input.BankAccountHolder", "=HYPERLINK(1)", "as the bank holds it"),
 ])
 def test_borrower_details_are_validated(pick, signed_in, rng, field, value, message):
     officer = signed_in(pick("LoanOfficer", "KCH-HQ", fresh=False))
@@ -182,24 +184,46 @@ def test_collections_work_their_own_branch_and_record_promises(pick, signed_in):
     assert query("SELECT COUNT(*) FROM lms.collection_actions WHERE loan_id = %s AND action_type = 'PromiseToPay' AND promise_amount = 350", (loan,))[0][0] >= 1
 
 
-def test_write_off_needs_180_days_past_due(pick, signed_in):
+def test_write_off_needs_180_days_past_due(pick, signed_in, rng):
+    officer = signed_in(pick("LoanOfficer", "SAM-BR"))
+    finance = signed_in(pick("Finance"))
+    loan = create_loan(officer, create_borrower(officer, rng), 4000)
+    approve_fast_track(officer, finance, loan)
     head = signed_in(pick("CreditManager", fresh=False))
-    today = "CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'Singapore Standard Time' AS date)"
-    positions = query(f"""
-        SELECT l.id, DATEDIFF(day, MIN(i.due_date), {today}) AS dpd
-        FROM lms.loans l JOIN lms.instalments i ON i.loan_id = l.id
-        WHERE l.status = 'Active' AND i.principal_paid + i.interest_paid < i.principal_due + i.interest_due AND i.due_date < {today}
-        GROUP BY l.id""")
-    young = next(p[0] for p in positions if 1 <= p[1] < 150)
-    assert "at least 180 days" in flash(head.follow(loan_action(head, young, "WriteOff")))
-    old = next((p[0] for p in positions if p[1] >= 190), None)
-    if old is None:
-        old = young
-        query(f"""UPDATE lms.instalments SET due_date = DATEADD(day, -200, {today})
-                  WHERE loan_id = %s AND number = (SELECT MIN(number) FROM lms.instalments WHERE loan_id = %s AND principal_paid + interest_paid < principal_due + interest_due)""",
-              (old, old))
-    assert flash(head.follow(loan_action(head, old, "WriteOff"))) == "Loan written off."
-    assert loan_row(old)["status"] == "WrittenOff"
+    assert "at least 180 days" in flash(head.follow(loan_action(head, loan, "WriteOff")))
+    query("UPDATE lms.instalments SET due_date = DATEADD(day, -235, due_date), late_accrued_to = NULL WHERE loan_id = %s AND number = 1", (loan,))
+    assert flash(head.follow(loan_action(head, loan, "WriteOff"))) == "Loan written off."
+    assert loan_row(loan)["status"] == "WrittenOff"
+
+
+def test_a_payment_reference_can_only_be_posted_once(pick, signed_in, rng):
+    officer = signed_in(pick("LoanOfficer", "SAM-BR"))
+    finance = signed_in(pick("Finance"))
+    loan = create_loan(officer, create_borrower(officer, rng), 3000)
+    approve_fast_track(officer, finance, loan)
+    reference = f"DN{rng.randrange(10**11, 10**12)}"
+    first = loan_action(finance, loan, "Repayment", {"PaymentAmount": "100", "Channel": "DuitNow", "PaymentReference": reference})
+    assert flash(finance.follow(first)) == "Payment posted."
+    second = loan_action(finance, loan, "Repayment", {"PaymentAmount": "100", "Channel": "DuitNow", "PaymentReference": reference})
+    assert "already been posted" in flash(finance.follow(second))
+    assert query("SELECT COUNT(*) FROM lms.repayments WHERE reference = %s", (reference,))[0][0] == 1
+
+
+def test_changes_to_another_branch_are_refused(pick, signed_in, rng):
+    kch = signed_in(pick("LoanOfficer", "KCH-HQ"))
+    borrower = create_borrower(kch, rng)
+    loan = create_loan(kch, borrower, 3000)
+    kch.follow(loan_action(kch, loan, "Submit", {"Consent": "true"}))
+    sibu = signed_in(pick("LoanOfficer", "SBW-BR"))
+    edit = {"Phone": "013-1234567", "Email": "", "AddressLine": "x", "Town": "Kuching", "MonthlyIncome": "5000", "MonthlyExpenses": "1000",
+            "BankName": "BSN", "BankAccount": "1234567890123456", "BankAccountHolder": "Someone Else"}
+    assert sibu.post(f"/Borrowers/{borrower}/Edit", edit, form_page=f"/Borrowers/{borrower}").status_code == 403
+    assert loan_action(sibu, loan, "Approve").status_code == 403
+    assert loan_action(sibu, loan, "Reject", {"Note": "x"}).status_code == 403
+    assert loan_row(loan)["status"] == "Submitted"
+    active = query("SELECT TOP 1 id FROM lms.loans WHERE status = 'Active' AND branch_code = 'KCH-HQ'")[0][0]
+    collector = signed_in(pick("Collections", "SBW-BR"))
+    assert loan_action(collector, active, "Action", {"ActionType": "Call", "Outcome": "x"}).status_code == 403
 
 
 @pytest.mark.bureaudown

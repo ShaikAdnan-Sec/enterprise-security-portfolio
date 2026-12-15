@@ -96,7 +96,7 @@ graph LR
 | BMS01 — BACnet and Modbus simulator | Zone A | t3.micro | OT/IoT phase |
 | NSM01 — Zeek and Suricata fed by VPC Traffic Mirroring | Zone A | t3.large | Detection, IR and OT phases |
 | SDC01 — Windows Server 2025 DC, left unpatched by the scenario | Zone B | t3.medium | Any Zone B work |
-| LMS01 — loan management system | Zone B | t3.medium | Zone B work |
+| LMS01 — [Sendera loan management system](applications/loan-system/README.md) (ASP.NET Core 10 with SQL Server 2025 on the same server, as Sendera runs it) | Zone B | t3.medium | Zone B work |
 | RAS01 — remote access gateway | Zone B | t3.micro | Assessment and offensive phases |
 | EKS cluster with ~6 representative services | Zone C | 2 × t3.large nodes | Cloud, AppSec, mobile, fraud and AI phases only |
 | RDS, S3, Keycloak, support assistant | Zone C | db.t4g.micro, S3, t3.small, hosted model API | Same as EKS |

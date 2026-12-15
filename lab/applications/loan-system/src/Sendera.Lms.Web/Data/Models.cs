@@ -166,12 +166,15 @@ public sealed class InstalmentRow
     public decimal PrincipalPaid { get; init; }
     public decimal InterestPaid { get; init; }
     public decimal LateChargePaid { get; init; }
+    public decimal LateChargeAccrued { get; init; }
+    public DateOnly? LateAccruedTo { get; init; }
     public DateOnly? PaidOn { get; init; }
 
     public Instalment ToDomain() => new()
     {
         Number = Number, DueDate = DueDate, PrincipalDue = PrincipalDue, InterestDue = InterestDue,
-        PrincipalPaid = PrincipalPaid, InterestPaid = InterestPaid, LateChargePaid = LateChargePaid, PaidOn = PaidOn,
+        PrincipalPaid = PrincipalPaid, InterestPaid = InterestPaid, LateChargePaid = LateChargePaid,
+        LateChargeAccrued = LateChargeAccrued, LateAccruedTo = LateAccruedTo, PaidOn = PaidOn,
     };
 }
 

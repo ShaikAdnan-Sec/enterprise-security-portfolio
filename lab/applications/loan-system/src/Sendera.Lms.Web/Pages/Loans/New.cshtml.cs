@@ -40,6 +40,9 @@ public sealed class NewModel(BorrowerStore borrowers, LoanStore loans, Clock clo
 
         Errors.AddRange(Catalogue.Validate(product, Amount, TermMonths));
         if (string.IsNullOrWhiteSpace(Purpose)) Errors.Add("Describe what the loan is for");
+        if (Text.HasControl(Purpose) || Text.HasControl(Collateral)) Errors.Add("The purpose or collateral contains characters that are not allowed");
+        if (Text.TooLong("The purpose", Purpose, 200) is { } p) Errors.Add(p);
+        if (Text.TooLong("The collateral description", Collateral, 200) is { } c) Errors.Add(c);
         if (product.Secured && string.IsNullOrWhiteSpace(Collateral)) Errors.Add("Describe the asset that secures a Mikro Aset loan");
         var maturity = clock.Today.AddMonths(TermMonths);
         if (MyKad.AgeOn(Borrower.DateOfBirth, maturity) > Statute.MaximumBorrowerAgeAtMaturity)

@@ -70,8 +70,8 @@ Semgrep CE, CodeQL, OSV-Scanner, Trivy, Gitleaks, TruffleHog, ZAP, Burp Suite Co
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-29, SC-34, SC-35, SC-55, SC-59, SC-60, SC-61, SC-63, SC-87, SC-95 |
-| Fixes | SC-29, SC-34, SC-35, SC-55, SC-59, SC-60, SC-61, SC-63, SC-66, SC-87, SC-92, SC-94, SC-95 |
+| Finds | SC-29, SC-34, SC-35, SC-55, SC-59, SC-60, SC-61, SC-63, SC-87, SC-95, SC-96 |
+| Fixes | SC-29, SC-34, SC-35, SC-55, SC-59, SC-60, SC-61, SC-63, SC-66, SC-87, SC-92, SC-94, SC-95, SC-96 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

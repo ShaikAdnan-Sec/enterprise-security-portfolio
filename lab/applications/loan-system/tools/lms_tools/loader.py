@@ -110,7 +110,7 @@ def main() -> int:
                  "written_off_on", "written_off_by"]
     insert(cur, "lms.loans", loan_cols, book.loans, identity=True)
     insert(cur, "lms.instalments", ["loan_id", "number", "due_date", "principal_due", "interest_due", "principal_paid", "interest_paid",
-                                    "late_charge_paid", "paid_on"], book.instalments)
+                                    "late_charge_paid", "late_charge_accrued", "late_accrued_to", "paid_on"], book.instalments)
     insert(cur, "lms.repayments", ["id", "loan_id", "received_on", "amount", "channel", "reference", "late_charge", "interest", "principal",
                                    "rebate", "unapplied", "posted_by", "posted_at"], book.repayments, identity=True)
     insert(cur, "lms.collection_actions", ["id", "loan_id", "action_type", "outcome", "promise_date", "promise_amount", "created_by", "created_at"],

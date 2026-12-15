@@ -74,21 +74,33 @@ jobs:
         run: python scripts/new-env.py --scale small
       - name: Build and start SQL Server, the loan system, the bureau and the gateway
         run: docker compose up -d --build --wait --wait-timeout 600
-      - name: Every long-running container runs as a non-root user
+      - name: Every long-running container runs as a non-root user with all capabilities dropped
         run: |
           for service in sqlserver lms bureau gateway; do
-            user="$(docker inspect --format '{{.Config.User}}' "$(docker compose ps -q "$service")")"
-            echo "$service runs as $user"
+            id="$(docker compose ps -q "$service")"
+            user="$(docker inspect --format '{{.Config.User}}' "$id")"
+            drop="$(docker inspect --format '{{.HostConfig.CapDrop}}' "$id")"
+            nnp="$(docker inspect --format '{{.HostConfig.SecurityOpt}}' "$id")"
+            echo "$service runs as $user, drops $drop, $nnp"
             test -n "$user" && test "$user" != "0" && test "$user" != "root"
+            echo "$drop" | grep -q ALL
+            echo "$nnp" | grep -q no-new-privileges
+          done
+      - name: The certificate authority's private key was not kept
+        run: |
+          docker run --rm -v loan-system_pki:/v:ro alpine sh -c '! grep -rq "PRIVATE KEY" /v'
+          for volume in bureau-tls gateway-tls app-tls; do
+            docker run --rm -v "loan-system_${volume}:/v:ro" alpine sh -c 'test "$(grep -l "PRIVATE KEY" /v/* | wc -l)" -eq 1'
           done
       - name: Load Sendera staff and the synthetic loan book
         run: docker compose run --rm loader
       - name: Run the end-to-end, security and seeded-condition tests
         run: docker compose run --rm tests
-      - name: Prepare browser test output folders
-        run: mkdir -p .lab/browser && chmod 777 .lab/browser
       - name: Run the browser tests
         run: docker compose run --rm browser
+      - name: Copy the browser report out of its volume
+        if: always()
+        run: mkdir -p .lab && docker run --rm -v loan-system_browser-out:/out:ro -v "$PWD/.lab:/copy" alpine cp -r /out /copy/browser
       - name: Keep browser screenshots and the test report
         if: always()
         uses: actions/upload-artifact@v7
@@ -109,7 +121,14 @@ jobs:
           docker compose logs --no-color lms > lms.log
           grep -q 'lms.auth.login_succeeded' lms.log
           grep -q 'lms.auth.account_locked' lms.log
-          ! grep -i -E '"password"|Password=' lms.log
+          grep -q 'lms.authz.denied' lms.log
+          docker run --rm -v loan-system_lms-secrets:/s:ro alpine cut -d, -f2 /s/staff-credentials.csv | tail -n +2 > passwords.txt
+          test "$(wc -l < passwords.txt)" -gt 100
+          ! grep -F -f passwords.txt lms.log
+          ! grep -i -E 'harvest-river-lantern|Password=' lms.log
+      - name: Data protection keys are stored encrypted
+        run: |
+          docker run --rm -v loan-system_lms-keys:/k:ro alpine sh -c 'grep -q encryptedSecret /k/*.xml && ! grep -q "<masterKey" /k/*.xml'
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 150

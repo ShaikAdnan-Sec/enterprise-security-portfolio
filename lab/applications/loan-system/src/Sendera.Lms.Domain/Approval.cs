@@ -90,6 +90,8 @@ public static class ApprovalPolicy
         if (loan.Status != LoanStatus.Submitted) return Decision.Deny("Only submitted applications can be assessed");
         if (user.Role is not (Roles.CreditAssessor or Roles.CreditManager)) return Decision.Deny("Only credit assessment can assess applications");
         if (user.UserId == loan.CreatedBy) return Decision.Deny("You captured this application and cannot assess it");
+        if (loan.Route == ApprovalRoute.CreditManager && user.Role == Roles.CreditManager)
+            return Decision.Deny("The head of credit approves this loan, so a credit assessor must assess it");
         return Decision.Allow();
     }
 

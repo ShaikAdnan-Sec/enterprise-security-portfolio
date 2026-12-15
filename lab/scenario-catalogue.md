@@ -2,7 +2,7 @@
 
 Generated from `catalog/scenarios.yaml`. How the catalogue is used, including blind seeding, is explained in [scenario design](scenario-design.md).
 
-95 conditions: 77 core, 18 variant.
+96 conditions: 78 core, 18 variant.
 
 | ID | Zone | Condition | Type | Mode | ATT&CK / ATLAS / OWASP | Found by | Fixed by |
 |---|---|---|---|---|---|---|---|
@@ -101,3 +101,4 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-93 | A | Stand-in processing approves any amount while the card network is unreachable, the cash-out pattern behind FASTCash attacks | Exposure | Core | T1657 | 21, 12 | 21, 16 |
 | SC-94 | B | Loan system lets a loan officer approve a fast-track loan they captured themselves and change the borrower's payout bank account after approval, and finance pays whatever account is on file, so one person can lend to a fictitious borrower and collect the money | Exposure | Core | T1657 | 21, 12 | 21, 09 |
 | SC-95 | B | Loan system enforces branch scoping only on its list pages, so any signed-in staff member can open any borrower or loan by number and export any branch's portfolio, MyKad and bank details included | Exposure | Core | A01:2025 Broken Access Control | 09, 04, 12 | 09 |
+| SC-96 | B | Loan system accepts a repayment dated anywhere back to disbursement and values an early settlement as of that date, so a finance user can settle a loan months in the past, rebate interest the borrower has already used and pocket the difference | Exposure | Core | T1565.001 | 21, 09 | 09, 21 |

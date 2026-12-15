@@ -9,6 +9,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../fixtures/loan-cases.json" CopyToOutputDirectory="PreserveNewest" Link="loan-cases.json" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Sendera.Lms.Domain/Sendera.Lms.Domain.csproj" />
+    <ProjectReference Include="../../src/Sendera.Lms.Web/Sendera.Lms.Web.csproj" />
   </ItemGroup>
 </Project>

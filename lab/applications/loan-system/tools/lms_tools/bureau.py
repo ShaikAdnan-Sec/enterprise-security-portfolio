@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import re
+import ssl
 import sys
 import time
 from http import HTTPStatus
@@ -94,7 +95,11 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> int:
     api_key = os.environ["BUREAU_API_KEY"]
     seed = os.environ["BUREAU_SEED"].encode()
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8000"))), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8443"))), Handler)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(os.environ.get("BUREAU_CERT", "/tls/bureau.crt"), os.environ.get("BUREAU_KEY", "/tls/bureau.key"))
+    server.socket = context.wrap_socket(server.socket, server_side=True)
     server.api_key = api_key
     server.seed = seed
     print(json.dumps({"service": "bureau", "event": "listening", "port": server.server_address[1]}), flush=True)

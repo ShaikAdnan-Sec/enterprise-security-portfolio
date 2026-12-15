@@ -179,16 +179,22 @@ public sealed class LoanStore(Db db, AuditLog audit, CurrentUser user, Clock clo
             if (status != LoanStatus.Active) throw new ConflictException("Repayments can only be posted to active loans");
             var rows = await conn.QueryAsync<InstalmentRow>("SELECT * FROM lms.instalments WITH (UPDLOCK) WHERE loan_id = @loanId ORDER BY number", new { loanId }, tx);
             var instalments = rows.Select(r => r.ToDomain()).ToList();
-            var before = instalments.ToDictionary(i => i.Number, i => (i.InterestDue, i.PrincipalPaid, i.InterestPaid, i.LateChargePaid));
+            static (decimal, decimal, decimal, decimal, decimal, DateOnly?) State(Instalment i) =>
+                (i.InterestDue, i.PrincipalPaid, i.InterestPaid, i.LateChargePaid, i.LateChargeAccrued, i.LateAccruedTo);
+            var before = instalments.ToDictionary(i => i.Number, State);
             var result = PaymentAllocator.Apply(instalments, amount, receivedOn);
-            foreach (var inst in instalments.Where(i => before[i.Number] != (i.InterestDue, i.PrincipalPaid, i.InterestPaid, i.LateChargePaid)))
+            foreach (var inst in instalments.Where(i => before[i.Number] != State(i)))
             {
                 await conn.ExecuteAsync("""
                     UPDATE lms.instalments SET interest_due = @InterestDue, principal_paid = @PrincipalPaid, interest_paid = @InterestPaid,
-                        late_charge_paid = @LateChargePaid, paid_on = @PaidOn
+                        late_charge_paid = @LateChargePaid, late_charge_accrued = @LateChargeAccrued, late_accrued_to = @LateAccruedTo, paid_on = @PaidOn
                     WHERE loan_id = @loanId AND number = @Number
-                    """, new { loanId, inst.InterestDue, inst.PrincipalPaid, inst.InterestPaid, inst.LateChargePaid, inst.PaidOn, inst.Number }, tx);
+                    """, new { loanId, inst.InterestDue, inst.PrincipalPaid, inst.InterestPaid, inst.LateChargePaid, inst.LateChargeAccrued, inst.LateAccruedTo, inst.PaidOn, inst.Number }, tx);
             }
+
+            if (reference is not null && await conn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(*) FROM lms.repayments WITH (UPDLOCK, HOLDLOCK) WHERE channel = @channel AND reference = @reference", new { channel, reference }, tx) > 0)
+                throw new ConflictException($"A {channel} payment with reference {reference} has already been posted");
 
             var repaymentId = await conn.ExecuteScalarAsync<int>("""
                 INSERT INTO lms.repayments (loan_id, received_on, amount, channel, reference, late_charge, interest, principal, rebate, unapplied, posted_by)

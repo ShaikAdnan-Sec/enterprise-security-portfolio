@@ -46,6 +46,7 @@ public sealed class EditModel(BorrowerStore borrowers) : LmsPage
         if (b is null) return NotFound();
         if (!Me.CanActOn(b.BranchCode)) return Denied("borrower.edit");
         Describe(b);
+        BankAccountHolder = (BankAccountHolder ?? "").Trim();
         BankAccount = (BankAccount ?? "").Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal);
         Errors.AddRange(BorrowerValidation.Contact(Phone, Email, AddressLine, Town, b.BranchCode));
         Errors.AddRange(BorrowerValidation.Money(MonthlyIncome, MonthlyExpenses));

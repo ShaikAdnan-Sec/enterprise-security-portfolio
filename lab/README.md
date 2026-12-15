@@ -20,8 +20,9 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | [Images](images/README.md) | Packer builds for Windows Server 2025, Windows 11, RHEL 10 and Ubuntu 26.04 LTS, with no inbound build access | Windows 11 built; AWS images build once the shared-services account exists |
 | [OrvessaPay platform](applications/orvessapay/README.md) | Zone C backend: API gateway, OIDC identity, seven Python and Go services, double-entry ledger, with seeded conditions and end-to-end tests | Built and tested in CI; runs with one command |
 | [Card payment switch](applications/payment-switch/README.md) | Zone A card switch on jPOS with an HSM, card network and POS terminal fleet: PIN translation and verification, MAC checks, BIN routing, stand-in, reversals, with seeded conditions and end-to-end tests | Built and tested in CI; runs with one command |
+| [Sendera loan management system](applications/loan-system/README.md) | Zone B loan system on ASP.NET Core 10 and SQL Server 2025: borrowers, applications, credit bureau checks, approval routes, disbursement batches, repayments, collections and write-off, with seeded conditions, end-to-end and browser tests | Built and tested in CI; runs with one command |
 | Zone A | Group data centre: directory, PKI, file services, CDE segmentation, and the switch deployed on APP01 and DB01 | Planned |
-| Zone B | Sendera: directory, loan system, remote access gateway | Planned |
+| Zone B | Sendera: directory, the loan system deployed on LMS01, remote access gateway | Planned |
 | Zone C | OrvessaPay: EKS services, data stores, customer identity, support assistant | Planned |
 | Zone D | Orvessa Europe: Azure platform and Sentinel | Planned |
 | Directory provisioning | Builds the directory plan into Active Directory and Entra ID | Planned |

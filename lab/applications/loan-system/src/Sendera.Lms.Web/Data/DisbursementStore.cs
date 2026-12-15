@@ -75,7 +75,7 @@ public sealed class DisbursementStore(Db db, AuditLog audit, CurrentUser user)
             {
                 var mode = loan.Amount <= 10_000m ? "DUITNOW" : "IBG";
                 file.Append(CultureInfo.InvariantCulture,
-                    $"D,{Csv(loan.BankAccountHolder)},{Csv(loan.BankName)},{loan.BankAccount},{loan.Amount:F2},{loan.Reference},{mode},Loan disbursement {loan.Reference}\r\n");
+                    $"D,{Text.BankField(loan.BankAccountHolder)},{Text.BankField(loan.BankName)},{Text.BankField(loan.BankAccount)},{loan.Amount:F2},{loan.Reference},{mode},Loan disbursement {loan.Reference}\r\n");
             }
 
             file.Append(CultureInfo.InvariantCulture, $"T,{loans.Count},{total:F2}\r\n");
@@ -103,6 +103,4 @@ public sealed class DisbursementStore(Db db, AuditLog audit, CurrentUser user)
             return batchId;
         });
     }
-
-    private static string Csv(string value) => value.Replace(",", " ", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
 }

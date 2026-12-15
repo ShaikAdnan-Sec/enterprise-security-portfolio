@@ -77,6 +77,8 @@ public sealed class Passwords(IPasswordHasher<object> hasher)
 
 public static class SessionValidator
 {
+    public static readonly TimeSpan MaximumLifetime = TimeSpan.FromHours(10);
+
     public static async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -85,6 +87,13 @@ public static class SessionValidator
         if (id is null || stamp is null)
         {
             context.RejectPrincipal();
+            return;
+        }
+
+        if (context.Properties.IssuedUtc is not { } issued || DateTimeOffset.UtcNow - issued > MaximumLifetime)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
 

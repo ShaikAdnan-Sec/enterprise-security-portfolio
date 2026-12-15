@@ -1,7 +1,9 @@
+import os
 import random
 
 import pytest
 
+import helpers
 from helpers import Session, StaffMember, load_staff
 
 
@@ -30,9 +32,16 @@ def pick(staff):
     return choose
 
 
+SEED = int(os.environ.get("TEST_SEED") or random.SystemRandom().randrange(1, 2**31))
+
+
+def pytest_report_header(config):
+    return f"TEST_SEED={SEED}"
+
+
 @pytest.fixture
-def rng() -> random.Random:
-    return random.Random()
+def rng(request) -> random.Random:
+    return random.Random(f"{SEED}:{request.node.nodeid}")
 
 
 @pytest.fixture
@@ -49,3 +58,10 @@ def signed_in():
     yield open_as
     for s in sessions:
         s.close()
+
+
+@pytest.fixture(autouse=True)
+def close_sessions():
+    yield
+    while helpers.OPEN:
+        helpers.OPEN.pop().close()

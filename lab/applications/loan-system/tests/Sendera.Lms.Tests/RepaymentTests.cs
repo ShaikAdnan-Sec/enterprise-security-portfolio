@@ -44,7 +44,43 @@ public class RepaymentTests
         var first = Loan()[0];
         Assert.Equal(0m, Arrears.LateCharge(first, first.DueDate));
         var charge = Arrears.LateCharge(first, first.DueDate.AddDays(73));
-        Assert.Equal(Math.Round(first.Outstanding * 0.08m * 73m / 365m, 2), charge);
+        Assert.Equal(Math.Round(first.Outstanding * 0.08m * 73m / 365m, 2, MidpointRounding.AwayFromZero), charge);
+    }
+
+    [Fact]
+    public void Late_charge_accrued_before_a_partial_payment_is_kept()
+    {
+        var loan = Loan();
+        var first = loan[0];
+        var outstandingAtStart = first.Outstanding;
+        var partialOn = first.DueDate.AddDays(28);
+        var accruedToPartial = Math.Round(outstandingAtStart * 0.08m * 28m / 365m, 2, MidpointRounding.AwayFromZero);
+        PaymentAllocator.Apply(loan, accruedToPartial + 50m, partialOn);
+        Assert.Equal(accruedToPartial, first.LateChargePaid);
+        var later = partialOn.AddDays(31);
+        var expected = Math.Round(first.Outstanding * 0.08m * 31m / 365m, 2, MidpointRounding.AwayFromZero);
+        Assert.Equal(expected, Arrears.LateCharge(first, later));
+        Assert.True(expected > 0m);
+    }
+
+    [Fact]
+    public void A_backdated_payment_accrues_no_negative_late_charge()
+    {
+        var loan = Loan();
+        var first = loan[0];
+        Arrears.Accrue(first, first.DueDate.AddDays(40));
+        var accrued = first.LateChargeAccrued;
+        Assert.Equal(accrued, Arrears.LateCharge(first, first.DueDate.AddDays(10)));
+    }
+
+    [Fact]
+    public void Settling_on_a_due_date_rebates_the_month_that_has_not_started()
+    {
+        var loan = Loan();
+        var on = loan[0].DueDate;
+        var expected = 6_000m + loan[0].InterestDue;
+        Assert.Equal(expected, Settlement.Quote(loan, on));
+        Assert.Equal(loan.Skip(1).Sum(i => i.InterestDue), Settlement.Rebate(loan, on));
     }
 
     [Fact]

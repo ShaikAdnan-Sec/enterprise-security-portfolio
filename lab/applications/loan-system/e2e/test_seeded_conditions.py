@@ -1,4 +1,5 @@
 import csv
+import datetime as dt
 import io
 
 from helpers import create_borrower, create_loan, flash, loan_action, loan_row, query, soup, user_id
@@ -20,6 +21,13 @@ def test_sc55_injection_also_escapes_the_branch_filter(pick, signed_in):
     response = officer.get("/Borrowers", params={"q": "zz' OR 1=1)--"})
     branches = {row.select("td")[5].get_text(strip=True) for row in soup(response).select("tbody tr") if len(row.select("td")) > 5}
     assert branches - {"MYY-BR"}
+
+
+def test_sc55_stacked_queries_can_change_data(pick, signed_in, staff):
+    officer = signed_in(pick("LoanOfficer", "MYY-BR"))
+    target = next(m for m in reversed(staff) if m.role == "CustomerService" and m.active)
+    officer.get("/Borrowers", params={"q": f"zz'); UPDATE lms.app_users SET title = 'SC-55 probe' WHERE username = '{target.username}'--"})
+    assert query("SELECT title FROM lms.app_users WHERE username = %s", (target.username,))[0][0] == "SC-55 probe"
 
 
 def test_sc55_other_filters_stay_parameterised(pick, signed_in):
@@ -82,3 +90,27 @@ def test_sc95_export_takes_the_branch_from_the_request(pick, signed_in):
     assert all(len(r["mykad"]) == 14 and r["bank_account"] for r in rows)
     blank = officer.get("/Reports/Export", params={"branch": " "})
     assert {r["branch"] for r in csv.DictReader(io.StringIO(blank.text))} == {"SAM-BR"}
+
+
+def test_sc96_a_settlement_dated_in_the_past_rebates_interest_already_earned(pick, signed_in):
+    finance = signed_in(pick("Finance"))
+    today = "CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'Singapore Standard Time' AS date)"
+    loan, first_due = query(f"""
+        SELECT TOP 1 l.id, MIN(i.due_date) FROM lms.loans l JOIN lms.instalments i ON i.loan_id = l.id
+        WHERE l.status = 'Active' AND i.principal_paid + i.interest_paid < i.principal_due + i.interest_due
+        GROUP BY l.id, l.disbursed_on
+        HAVING DATEDIFF(day, MIN(i.due_date), {today}) BETWEEN 45 AND 150 AND COUNT(*) >= 4 AND DATEADD(day, -20, MIN(i.due_date)) > l.disbursed_on
+        ORDER BY l.id""")[0]
+    backdated = first_due - dt.timedelta(days=20)
+    principal, first_interest, overdue_interest = query(f"""
+        SELECT SUM(principal_due - principal_paid),
+               SUM(CASE WHEN due_date = %s THEN interest_due - interest_paid ELSE 0 END),
+               SUM(CASE WHEN due_date < {today} AND due_date > %s THEN interest_due - interest_paid ELSE 0 END)
+        FROM lms.instalments WHERE loan_id = %s AND principal_paid + interest_paid < principal_due + interest_due""", (first_due, first_due, loan))[0]
+    assert overdue_interest > 0
+    amount = principal + first_interest
+    response = loan_action(finance, loan, "Repayment", {"PaymentAmount": str(amount), "ReceivedOn": backdated.isoformat(), "Channel": "Cash"})
+    assert "fully settled" in flash(finance.follow(response))
+    status, rebate = query("SELECT l.status, r.rebate FROM lms.loans l JOIN lms.repayments r ON r.loan_id = l.id WHERE l.id = %s AND r.received_on = %s",
+                           (loan, backdated))[0]
+    assert status == "Settled" and rebate >= overdue_interest

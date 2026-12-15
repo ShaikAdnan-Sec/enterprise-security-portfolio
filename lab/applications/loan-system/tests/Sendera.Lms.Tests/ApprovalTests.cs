@@ -73,6 +73,16 @@ public class ApprovalTests
     }
 
     [Fact]
+    public void The_head_of_credit_does_not_assess_a_loan_they_must_approve()
+    {
+        var big = new ApprovalCase(LoanStatus.Submitted, ApprovalRoute.CreditManager, Officer, null, null, 700, 30m);
+        Assert.False(ApprovalPolicy.CanAssess(big, new Approver(Head, Roles.CreditManager)).Allowed);
+        Assert.True(ApprovalPolicy.CanAssess(big, new Approver(Assessor, Roles.CreditAssessor)).Allowed);
+        var standard = big with { Route = ApprovalRoute.Standard };
+        Assert.True(ApprovalPolicy.CanAssess(standard, new Approver(Head, Roles.CreditManager)).Allowed);
+    }
+
+    [Fact]
     public void Write_off_needs_the_head_of_credit_and_180_days_past_due()
     {
         Assert.True(ApprovalPolicy.CanWriteOff(LoanStatus.Active, 181, new Approver(Head, Roles.CreditManager)).Allowed);

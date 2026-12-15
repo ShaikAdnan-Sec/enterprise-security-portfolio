@@ -35,6 +35,8 @@ A security portfolio built around a fictional company, Orvessa Financial Group. 
 
 ## Seeded conditions
 
+A component carries a few seeded conditions, chosen for the story a program can follow from finding to fix; everything else is built correctly. A defect found while building or reviewing is either fixed or, when it is realistic for the company and a program would find it, promoted to a seeded condition with its entry, documentation and test. No known defect stays undocumented, and a README states only what its tests prove.
+
 1. Add the entry to `catalog/scenarios.yaml`. The next free ID is one above the highest in the file.
 2. Run `python tools/build_catalog.py`. It rewrites `lab/scenario-catalogue.md`, the program READMEs and the counts in `README.md`; never edit those generated parts by hand.
 3. `python tools/build_catalog.py --check` must pass.
@@ -53,7 +55,7 @@ Order of work:
 
 1. Agree a short plan: what will be built, the seeded conditions, what it costs, and anything the owner must do.
 2. Build, test locally where possible, push, and wait until every workflow on the commit is green.
-3. Have a reviewer who did not build it check the change for security defects, departures from this file, and claims in the README that no test proves. Fix what it finds and push again.
+3. Once every workflow is green, have a separate reviewer who did not build it check the finished component for security defects outside the catalogue, whether the company works correctly (calculations, data and flows), claims in the README that no test proves, and departures from this file. Handle every finding under the rule below, push again, and review again only the files that changed substantially. Small fixes and documentation changes need no separate review.
 4. Update `lab/README.md`, `lab/architecture.md` and `ROADMAP.md` where they describe the component.
 
 Independent pieces of work, such as research across many sources or a review, can run in parallel. Building runs in sequence, because each component depends on the conventions and data of the last.
@@ -69,6 +71,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Packer (1.16.3) | `packer fmt -check -recursive -diff lab/images` |
 | OrvessaPay | `.github/workflows/orvessapay.yml`: pytest per Python service, `go test ./...`, `npm run typecheck && npm test` in `web/`, then the compose end-to-end and browser tests |
 | Payment switch | `pytest simulators/tests` (needs `TEST_POSTGRES_URL`), `mvn -B package` in `switch/`, then the compose end-to-end tests with the network stopped for SC-93 |
+| Loan system | `dotnet test --project tests/Sendera.Lms.Tests` and `pytest tools/tests`, then the compose end-to-end, browser, bureau-stopped and rate-limit runs in `.github/workflows/loan-system.yml` |
 
 ## Sessions
 

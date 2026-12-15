@@ -64,6 +64,8 @@ public sealed partial class UsersModel(UserStore users, Passwords passwords, Aud
         username = (username ?? "").Trim().ToLowerInvariant();
         if (!UsernamePattern().IsMatch(username)) return Back("Usernames are lowercase letters, digits and dots, starting with a letter.", true);
         if (string.IsNullOrWhiteSpace(displayName) || string.IsNullOrWhiteSpace(title)) return Back("Enter the display name and title.", true);
+        if (displayName.Length > 120 || title.Length > 80 || Text.HasControl(displayName) || Text.HasControl(title))
+            return Back("The display name is up to 120 characters and the title up to 80, without control characters.", true);
         if (!Roles.All.Contains(newRole)) return Back("Choose a role.", true);
         if ((await users.BranchesAsync()).All(b => b.Code != branch)) return Back("Choose a branch.", true);
         var temporary = Passwords.Temporary();

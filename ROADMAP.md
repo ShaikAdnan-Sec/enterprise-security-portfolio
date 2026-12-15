@@ -74,7 +74,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | CI for Terraform validation, policy-as-code and secret scanning | Done |
 | [OrvessaPay platform](lab/applications/orvessapay/README.md): wallet, ledger, merchant, identity, KYC and notification services, merchant dashboard and staff back-office console, with their seeded conditions | Built and tested end to end in CI, including browser tests |
 | [Card payment switch](lab/applications/payment-switch/README.md): jPOS switch, HSM, card network and terminal fleet, with their seeded conditions | Built and tested end to end in CI |
-| Sendera loan management system (Zone B) | Next |
+| [Sendera loan management system](lab/applications/loan-system/README.md) (Zone B): borrowers, credit decisions, disbursement, repayments and collections, with SC-55, SC-94, SC-95 and SC-96 | Built and tested end to end in CI, including browser tests |
 | Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery | Planned; needs the owner's Google Cloud account and a cost check before anything is created |
 | Market scan grown from 20 to at least 100 postings | Planned |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |

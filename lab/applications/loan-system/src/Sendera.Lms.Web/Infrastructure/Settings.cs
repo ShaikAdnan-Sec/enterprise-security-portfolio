@@ -9,7 +9,10 @@ public sealed record LmsSettings(
     string BureauUrl,
     string BureauApiKey,
     string KeysDirectory,
-    IReadOnlyList<string> TrustedProxyNetworks)
+    IReadOnlyList<string> TrustedProxyNetworks,
+    string CaCertificate,
+    string DataProtectionCertificate,
+    string DataProtectionKey)
 {
     public static LmsSettings From(IConfiguration config)
     {
@@ -22,7 +25,7 @@ public sealed record LmsSettings(
             UserID = config["LMS_DB_USER"] ?? "lms_app",
             Password = Required("LMS_DB_PASSWORD"),
             ApplicationName = "Sendera LMS",
-            Encrypt = SqlConnectionEncryptOption.Mandatory,
+            Encrypt = SqlConnectionEncryptOption.Strict,
             ServerCertificate = Required("LMS_DB_SERVER_CERTIFICATE"),
             ConnectTimeout = 15,
             MaxPoolSize = 50,
@@ -32,7 +35,10 @@ public sealed record LmsSettings(
             Required("BUREAU_URL"),
             Required("BUREAU_API_KEY"),
             config["LMS_KEYS_DIR"] ?? "/var/lib/lms/keys",
-            (config["LMS_TRUSTED_PROXIES"] ?? "172.16.0.0/12").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            (config["LMS_TRUSTED_PROXIES"] ?? "172.16.0.0/12").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            Required("LMS_CA_CERTIFICATE"),
+            Required("LMS_DATA_PROTECTION_CERTIFICATE"),
+            Required("LMS_DATA_PROTECTION_KEY"));
     }
 }
 

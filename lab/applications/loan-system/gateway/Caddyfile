@@ -4,8 +4,10 @@
 	skip_install_trust
 }
 
-lms.sendera.local:8443, localhost:8443 {
-	tls internal
+lms.sendera.local:8443, lms01.sendera.local:8443, localhost:8443 {
+	tls /tls/gateway.crt /tls/gateway.key {
+		protocols tls1.2 tls1.3
+	}
 	log {
 		output stdout
 		format json

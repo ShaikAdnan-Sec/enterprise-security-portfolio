@@ -85,6 +85,7 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         if (!CanAssess) return Denied("loan.assess");
         if (Recommendation is not ("Approve" or "Decline") || string.IsNullOrWhiteSpace(Note))
             return Back("Choose a recommendation and record the reasons.", true);
+        if (Text.TooLong("The note", Note, 1000) is { } tooLong) return Back(tooLong, true);
         return await Guard(() => loans.AssessAsync(Id, Recommendation, Note.Trim()), "Assessment recorded.");
     }
 
@@ -93,6 +94,7 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         if (!await LoadAsync()) return NotFound();
         var decision = ApprovalDecision;
         if (decision is not { Allowed: true }) return decision is null ? Denied("loan.approve") : Back(decision.Reason, true);
+        if (Text.TooLong("The note", Note, 1000) is { } tooLong) return Back(tooLong, true);
         return await Guard(() => loans.ApproveAsync(Id, Loan!.Status, Note?.Trim()), "Loan approved and queued for disbursement.");
     }
 
@@ -101,6 +103,7 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         if (!await LoadAsync()) return NotFound();
         if (!CanReject) return Denied("loan.reject");
         if (string.IsNullOrWhiteSpace(Note)) return Back("Record the reason for rejecting the application.", true);
+        if (Text.TooLong("The reason", Note, 1000) is { } tooLong) return Back(tooLong, true);
         return await Guard(() => loans.RejectAsync(Id, Loan!.Status, Note.Trim()), "Application rejected.");
     }
 
@@ -120,9 +123,12 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         if (date > Today || (Loan!.DisbursedOn is { } d && date < d)) return Back("The payment date must be between disbursement and today.", true);
         if (Channel is null || !Reference.Channels.Contains(Channel)) return Back("Choose how the payment was received.", true);
         if (Channel != "Cash" && string.IsNullOrWhiteSpace(PaymentReference)) return Back("Enter the bank or DuitNow reference for non-cash payments.", true);
+        PaymentReference = string.IsNullOrWhiteSpace(PaymentReference) ? null : PaymentReference.Trim();
+        if (PaymentReference is not null && (PaymentReference.Length > 40 || !PaymentReference.All(char.IsAsciiLetterOrDigit)))
+            return Back("The payment reference is up to 40 letters and digits.", true);
         try
         {
-            var result = await loans.PostRepaymentAsync(Id, PaymentAmount, date, Channel, PaymentReference?.Trim());
+            var result = await loans.PostRepaymentAsync(Id, PaymentAmount, date, Channel, PaymentReference);
             var message = result.Settled
                 ? $"Payment posted. The loan is fully settled{(result.RebatedInterest > 0 ? $" with {Format.Money(result.RebatedInterest)} of unearned interest rebated" : "")}."
                 : "Payment posted.";
@@ -141,8 +147,10 @@ public sealed class DetailsModel(LoanStore loans, BorrowerStore borrowers, UserS
         if (!CanAct) return Denied("loan.collection_action");
         if (ActionType is null || !Reference.ActionTypes.Contains(ActionType) || string.IsNullOrWhiteSpace(Outcome))
             return Back("Choose the type of contact and record the outcome.", true);
-        if (ActionType == "PromiseToPay" && (PromiseDate is not { } pd || pd < Today || PromiseAmount is not > 0))
+        if (ActionType == "PromiseToPay" && (PromiseDate is not { } pd || pd < Today || PromiseAmount is not (> 0 and <= 1_000_000)))
             return Back("A promise to pay needs a future date and an amount.", true);
+        if (Text.HasControl(Outcome)) return Back("The outcome contains characters that are not allowed.", true);
+        if (Text.TooLong("The outcome", Outcome, 200) is { } tooLong) return Back(tooLong, true);
         await loans.AddActionAsync(Id, ActionType, Outcome.Trim(), ActionType == "PromiseToPay" ? PromiseDate : null, ActionType == "PromiseToPay" ? PromiseAmount : null);
         return Back("Contact recorded.");
     }

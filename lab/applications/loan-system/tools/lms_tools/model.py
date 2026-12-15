@@ -99,7 +99,8 @@ def schedule(amount: Decimal, rate: Decimal, term: int, disbursed: dt.date) -> l
         principal = p_each if n < term else amount - p_each * (term - 1)
         month_interest = i_each if n < term else interest - i_each * (term - 1)
         rows.append({"number": n, "due_date": add_months(disbursed, n), "principal_due": principal, "interest_due": month_interest,
-                     "principal_paid": Decimal(0), "interest_paid": Decimal(0), "late_charge_paid": Decimal(0), "paid_on": None})
+                     "principal_paid": Decimal(0), "interest_paid": Decimal(0), "late_charge_paid": Decimal(0),
+                     "late_charge_accrued": Decimal(0), "late_accrued_to": None, "paid_on": None})
     return rows
 
 
@@ -123,18 +124,32 @@ def outstanding(inst: dict) -> Decimal:
     return inst["principal_due"] + inst["interest_due"] - inst["principal_paid"] - inst["interest_paid"]
 
 
-def late_charge(inst: dict, as_of: dt.date) -> Decimal:
-    if outstanding(inst) <= 0 or as_of <= inst["due_date"]:
+def accrual_start(inst: dict) -> dt.date:
+    to = inst["late_accrued_to"]
+    return to if to is not None and to > inst["due_date"] else inst["due_date"]
+
+
+def pending_late(inst: dict, as_of: dt.date) -> Decimal:
+    start = accrual_start(inst)
+    if outstanding(inst) <= 0 or as_of <= start:
         return Decimal(0)
-    days = (as_of - inst["due_date"]).days
-    return max(Decimal(0), r2(outstanding(inst) * LATE_RATE / 100 * days / 365) - inst["late_charge_paid"])
+    return r2(outstanding(inst) * LATE_RATE / 100 * (as_of - start).days / 365)
 
 
-def unearned(unpaid: list[dict], inst: dict, as_of: dt.date) -> bool:
-    if inst["due_date"] <= as_of:
-        return False
-    current = min((i for i in unpaid if i["due_date"] > as_of), key=lambda i: i["number"])
-    return current is not inst
+def late_charge(inst: dict, as_of: dt.date) -> Decimal:
+    return max(Decimal(0), inst["late_charge_accrued"] + pending_late(inst, as_of) - inst["late_charge_paid"])
+
+
+def accrue(inst: dict, as_of: dt.date) -> None:
+    pending = pending_late(inst, as_of)
+    if outstanding(inst) <= 0 or as_of <= accrual_start(inst):
+        return
+    inst["late_charge_accrued"] += pending
+    inst["late_accrued_to"] = as_of
+
+
+def unearned(inst: dict, as_of: dt.date) -> bool:
+    return inst["due_date"] > as_of and add_months(inst["due_date"], -1) >= as_of
 
 
 def allocate(instalments: list[dict], amount: Decimal, received: dt.date) -> dict:
@@ -142,7 +157,7 @@ def allocate(instalments: list[dict], amount: Decimal, received: dt.date) -> dic
     quote = settlement_quote(instalments, received)
     rebate = Decimal(0)
     if amount >= quote:
-        for i in [i for i in unpaid if unearned(unpaid, i, received)]:
+        for i in [i for i in unpaid if unearned(i, received)]:
             rebate += i["interest_due"] - i["interest_paid"]
             i["interest_due"] = i["interest_paid"]
     remaining = amount
@@ -150,6 +165,7 @@ def allocate(instalments: list[dict], amount: Decimal, received: dt.date) -> dic
     for i in unpaid:
         if remaining <= 0:
             break
+        accrue(i, received)
         late = min(remaining, late_charge(i, received))
         remaining -= late
         interest = min(remaining, i["interest_due"] - i["interest_paid"])
@@ -170,7 +186,7 @@ def allocate(instalments: list[dict], amount: Decimal, received: dt.date) -> dic
 def settlement_quote(instalments: list[dict], as_of: dt.date) -> Decimal:
     unpaid = [i for i in instalments if outstanding(i) > 0]
     return sum((i["principal_due"] - i["principal_paid"] for i in unpaid), Decimal(0)) \
-        + sum((i["interest_due"] - i["interest_paid"] for i in unpaid if not unearned(unpaid, i, as_of)), Decimal(0)) \
+        + sum((i["interest_due"] - i["interest_paid"] for i in unpaid if not unearned(i, as_of)), Decimal(0)) \
         + sum((late_charge(i, as_of) for i in unpaid), Decimal(0))
 
 
@@ -267,11 +283,12 @@ class Builder:
             self.by_role.setdefault((s.role, s.branch), []).append(s)
             self.by_role.setdefault((s.role, None), []).append(s)
         self.loan_seq = 0
+        self.recent = False
         self.batches_by_date: dict[dt.date, dict] = {}
 
     def pick(self, role: str, branch: str | None = None, active_only: bool = False) -> Staff:
         pool = self.by_role.get((role, branch)) or self.by_role[(role, None)]
-        if active_only:
+        if active_only or self.recent:
             pool = [s for s in pool if s.active] or pool
         return self.rng.choice(pool)
 
@@ -340,7 +357,8 @@ class Builder:
         self.book.bureau.append(report)
         return report
 
-    def new_loan(self, borrower: dict, created: dt.datetime, amount: Decimal | None = None, product: str | None = None) -> dict:
+    def new_loan(self, borrower: dict, created: dt.datetime, amount: Decimal | None = None, product: str | None = None,
+                 term: int | None = None) -> dict:
         code = product or (borrower["_product"] if self.rng.random() < 0.8 else self.rng.choice(["MBU", "MAG", "MBS"]))
         spec = PRODUCTS[code]
         if amount is None:
@@ -351,7 +369,7 @@ class Builder:
             else:
                 amount = Decimal(self.rng.randrange(5500, spec["max"] + 1, 500))
         capacity = max(Decimal(250), (borrower["monthly_income"] - borrower["monthly_expenses"]) * Decimal("0.4"))
-        term = self.rng.choice([t for t in spec["terms"] if amount * (1 + spec["rate"] / 100 * t / 12) / t <= capacity] or spec["terms"][-1:])
+        term = term or self.rng.choice([t for t in spec["terms"] if amount * (1 + spec["rate"] / 100 * t / 12) / t <= capacity] or spec["terms"][-1:])
         self.loan_seq += 1
         q = schedule(amount, spec["rate"], term, created.date())
         interest = total_interest(amount, spec["rate"], term)
@@ -419,7 +437,8 @@ class Builder:
         rows = schedule(loan["amount"], loan["annual_flat_rate"], loan["term_months"], on)
         loan.update(status="Active", disbursement_batch_id=batch["id"], disbursed_on=on, paid_to_bank=borrower["bank_name"],
                     paid_to_account=borrower["bank_account"], total_interest=total_interest(loan["amount"], loan["annual_flat_rate"], loan["term_months"]),
-                    monthly_instalment=rows[0]["principal_due"] + rows[0]["interest_due"])
+                    monthly_instalment=rows[0]["principal_due"] + rows[0]["interest_due"],
+                    effective_rate=effective_rate(loan["amount"], [r["principal_due"] + r["interest_due"] for r in rows]))
         for r in rows:
             r["loan_id"] = loan["id"]
         self.book.instalments.extend(rows)
@@ -504,7 +523,8 @@ class Builder:
                             written_off_by=self.pick("CreditManager").id)
 
     def collection_history(self, loan: dict, rows: list[dict], dpd: int) -> None:
-        collector = self.pick("Collections", loan["branch_code"])
+        collector = (self.pick("Collections", loan["branch_code"], active_only=True) if ("Collections", loan["branch_code"]) in self.by_role
+                     else self.pick("LoanOfficer", loan["branch_code"], active_only=True))
         oldest = min(i["due_date"] for i in rows if outstanding(i) > 0 and i["due_date"] < self.today)
         day = oldest + dt.timedelta(days=self.rng.randint(2, 7))
         notes = {"Call": ["No answer", "Borrower says sales slow this month", "Spoke to spouse; will pass message", "Number not reachable"],
@@ -523,6 +543,7 @@ class Builder:
             day += dt.timedelta(days=self.rng.randint(6, 25))
 
     def pipeline(self) -> None:
+        self.recent = True
         plan = [("Draft", 6), ("SubmittedFast", 9), ("SubmittedStandard", 8), ("Assessed", 6), ("Approved", 10)]
         for state, count in plan:
             for _ in range(count):
@@ -566,9 +587,8 @@ class Builder:
             borrower["business_name"] = f"Kedai Runcit {borrower['full_name'].split()[0]}"
             created = dt.datetime.combine(start + dt.timedelta(days=n * 9), dt.time(15, 30)) + dt.timedelta(minutes=self.rng.randint(0, 90))
             borrower["created_at"] = borrower["updated_at"] = created - dt.timedelta(minutes=40)
-            loan = self.new_loan(borrower, created, amount=Decimal(self.rng.choice([4500, 4800, 5000])), product="MBU")
+            loan = self.new_loan(borrower, created, amount=Decimal(self.rng.choice([4500, 4800, 5000])), product="MBU", term=12)
             loan["created_by"] = officer.id
-            loan["term_months"] = 12
             self.submit(loan, borrower, "fraud", created + dt.timedelta(minutes=12))
             self.decide(loan, created + dt.timedelta(minutes=25), self_approve=True)
             rows = self.disburse(loan, borrower, created.date() + dt.timedelta(days=1))

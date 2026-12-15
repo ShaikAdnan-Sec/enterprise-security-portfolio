@@ -1,5 +1,9 @@
 name: loan-system
 
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 x-tools: &tools
   build:
     context: ../..
@@ -20,14 +24,22 @@ networks:
 services:
   tls-init:
     <<: *tools
-    command: ["python", "-m", "lms_tools.pki", "--server", "/sqlserver", "--public", "/certs"]
+    command: ["python", "-m", "lms_tools.pki"]
     user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
     volumes:
-      - sql-data:/sqlserver
-      - sql-cert:/certs
-    networks: [sendera]
+      - sql-data:/out/sqlserver
+      - bureau-tls:/out/bureau
+      - gateway-tls:/out/gateway
+      - app-tls:/out/app
+      - pki:/out/pki
 
   sqlserver:
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
     image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
     hostname: sqlserver
     environment:
@@ -49,46 +61,60 @@ services:
     networks: [sendera]
 
   migrate:
-    <<: *lms-image
+    <<: [*hardened, *lms-image]
+    read_only: true
     command: ["migrate"]
     environment:
       LMS_DB_HOST: sqlserver
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
       LMS_OWNER_PASSWORD: ${LMS_OWNER_PASSWORD}
       LMS_DB_PASSWORD: ${LMS_APP_PASSWORD}
-      LMS_DB_SERVER_CERTIFICATE: /certs/sqlserver.crt
+      LMS_DB_SERVER_CERTIFICATE: /pki/sqlserver.crt
     volumes:
-      - sql-cert:/certs:ro
+      - pki:/pki:ro
     depends_on:
       sqlserver:
         condition: service_healthy
     networks: [sendera]
 
   bureau:
-    <<: *tools
+    <<: [*hardened, *tools]
+    read_only: true
     command: ["python", "-m", "lms_tools.bureau"]
     environment:
       BUREAU_API_KEY: ${BUREAU_API_KEY}
       BUREAU_SEED: ${BUREAU_SEED}
+    volumes:
+      - bureau-tls:/tls:ro
+      - pki:/pki:ro
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://bureau:8443/healthz', timeout=3, context=ssl.create_default_context(cafile='/pki/ca.crt'))"]
       interval: 5s
       timeout: 5s
       retries: 30
     networks: [sendera]
 
   lms:
-    <<: *lms-image
+    <<: [*hardened, *lms-image]
+    read_only: true
+    tmpfs: [/tmp]
     hostname: lms01
     environment:
       LMS_DB_HOST: sqlserver
       LMS_DB_PASSWORD: ${LMS_APP_PASSWORD}
-      LMS_DB_SERVER_CERTIFICATE: /certs/sqlserver.crt
-      BUREAU_URL: http://bureau:8000
+      LMS_DB_SERVER_CERTIFICATE: /pki/sqlserver.crt
+      LMS_CA_CERTIFICATE: /pki/ca.crt
+      LMS_DATA_PROTECTION_CERTIFICATE: /tls/data-protection.crt
+      LMS_DATA_PROTECTION_KEY: /tls/data-protection.key
+      BUREAU_URL: https://bureau:8443
       BUREAU_API_KEY: ${BUREAU_API_KEY}
       LMS_TRUSTED_PROXIES: 172.29.40.10/32
     volumes:
-      - sql-cert:/certs:ro
+      - pki:/pki:ro
+      - app-tls:/tls:ro
       - lms-keys:/var/lib/lms/keys
     depends_on:
       migrate:
@@ -104,12 +130,15 @@ services:
     networks: [sendera]
 
   gateway:
+    <<: *hardened
     build: ./gateway
     image: sendera/lms-gateway:local
+    read_only: true
+    tmpfs: ["/data:uid=10001,gid=10001", "/config:uid=10001,gid=10001"]
     ports:
       - "127.0.0.1:8443:8443"
     volumes:
-      - caddy-data:/data
+      - gateway-tls:/tls:ro
     depends_on:
       lms:
         condition: service_healthy
@@ -124,7 +153,7 @@ services:
         aliases: [lms.sendera.local]
 
   loader:
-    <<: *tools
+    <<: [*hardened, *tools]
     profiles: [tools]
     command: ["sh", "-c", "python population/generate.py --out /tmp/workforce --summary /tmp/workforce/SUMMARY.md && python -m lms_tools.loader --workforce /tmp/workforce --population population --secrets /secrets"]
     environment:
@@ -134,12 +163,14 @@ services:
       DATA_SCALE: ${DATA_SCALE:-small}
     volumes:
       - lms-secrets:/secrets
+      - pki:/pki:ro
     depends_on:
       lms:
         condition: service_healthy
     networks: [sendera]
 
   tests:
+    <<: *hardened
     profiles: [tools]
     build:
       context: ../..
@@ -148,15 +179,16 @@ services:
     image: sendera/lms-tests:local
     environment:
       LMS_URL: https://lms.sendera.local:8443
-      LMS_CA: /caddy-data/caddy/pki/authorities/local/root.crt
+      LMS_CA: /pki/ca.crt
       LMS_DB_HOST: sqlserver
       LMS_OWNER_PASSWORD: ${LMS_OWNER_PASSWORD}
-      BUREAU_URL: http://bureau:8000
+      BUREAU_URL: https://bureau:8443
       BUREAU_API_KEY: ${BUREAU_API_KEY}
       SECRETS_DIR: /secrets
+      TEST_SEED: ${TEST_SEED:-}
     volumes:
       - lms-secrets:/secrets:ro
-      - caddy-data:/caddy-data:ro
+      - pki:/pki:ro
     networks: [sendera]
 
   browser:
@@ -168,12 +200,15 @@ services:
       SECRETS_DIR: /secrets
     volumes:
       - lms-secrets:/secrets:ro
-      - ./.lab/browser:/browser/out
+      - browser-out:/browser/out
     networks: [sendera]
 
 volumes:
   sql-data:
-  sql-cert:
+  pki:
+  bureau-tls:
+  gateway-tls:
+  app-tls:
   lms-keys:
-  caddy-data:
   lms-secrets:
+  browser-out:

@@ -22,7 +22,7 @@ public static partial class Migrator
             InitialCatalog = "master",
             UserID = "sa",
             Password = Get("MSSQL_SA_PASSWORD"),
-            Encrypt = SqlConnectionEncryptOption.Mandatory,
+            Encrypt = SqlConnectionEncryptOption.Strict,
             ServerCertificate = Get("LMS_DB_SERVER_CERTIFICATE"),
             ConnectTimeout = 10,
             ApplicationName = "Sendera LMS migrator",

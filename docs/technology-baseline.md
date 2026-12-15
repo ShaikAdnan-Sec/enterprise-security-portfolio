@@ -22,7 +22,8 @@
 | Hybrid identity | Entra Connect Sync as found in Zone A, migrated to Entra Cloud Sync in program 06 |
 | Cloud identity and productivity | Microsoft Entra ID and Microsoft 365, current service |
 | Kubernetes | Amazon EKS on the newest version in standard support, with EKS Pod Identity |
-| Databases | PostgreSQL 18 on Amazon RDS; Azure SQL Database |
+| Databases | PostgreSQL 18 on Amazon RDS; Azure SQL Database; SQL Server 2025, current cumulative update, for the Sendera loan system |
+| Application runtimes | .NET 10 LTS, Python 3.14, Go 1.27, Java 25 and Node.js 26, pinned per component |
 | SIEM and EDR | Elastic Stack 9.x with Elastic Defend; Microsoft Sentinel and Defender XDR, current service |
 | Mobile | Android emulator on the newest stable API level |
 | Infrastructure as code | Terraform 1.17 with the AWS 6, AzureRM 5 and AzureAD 3 providers; Packer 1.16 with the Amazon, VMware and Windows Update plugins; Ansible, current stable release. Exact versions are pinned in the workflows and templates |

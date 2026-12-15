@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import hashlib
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,6 +13,27 @@ from lms_tools.loader import ITERATIONS, identity_v3
 HERE = Path(__file__).resolve().parent
 POPULATION = next(p / "population" for p in HERE.parents if (p / "population" / "generate.py").exists())
 TODAY = dt.date(2026, 12, 15)
+FIXTURE = next(p / "fixtures" / "loan-cases.json" for p in HERE.parents if (p / "fixtures" / "loan-cases.json").exists())
+CASES = json.loads(FIXTURE.read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", CASES, ids=[f"case{i}" for i in range(len(CASES))])
+def test_the_generator_agrees_with_the_shared_fixture(case):
+    amount, rate, term = Decimal(case["amount"]), Decimal(case["annual_flat_rate"]), case["term_months"]
+    rows = model.schedule(amount, rate, term, dt.date.fromisoformat(case["disbursed_on"]))
+    expect = case["expect"]
+    assert model.total_interest(amount, rate, term) == Decimal(expect["total_interest"])
+    assert rows[0]["principal_due"] + rows[0]["interest_due"] == Decimal(expect["first_instalment"])
+    assert model.effective_rate(amount, [r["principal_due"] + r["interest_due"] for r in rows]) == Decimal(expect["effective_rate"])
+    for payment, want in zip(case["payments"], expect["allocations"], strict=True):
+        result = model.allocate(rows, Decimal(payment["amount"]), dt.date.fromisoformat(payment["on"]))
+        for key in ("late_charge", "interest", "principal", "rebate", "unapplied"):
+            assert result[key] == Decimal(want[key])
+        assert result["settled"] == want["settled"]
+    as_of = dt.date.fromisoformat(case["as_of"])
+    assert model.days_past_due(rows, as_of) == expect["days_past_due"]
+    assert sum((model.late_charge(i, as_of) for i in rows), Decimal(0)) == Decimal(expect["late_charge_owed"])
+    assert model.settlement_quote(rows, as_of) == Decimal(expect["settlement_quote"])
 
 
 def test_flat_rate_matches_the_published_example():
@@ -46,9 +68,26 @@ def test_paying_the_last_instalment_early_is_not_a_rebate():
     assert result["settled"] and result["rebate"] == 0 and result["unapplied"] == 0
 
 
+def test_late_charge_accrued_before_a_partial_payment_is_kept():
+    rows = model.schedule(Decimal(6000), Decimal(16), 6, dt.date(2026, 1, 15))
+    first = rows[0]
+    on = first["due_date"] + dt.timedelta(days=28)
+    accrued = model.r2(model.outstanding(first) * Decimal("0.08") * 28 / 365)
+    model.allocate(rows, accrued + 50, on)
+    assert first["late_charge_paid"] == accrued
+    later = on + dt.timedelta(days=31)
+    assert model.late_charge(first, later) == model.r2(model.outstanding(first) * Decimal("0.08") * 31 / 365) > 0
+
+
+def test_settling_on_a_due_date_rebates_the_month_that_has_not_started():
+    rows = model.schedule(Decimal(6000), Decimal(16), 6, dt.date(2026, 1, 15))
+    on = rows[0]["due_date"]
+    assert model.settlement_quote(rows, on) == Decimal(6000) + rows[0]["interest_due"]
+
+
 def test_late_charge_is_eight_percent_a_year_on_the_overdue_instalment():
     rows = model.schedule(Decimal(6000), Decimal(16), 6, dt.date(2026, 1, 15))
-    expected = (model.outstanding(rows[0]) * Decimal("0.08") * 73 / 365).quantize(Decimal("0.01"))
+    expected = model.r2(model.outstanding(rows[0]) * Decimal("0.08") * 73 / 365)
     assert model.late_charge(rows[0], rows[0]["due_date"] + dt.timedelta(days=73)) == expected
 
 
@@ -117,6 +156,19 @@ def test_the_book_looks_like_a_microlender(book):
     active = [loan for loan in b.loans if loan["status"] == "Active"]
     at_risk = [loan for loan in active if model.days_past_due(by_loan[loan["id"]], TODAY) > 30]
     assert 0.04 < len(at_risk) / len(active) < 0.08
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5])
+def test_portfolio_at_risk_by_principal_stays_in_range(book, seed):
+    staff, _ = book
+    b = model.Builder(staff, model.person_factory(POPULATION, seed), seed, "small", TODAY).build()
+    by_loan = {}
+    for i in b.instalments:
+        by_loan.setdefault(i["loan_id"], []).append(i)
+    active = [loan for loan in b.loans if loan["status"] == "Active"]
+    principal = {loan["id"]: sum(i["principal_due"] - i["principal_paid"] for i in by_loan[loan["id"]]) for loan in active}
+    at_risk = sum(principal[loan["id"]] for loan in active if model.days_past_due(by_loan[loan["id"]], TODAY) > 30)
+    assert Decimal("0.04") < at_risk / sum(principal.values()) < Decimal("0.11")
     assert {loan["status"] for loan in b.loans} >= {"Draft", "Submitted", "Assessed", "Approved", "Active", "Settled", "Rejected", "WrittenOff"}
     fast = [loan for loan in b.loans if loan["route"] == "FastTrack" and loan["approved_by"]]
     assert 0.4 < sum(loan["approved_by"] == loan["created_by"] for loan in fast) / len(fast) < 0.8
@@ -132,6 +184,33 @@ def test_every_historical_approval_follows_the_approval_policy(book):
                 assert report["score"] >= model.FAST_TRACK_SCORE
             else:
                 assert loan["assessed_by"] and loan["approved_by"] not in (loan["assessed_by"], loan["created_by"])
+
+
+def test_stored_terms_match_a_recomputation(book):
+    _, b = book
+    by_loan = {}
+    for i in b.instalments:
+        by_loan.setdefault(i["loan_id"], []).append(i)
+    for loan in b.loans:
+        rows = model.schedule(loan["amount"], loan["annual_flat_rate"], loan["term_months"], loan["disbursed_on"] or loan["created_at"].date())
+        assert loan["effective_rate"] == model.effective_rate(loan["amount"], [r["principal_due"] + r["interest_due"] for r in rows])
+        assert loan["monthly_instalment"] == rows[0]["principal_due"] + rows[0]["interest_due"]
+
+
+def test_recent_work_is_done_by_current_staff_in_the_right_branch(book):
+    staff, b = book
+    people = {s.id: s for s in staff}
+    recent = dt.datetime.combine(TODAY - dt.timedelta(days=14), dt.time())
+    for loan in b.loans:
+        if loan["created_at"] >= recent:
+            for key in ("created_by", "assessed_by", "approved_by"):
+                if loan[key]:
+                    assert people[loan[key]].active
+    branch_roles = {"Collections", "LoanOfficer"}
+    loans = {loan["id"]: loan for loan in b.loans}
+    for action in b.actions:
+        actor = people[action["created_by"]]
+        assert actor.role in branch_roles and actor.branch == loans[action["loan_id"]]["branch_code"] and actor.active
 
 
 def test_the_fraud_ring_is_labelled_and_shares_payout_accounts(book):

@@ -9,6 +9,8 @@ public sealed class Instalment
     public decimal PrincipalPaid { get; set; }
     public decimal InterestPaid { get; set; }
     public decimal LateChargePaid { get; set; }
+    public decimal LateChargeAccrued { get; set; }
+    public DateOnly? LateAccruedTo { get; set; }
     public DateOnly? PaidOn { get; set; }
 
     public decimal Outstanding => PrincipalDue + InterestDue - PrincipalPaid - InterestPaid;
@@ -48,10 +50,27 @@ public static class Arrears
     public static decimal LateCharge(Instalment instalment, DateOnly asOf)
     {
         ArgumentNullException.ThrowIfNull(instalment);
-        if (instalment.IsPaid || asOf <= instalment.DueDate) return 0m;
-        var days = asOf.DayNumber - instalment.DueDate.DayNumber;
-        var accrued = Math.Round(instalment.Outstanding * Statute.LateChargeAnnualRate / 100m * days / 365m, 2, MidpointRounding.AwayFromZero);
-        return Math.Max(0m, accrued - instalment.LateChargePaid);
+        return Math.Max(0m, instalment.LateChargeAccrued + Pending(instalment, asOf) - instalment.LateChargePaid);
+    }
+
+    public static void Accrue(Instalment instalment, DateOnly asOf)
+    {
+        ArgumentNullException.ThrowIfNull(instalment);
+        var pending = Pending(instalment, asOf);
+        if (instalment.IsPaid || asOf <= AccrualStart(instalment)) return;
+        instalment.LateChargeAccrued += pending;
+        instalment.LateAccruedTo = asOf;
+    }
+
+    private static DateOnly AccrualStart(Instalment instalment) =>
+        instalment.LateAccruedTo is { } to && to > instalment.DueDate ? to : instalment.DueDate;
+
+    private static decimal Pending(Instalment instalment, DateOnly asOf)
+    {
+        var start = AccrualStart(instalment);
+        if (instalment.IsPaid || asOf <= start) return 0m;
+        var days = asOf.DayNumber - start.DayNumber;
+        return Math.Round(instalment.Outstanding * Statute.LateChargeAnnualRate / 100m * days / 365m, 2, MidpointRounding.AwayFromZero);
     }
 
     public static ArrearsPosition Position(IReadOnlyList<Instalment> instalments, DateOnly asOf)
@@ -71,7 +90,7 @@ public static class Settlement
         ArgumentNullException.ThrowIfNull(instalments);
         var unpaid = instalments.Where(i => !i.IsPaid).ToList();
         var principal = unpaid.Sum(i => i.PrincipalDue - i.PrincipalPaid);
-        var earnedInterest = unpaid.Where(i => !IsUnearned(unpaid, i, asOf)).Sum(i => i.InterestDue - i.InterestPaid);
+        var earnedInterest = unpaid.Where(i => !IsUnearned(i, asOf)).Sum(i => i.InterestDue - i.InterestPaid);
         var late = unpaid.Sum(i => Arrears.LateCharge(i, asOf));
         return principal + earnedInterest + late;
     }
@@ -80,16 +99,13 @@ public static class Settlement
     {
         ArgumentNullException.ThrowIfNull(instalments);
         var unpaid = instalments.Where(i => !i.IsPaid).ToList();
-        return unpaid.Where(i => IsUnearned(unpaid, i, asOf)).Sum(i => i.InterestDue - i.InterestPaid);
+        return unpaid.Where(i => IsUnearned(i, asOf)).Sum(i => i.InterestDue - i.InterestPaid);
     }
 
-    public static bool IsUnearned(IReadOnlyList<Instalment> unpaid, Instalment instalment, DateOnly asOf)
+    public static bool IsUnearned(Instalment instalment, DateOnly asOf)
     {
-        ArgumentNullException.ThrowIfNull(unpaid);
         ArgumentNullException.ThrowIfNull(instalment);
-        if (instalment.DueDate <= asOf) return false;
-        var current = unpaid.Where(i => i.DueDate > asOf).MinBy(i => i.Number);
-        return !ReferenceEquals(current, instalment);
+        return instalment.DueDate > asOf && instalment.DueDate.AddMonths(-1) >= asOf;
     }
 }
 
@@ -105,7 +121,7 @@ public static class PaymentAllocator
         if (amount >= Settlement.Quote(ordered, receivedOn))
         {
             rebate = Settlement.Rebate(ordered, receivedOn);
-            foreach (var future in ordered.Where(i => Settlement.IsUnearned(ordered, i, receivedOn)).ToList())
+            foreach (var future in ordered.Where(i => Settlement.IsUnearned(i, receivedOn)).ToList())
                 future.InterestDue = future.InterestPaid;
         }
 
@@ -114,6 +130,7 @@ public static class PaymentAllocator
         foreach (var inst in ordered)
         {
             if (remaining <= 0) break;
+            Arrears.Accrue(inst, receivedOn);
             var late = Math.Min(remaining, Arrears.LateCharge(inst, receivedOn));
             remaining -= late;
             var interest = Math.Min(remaining, inst.InterestDue - inst.InterestPaid);

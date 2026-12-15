@@ -41,8 +41,12 @@ public sealed class UserStore(Db db)
     {
         await using var conn = await db.OpenAsync();
         var failures = await conn.ExecuteScalarAsync<int>("""
-            UPDATE lms.app_users SET failed_logins = failed_logins + 1,
-                locked_until = CASE WHEN failed_logins + 1 >= @threshold THEN DATEADD(minute, @minutes, sysutcdatetime()) ELSE locked_until END
+            UPDATE lms.app_users SET
+                failed_logins = CASE WHEN locked_until IS NOT NULL AND locked_until <= sysutcdatetime() THEN 1 ELSE failed_logins + 1 END,
+                locked_until = CASE
+                    WHEN locked_until IS NOT NULL AND locked_until <= sysutcdatetime() THEN NULL
+                    WHEN failed_logins + 1 >= @threshold THEN DATEADD(minute, @minutes, sysutcdatetime())
+                    ELSE locked_until END
             OUTPUT inserted.failed_logins
             WHERE id = @id
             """, new { id, threshold = LockoutThreshold, minutes = (int)LockoutDuration.TotalMinutes });
