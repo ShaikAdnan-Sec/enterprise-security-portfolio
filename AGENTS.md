@@ -1,0 +1,67 @@
+# Working on this repository
+
+Instructions for anyone, person or coding agent, who changes this repository. Read this first in every session.
+
+## What this is
+
+A security portfolio built around a fictional company, Orvessa Financial Group. The company is built first as working code (infrastructure, applications, data, people), then every security domain is applied to it as a program under `programs/`. Deliberate weaknesses are seeded into what is built, catalogued, and later found and fixed by the programs.
+
+## Map
+
+| Path | Contents |
+|---|---|
+| `company/` | Company profile, organisation, IT environment, risk register |
+| `programs/NN-*/` | One security program per domain; seeded-condition tables in them are generated |
+| `catalog/scenarios.yaml` | Source of truth for seeded conditions (SC-NN) |
+| `lab/` | Everything that builds the company: `infrastructure/` (Terraform), `images/` (Packer), `population/`, `customers/`, `applications/<name>/` |
+| `lab/README.md` | Component status table; update it whenever a component's status changes |
+| `ROADMAP.md` | Phases and deliverables |
+| `docs/` | Documentation standard, technology baseline, tooling strategy, safety rules |
+| `tools/` | Catalog, site and release generators |
+| `.github/workflows/` | One workflow per component plus repository checks and the docs site |
+
+## Standing rules
+
+- No comments in code.
+- No references to AI tools anywhere in the repository or git history: no co-author or session trailers in commits, no tool names in files.
+- Commit straight to `main`; this is a single-maintainer repository. Commit messages are one plain sentence in the imperative.
+- Anything that can cost money (cloud resources, paid APIs, larger instance sizes) is stated with its cost and approved before it is created.
+- All data is synthetic. Card numbers use test BIN ranges; people come from the shared name pools in `lab/population/names.yaml`.
+- No real secrets in the repository. Each stack generates its own with `scripts/new-env.py` into a git-ignored `.env`. Never read, print or commit a `.env`.
+- Seeded weaknesses are realistic, documented, added to `catalog/scenarios.yaml` and held in place by a test that fails if the weakness disappears. Everything else is built to current good practice.
+- Documentation is concrete: no filler, no placeholders, no generic advice. Follow `docs/documentation-standard.md`.
+- Use current stable versions (see `docs/technology-baseline.md`) and check the latest release before pinning anything new. Renovate keeps pins current afterwards.
+
+## Seeded conditions
+
+1. Add the entry to `catalog/scenarios.yaml`. The next free ID is one above the highest in the file.
+2. Run `python tools/build_catalog.py`. It rewrites `lab/scenario-catalogue.md`, the program READMEs and the counts in `README.md`; never edit those generated parts by hand.
+3. `python tools/build_catalog.py --check` must pass.
+
+## Building a component
+
+Each application under `lab/applications/<name>/` follows the same shape, as `orvessapay` and `payment-switch` do:
+
+- `README.md` with the "What this demonstrates" box, components, how it works, running it, loaded data, seeded conditions, what is correct on purpose, and tests
+- `compose.yaml` that starts the whole stack with `docker compose up -d --build --wait`
+- `scripts/new-env.py` for per-build secrets, a loader for synthetic data, and containers that run as a non-root user
+- unit tests per service, end-to-end tests against the running stack, and a test per seeded condition
+- `.github/workflows/<name>.yml` running all of it
+
+Order of work: agree a short plan first, build, test locally where possible, push, and treat the work as done only when every workflow on the commit is green. Then update `lab/README.md`, `lab/architecture.md` and `ROADMAP.md` where they describe the component.
+
+## Verification
+
+| Area | Command |
+|---|---|
+| Catalog and generated docs | `python tools/build_catalog.py --check` |
+| Documentation site | `python tools/build_site.py && zensical build --strict --config-file mkdocs.yml` |
+| Secrets | `gitleaks git --redact .` |
+| Terraform (1.17.3) | `terraform fmt -check -recursive`, `terraform validate`, `tflint`, `checkov` in `lab/infrastructure/` |
+| Packer (1.16.3) | `packer fmt -check -recursive -diff lab/images` |
+| OrvessaPay | `.github/workflows/orvessapay.yml`: pytest per Python service, `go test ./...`, `npm run typecheck && npm test` in `web/`, then the compose end-to-end and browser tests |
+| Payment switch | `pytest simulators/tests` (needs `TEST_POSTGRES_URL`), `mvn -B package` in `switch/`, then the compose end-to-end tests with the network stopped for SC-93 |
+
+## Sessions
+
+Start a new session for each component or program rather than continuing a long one; this file, `ROADMAP.md` and `lab/README.md` carry the state between sessions. Record a decision that is not obvious from the code in the README of the component it concerns, with the reason.
