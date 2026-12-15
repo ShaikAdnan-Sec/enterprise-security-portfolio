@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Sendera.Lms.Web</RootNamespace>
+    <AssemblyName>Sendera.Lms.Web</AssemblyName>
+    <Version>7.4.2</Version>
+    <InformationalVersion>7.4.2</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <NoWarn>$(NoWarn);CA1515;CA1848;CA1873</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sendera.Lms.Domain/Sendera.Lms.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Database/Migrations/*.sql" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+{
+  "name": "sendera-lms-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

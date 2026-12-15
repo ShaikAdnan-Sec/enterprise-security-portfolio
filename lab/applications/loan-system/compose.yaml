@@ -1,0 +1,179 @@
+name: loan-system
+
+x-tools: &tools
+  build:
+    context: ../..
+    dockerfile: applications/loan-system/tools/Dockerfile
+    target: runtime
+  image: sendera/lms-tools:local
+
+x-lms: &lms-image
+  build: .
+  image: sendera/lms:local
+
+networks:
+  sendera:
+    ipam:
+      config:
+        - subnet: 172.29.40.0/24
+
+services:
+  tls-init:
+    <<: *tools
+    command: ["python", "-m", "lms_tools.pki", "--server", "/sqlserver", "--public", "/certs"]
+    user: "0:0"
+    volumes:
+      - sql-data:/sqlserver
+      - sql-cert:/certs
+    networks: [sendera]
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
+    hostname: sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?run scripts/new-env.py first}
+      TZ: Asia/Kuching
+    volumes:
+      - sql-data:/var/opt/mssql
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+    networks: [sendera]
+
+  migrate:
+    <<: *lms-image
+    command: ["migrate"]
+    environment:
+      LMS_DB_HOST: sqlserver
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      LMS_OWNER_PASSWORD: ${LMS_OWNER_PASSWORD}
+      LMS_DB_PASSWORD: ${LMS_APP_PASSWORD}
+      LMS_DB_SERVER_CERTIFICATE: /certs/sqlserver.crt
+    volumes:
+      - sql-cert:/certs:ro
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    networks: [sendera]
+
+  bureau:
+    <<: *tools
+    command: ["python", "-m", "lms_tools.bureau"]
+    environment:
+      BUREAU_API_KEY: ${BUREAU_API_KEY}
+      BUREAU_SEED: ${BUREAU_SEED}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [sendera]
+
+  lms:
+    <<: *lms-image
+    hostname: lms01
+    environment:
+      LMS_DB_HOST: sqlserver
+      LMS_DB_PASSWORD: ${LMS_APP_PASSWORD}
+      LMS_DB_SERVER_CERTIFICATE: /certs/sqlserver.crt
+      BUREAU_URL: http://bureau:8000
+      BUREAU_API_KEY: ${BUREAU_API_KEY}
+      LMS_TRUSTED_PROXIES: 172.29.40.10/32
+    volumes:
+      - sql-cert:/certs:ro
+      - lms-keys:/var/lib/lms/keys
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      bureau:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "dotnet", "Sendera.Lms.Web.dll", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks: [sendera]
+
+  gateway:
+    build: ./gateway
+    image: sendera/lms-gateway:local
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - caddy-data:/data
+    depends_on:
+      lms:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      sendera:
+        ipv4_address: 172.29.40.10
+        aliases: [lms.sendera.local]
+
+  loader:
+    <<: *tools
+    profiles: [tools]
+    command: ["sh", "-c", "python population/generate.py --out /tmp/workforce --summary /tmp/workforce/SUMMARY.md && python -m lms_tools.loader --workforce /tmp/workforce --population population --secrets /secrets"]
+    environment:
+      LMS_DB_HOST: sqlserver
+      LMS_OWNER_PASSWORD: ${LMS_OWNER_PASSWORD}
+      LOADER_SEED: ${LOADER_SEED}
+      DATA_SCALE: ${DATA_SCALE:-small}
+    volumes:
+      - lms-secrets:/secrets
+    depends_on:
+      lms:
+        condition: service_healthy
+    networks: [sendera]
+
+  tests:
+    profiles: [tools]
+    build:
+      context: ../..
+      dockerfile: applications/loan-system/tools/Dockerfile
+      target: tests
+    image: sendera/lms-tests:local
+    environment:
+      LMS_URL: https://lms.sendera.local:8443
+      LMS_CA: /caddy-data/caddy/pki/authorities/local/root.crt
+      LMS_DB_HOST: sqlserver
+      LMS_OWNER_PASSWORD: ${LMS_OWNER_PASSWORD}
+      BUREAU_URL: http://bureau:8000
+      BUREAU_API_KEY: ${BUREAU_API_KEY}
+      SECRETS_DIR: /secrets
+    volumes:
+      - lms-secrets:/secrets:ro
+      - caddy-data:/caddy-data:ro
+    networks: [sendera]
+
+  browser:
+    profiles: [tools]
+    build: ./browser
+    image: sendera/lms-browser:local
+    environment:
+      LMS_URL: https://lms.sendera.local:8443
+      SECRETS_DIR: /secrets
+    volumes:
+      - lms-secrets:/secrets:ro
+      - ./.lab/browser:/browser/out
+    networks: [sendera]
+
+volumes:
+  sql-data:
+  sql-cert:
+  lms-keys:
+  caddy-data:
+  lms-secrets:

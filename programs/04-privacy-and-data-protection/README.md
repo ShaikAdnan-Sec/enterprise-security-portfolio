@@ -65,7 +65,7 @@ CISO Assistant, Microsoft Purview Data Map within licensed features
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-79, SC-89 |
+| Finds | SC-79, SC-89, SC-95 |
 | Fixes | SC-79 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).

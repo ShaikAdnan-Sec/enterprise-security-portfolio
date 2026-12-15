@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sendera.Lms.Domain/Sendera.Lms.Domain.csproj" />
+    <Project Path="src/Sendera.Lms.Web/Sendera.Lms.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sendera.Lms.Tests/Sendera.Lms.Tests.csproj" />
+  </Folder>
+</Solution>

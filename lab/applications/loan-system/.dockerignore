@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/out
+**/node_modules
+.env
+tools
+e2e
+browser
+gateway
+scripts

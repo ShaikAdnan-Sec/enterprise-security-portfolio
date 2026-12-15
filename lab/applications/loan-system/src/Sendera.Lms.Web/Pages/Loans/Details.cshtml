@@ -1,0 +1,260 @@
+@page "/Loans/{id:int}"
+@model Sendera.Lms.Web.Pages.Loans.DetailsModel
+@{
+    var l = Model.Loan!;
+    ViewData["Title"] = l.Reference;
+}
+<div class="head">
+    <div>
+        <h1>@l.Reference <span class="@Format.StatusClass(l.Status)">@Format.StatusLabel(l.Status)</span></h1>
+        <p class="lead"><a href="/Borrowers/@l.BorrowerId">@l.BorrowerName</a> · @l.BorrowerReference · @l.Product.Name · @l.BranchCode</p>
+    </div>
+</div>
+<section class="grid three">
+    <div class="panel">
+        <h2>Terms</h2>
+        <dl class="facts">
+            <dt>Amount</dt><dd>@Format.Money(l.Amount)</dd>
+            <dt>Term</dt><dd>@l.TermMonths months</dd>
+            <dt>Flat rate</dt><dd>@Format.Percent(l.AnnualFlatRate) a year</dd>
+            <dt>Effective rate</dt><dd>@Format.Percent(l.EffectiveRate) a year</dd>
+            <dt>Total interest</dt><dd>@Format.Money(l.TotalInterest)</dd>
+            <dt>Monthly instalment</dt><dd>@Format.Money(l.MonthlyInstalment)</dd>
+            <dt>Purpose</dt><dd>@l.Purpose</dd>
+            @if (l.Collateral is not null)
+            {
+                <dt>Collateral</dt><dd>@l.Collateral</dd>
+            }
+        </dl>
+    </div>
+    <div class="panel">
+        <h2>Decision</h2>
+        <dl class="facts">
+            <dt>Route</dt><dd>@Format.RouteLabel(l.Route)</dd>
+            <dt>Captured by</dt><dd>@l.CreatedByName, @Format.Stamp(l.CreatedAt)</dd>
+            <dt>Bureau score</dt><dd>@(l.BureauScore?.ToString() ?? "—") @(l.BureauGrade is null ? "" : $"(grade {l.BureauGrade})") @(l.BureauSpecialAttention == true ? "· special attention" : "")</dd>
+            <dt>Debt service ratio</dt><dd>@Format.Percent(l.DebtServiceRatio)</dd>
+            @if (l.AssessedByName is not null)
+            {
+                <dt>Assessed by</dt><dd>@l.AssessedByName, @Format.Stamp(l.AssessedAt): <b>@l.Recommendation</b></dd>
+                <dt>Assessment</dt><dd>@l.AssessmentNote</dd>
+            }
+            @if (l.ApprovedByName is not null)
+            {
+                <dt>@(l.Status == LoanStatus.Rejected ? "Rejected by" : "Approved by")</dt><dd>@l.ApprovedByName, @Format.Stamp(l.ApprovedAt)</dd>
+                @if (!string.IsNullOrEmpty(l.DecisionNote))
+                {
+                    <dt>Note</dt><dd>@l.DecisionNote</dd>
+                }
+            }
+        </dl>
+    </div>
+    <div class="panel">
+        <h2>Account</h2>
+        <dl class="facts">
+            <dt>Borrower MyKad</dt><dd>@l.BorrowerMykad</dd>
+            <dt>Mobile</dt><dd>@l.BorrowerPhone</dd>
+            <dt>Payout on file</dt><dd>@l.BankName @l.BankAccount</dd>
+            @if (l.DisbursedOn is not null)
+            {
+                <dt>Disbursed</dt><dd>@Format.Date(l.DisbursedOn) · batch @l.BatchReference</dd>
+                <dt>Paid to</dt><dd>@l.PaidToBank @l.PaidToAccount</dd>
+            }
+            @if (Model.Position is { } pos)
+            {
+                <dt>Arrears</dt><dd><span class="@Format.BucketClass(pos.Bucket)">@Arrears.Label(pos.Bucket)</span> @(pos.DaysPastDue > 0 ? $"· {pos.DaysPastDue} days past due" : "")</dd>
+                <dt>Overdue</dt><dd>@Format.Money(pos.OverdueAmount) + late charge @Format.Money(pos.LateChargeAccrued)</dd>
+                <dt>Settlement today</dt><dd>@Format.Money(Model.SettlementQuote)</dd>
+            }
+            @if (l.SettledOn is not null)
+            {
+                <dt>Settled</dt><dd>@Format.Date(l.SettledOn)</dd>
+            }
+            @if (l.WrittenOffOn is not null)
+            {
+                <dt>Written off</dt><dd>@Format.Date(l.WrittenOffOn)</dd>
+            }
+        </dl>
+    </div>
+</section>
+
+@if (Model.CanSubmit || Model.CanAssess || Model.ApprovalDecision is not null || Model.CanReject || Model.CanCancel || Model.CanRepay || Model.CanAct || Model.WriteOffDecision is not null)
+{
+    <section class="panel">
+        <h2>Actions</h2>
+        <div class="grid two">
+            @if (Model.CanSubmit)
+            {
+                <form method="post" asp-page-handler="Submit" class="stack">
+                    <h3>Submit application</h3>
+                    <label class="check"><input type="checkbox" asp-for="Consent"> The borrower has signed consent for a credit bureau check</label>
+                    <div class="actions"><button type="submit">Pull credit report and submit</button></div>
+                </form>
+            }
+            @if (Model.CanAssess)
+            {
+                <form method="post" asp-page-handler="Assess" class="stack">
+                    <h3>Credit assessment</h3>
+                    <label>Recommendation
+                        <select asp-for="Recommendation"><option value="Approve">Approve</option><option value="Decline">Decline</option></select>
+                    </label>
+                    <label>Assessment notes <textarea asp-for="Note" maxlength="1000" required></textarea></label>
+                    <div class="actions"><button type="submit">Record assessment</button></div>
+                </form>
+            }
+            @if (Model.ApprovalDecision is { } decision)
+            {
+                <form method="post" asp-page-handler="Approve" class="stack">
+                    <h3>Approve</h3>
+                    @if (!decision.Allowed)
+                    {
+                        <p class="note">@decision.Reason</p>
+                    }
+                    else
+                    {
+                        <label>Approval note (optional) <textarea asp-for="Note" maxlength="1000"></textarea></label>
+                        <div class="actions"><button type="submit">Approve loan</button></div>
+                    }
+                </form>
+            }
+            @if (Model.CanReject)
+            {
+                <form method="post" asp-page-handler="Reject" class="stack">
+                    <h3>Reject</h3>
+                    <label>Reason <textarea asp-for="Note" maxlength="1000" required></textarea></label>
+                    <div class="actions"><button type="submit" class="danger">Reject application</button></div>
+                </form>
+            }
+            @if (Model.CanCancel)
+            {
+                <form method="post" asp-page-handler="Cancel" class="stack">
+                    <h3>Withdraw</h3>
+                    <p class="note">Use when the borrower no longer wants the loan.</p>
+                    <div class="actions"><button type="submit" class="secondary">Cancel application</button></div>
+                </form>
+            }
+            @if (Model.CanRepay)
+            {
+                <form method="post" asp-page-handler="Repayment" class="stack">
+                    <h3>Post repayment</h3>
+                    <div class="fields">
+                        <label>Amount (RM) <input asp-for="PaymentAmount" type="number" min="0.01" step="0.01" required></label>
+                        <label>Received on <input asp-for="ReceivedOn" type="date" value="@Model.Today.ToString("yyyy-MM-dd")"></label>
+                        <label>Channel <select asp-for="Channel">@foreach (var c in Reference.Channels) { <option>@c</option> }</select></label>
+                        <label>Reference <input asp-for="PaymentReference" maxlength="40"></label>
+                    </div>
+                    <div class="actions"><button type="submit">Post repayment</button></div>
+                </form>
+            }
+            @if (Model.CanAct)
+            {
+                <form method="post" asp-page-handler="Action" class="stack">
+                    <h3>Record contact</h3>
+                    <div class="fields">
+                        <label>Type <select asp-for="ActionType">@foreach (var a in Reference.ActionTypes) { <option>@a</option> }</select></label>
+                        <label>Promise date <input asp-for="PromiseDate" type="date"></label>
+                        <label>Promise amount (RM) <input asp-for="PromiseAmount" type="number" min="0" step="0.01"></label>
+                    </div>
+                    <label>Outcome <textarea asp-for="Outcome" maxlength="200" required></textarea></label>
+                    <div class="actions"><button type="submit">Save</button></div>
+                </form>
+            }
+            @if (Model.WriteOffDecision is { } wo)
+            {
+                <form method="post" asp-page-handler="WriteOff" class="stack">
+                    <h3>Write off</h3>
+                    @if (wo.Allowed)
+                    {
+                        <p class="note">Moves the remaining balance to bad debt. Collections can continue to recover.</p>
+                        <div class="actions"><button type="submit" class="danger">Write off loan</button></div>
+                    }
+                    else
+                    {
+                        <p class="note">@wo.Reason</p>
+                    }
+                </form>
+            }
+        </div>
+    </section>
+}
+
+@if (Model.Instalments.Count > 0)
+{
+    <section class="panel">
+        <h2>Repayment schedule</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th class="num">#</th><th>Due</th><th class="num">Principal</th><th class="num">Interest</th><th class="num">Instalment</th><th class="num">Paid</th><th class="num">Late charge paid</th><th>Paid on</th></tr></thead>
+                <tbody>
+                @foreach (var i in Model.Instalments)
+                {
+                    var outstanding = i.PrincipalDue + i.InterestDue - i.PrincipalPaid - i.InterestPaid;
+                    <tr class="@(outstanding <= 0 ? "paid" : i.DueDate < Model.Today ? "overdue" : "")">
+                        <td class="num">@i.Number</td><td>@Format.Date(i.DueDate)</td><td class="num">@Format.Money(i.PrincipalDue)</td><td class="num">@Format.Money(i.InterestDue)</td>
+                        <td class="num">@Format.Money(i.PrincipalDue + i.InterestDue)</td><td class="num">@Format.Money(i.PrincipalPaid + i.InterestPaid)</td>
+                        <td class="num">@Format.Money(i.LateChargePaid)</td><td>@Format.Date(i.PaidOn)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+else if (Model.Quote is { } q)
+{
+    <section class="panel">
+        <h2>Quote if disbursed today</h2>
+        <p>@q.TermMonths instalments of @Format.Money(q.MonthlyInstalment), first due @Format.Date(q.Instalments[0].DueDate); total repayable @Format.Money(q.TotalRepayable). Effective rate @Format.Percent(q.EffectiveAnnualRate) a year.</p>
+    </section>
+}
+
+<section class="grid two">
+    <div class="panel">
+        <h2>Repayments</h2>
+        <table>
+            <thead><tr><th>Received</th><th>Channel</th><th class="num">Amount</th><th class="num">Late</th><th class="num">Interest</th><th class="num">Principal</th><th>Posted by</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Repayments)
+            {
+                <tr><td>@Format.Date(r.ReceivedOn)</td><td>@r.Channel</td><td class="num">@Format.Money(r.Amount)</td><td class="num">@Format.Money(r.LateCharge)</td><td class="num">@Format.Money(r.Interest)</td><td class="num">@Format.Money(r.Principal)</td><td>@r.PostedByName</td></tr>
+            }
+            @if (Model.Repayments.Count == 0)
+            {
+                <tr><td colspan="7" class="note">No repayments.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="panel">
+        <h2>Collections and contact</h2>
+        <table>
+            <thead><tr><th>When</th><th>Type</th><th>Outcome</th><th>By</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Actions)
+            {
+                <tr><td>@Format.Stamp(a.CreatedAt)</td><td>@a.ActionType</td><td>@a.Outcome @(a.PromiseDate is null ? "" : $"· promised {Format.Money(a.PromiseAmount)} by {Format.Date(a.PromiseDate)}")</td><td>@a.CreatedByName</td></tr>
+            }
+            @if (Model.Actions.Count == 0)
+            {
+                <tr><td colspan="4" class="note">No contact recorded.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>
+<section class="panel">
+    <h2>History</h2>
+    <table>
+        <thead><tr><th>When</th><th>Who</th><th>Event</th><th>Detail</th></tr></thead>
+        <tbody>
+        @foreach (var e in Model.Trail)
+        {
+            <tr><td>@Format.Stamp(e.At)</td><td>@e.Username</td><td>@e.Action</td><td class="note">@e.Details</td></tr>
+        }
+        @if (Model.Trail.Count == 0)
+        {
+            <tr><td colspan="4" class="note">Migrated from the previous system; no history recorded.</td></tr>
+        }
+        </tbody>
+    </table>
+</section>

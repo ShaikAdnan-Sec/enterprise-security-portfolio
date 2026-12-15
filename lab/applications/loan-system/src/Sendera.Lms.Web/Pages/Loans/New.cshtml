@@ -1,0 +1,32 @@
+@page
+@model Sendera.Lms.Web.Pages.Loans.NewModel
+@{
+    ViewData["Title"] = "New loan application";
+    var b = Model.Borrower!;
+}
+<div class="head"><div><h1>New loan application</h1><p class="lead">@b.FullName · @b.Reference · @b.BusinessType</p></div></div>
+@if (Model.Errors.Count > 0)
+{
+    <ul class="errors">@foreach (var e in Model.Errors) { <li>@e</li> }</ul>
+}
+<form method="post" class="stack">
+    <input type="hidden" asp-for="BorrowerId">
+    <section class="panel">
+        <div class="fields">
+            <label>Product
+                <select asp-for="ProductCode">
+                    @foreach (var p in Catalogue.All)
+                    {
+                        <option value="@p.Code">@p.Name · @p.AnnualFlatRate.ToString("0.0")% flat · @Format.Money(p.MinAmount)–@Format.Money(p.MaxAmount)</option>
+                    }
+                </select>
+            </label>
+            <label>Amount (RM) <input asp-for="Amount" type="number" min="1000" max="50000" step="100" required></label>
+            <label>Term (months) <input asp-for="TermMonths" type="number" min="6" max="60" required></label>
+            <label>Purpose <input asp-for="Purpose" required maxlength="200" placeholder="Fertiliser and pepper vine posts for the coming season"></label>
+            <label>Collateral (Mikro Aset only) <input asp-for="Collateral" maxlength="200" placeholder="Yamaha 115cc, registration QSA 1234"></label>
+        </div>
+        <p class="note">Unsecured applications up to RM 5,000 go on the fast-track route and are decided at the branch. Larger applications go to credit assessment; above RM 20,000 the head of credit approves.</p>
+    </section>
+    <div class="actions"><button type="submit">Save draft</button><a class="button secondary" href="/Borrowers/@b.Id">Cancel</a></div>
+</form>

@@ -1,0 +1,40 @@
+@page "/Borrowers/{id:int}/Edit"
+@model Sendera.Lms.Web.Pages.Borrowers.EditModel
+@{
+    ViewData["Title"] = "Edit borrower";
+}
+<div class="head"><div><h1>Edit @Model.Name</h1><p class="lead">Changes are recorded in the audit trail.</p></div></div>
+@if (Model.Errors.Count > 0)
+{
+    <ul class="errors">@foreach (var e in Model.Errors) { <li>@e</li> }</ul>
+}
+<form method="post" class="stack">
+    <section class="panel">
+        <h2>Contact</h2>
+        <div class="fields">
+            <label>Mobile phone <input asp-for="Phone" required maxlength="16"></label>
+            <label>Email (optional) <input asp-for="Email" type="email" maxlength="120"></label>
+            <label>Address <input asp-for="AddressLine" required maxlength="160"></label>
+            <label>Town
+                <select asp-for="Town">
+                    @foreach (var t in Model.Towns) { <option>@t</option> }
+                </select>
+            </label>
+            <label>Average monthly income (RM) <input asp-for="MonthlyIncome" type="number" min="1" step="0.01" required></label>
+            <label>Monthly expenses (RM) <input asp-for="MonthlyExpenses" type="number" min="0" step="0.01" required></label>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Payout bank account</h2>
+        <div class="fields">
+            <label>Bank
+                <select asp-for="BankName">
+                    @foreach (var b in Reference.Banks) { <option>@b</option> }
+                </select>
+            </label>
+            <label>Account number <input asp-for="BankAccount" required maxlength="20" inputmode="numeric"></label>
+            <label>Account holder name <input asp-for="BankAccountHolder" required maxlength="120"></label>
+        </div>
+    </section>
+    <div class="actions"><button type="submit">Save changes</button><a class="button secondary" href="/Borrowers/@Model.Id">Cancel</a></div>
+</form>

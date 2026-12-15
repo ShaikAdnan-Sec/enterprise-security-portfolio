@@ -1,0 +1,6 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<div class="panel"><h1>@Model.Title</h1><p>@Model.Message</p><p><a href="/">Back to the dashboard</a></p></div>

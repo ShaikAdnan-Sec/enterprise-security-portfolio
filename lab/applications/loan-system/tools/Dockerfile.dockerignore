@@ -1,0 +1,10 @@
+*
+!population/names.yaml
+!population/org-model.yaml
+!population/generate.py
+!applications/loan-system/tools/requirements.txt
+!applications/loan-system/tools/requirements-test.txt
+!applications/loan-system/tools/lms_tools/**
+!applications/loan-system/tools/tests/**
+!applications/loan-system/e2e/**
+**/__pycache__

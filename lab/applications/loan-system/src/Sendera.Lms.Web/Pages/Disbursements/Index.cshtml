@@ -1,0 +1,51 @@
+@page
+@model Sendera.Lms.Web.Pages.Disbursements.IndexModel
+@{
+    ViewData["Title"] = "Disbursements";
+}
+<div class="head"><div><h1>Disbursements</h1><p class="lead">Approved loans waiting for payout. The batch file is uploaded to the bank's bulk payment service.</p></div></div>
+<form method="post" class="stack">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th></th><th>Loan</th><th>Branch</th><th>Borrower</th><th class="num">Amount</th><th>Pay to</th><th>Approved</th><th>Route</th></tr></thead>
+            <tbody>
+            @foreach (var q in Model.Queue)
+            {
+                <tr>
+                    <td><input type="checkbox" name="ids" value="@q.Id" aria-label="Include @q.Reference"></td>
+                    <td><a href="/Loans/@q.Id">@q.Reference</a></td>
+                    <td>@q.BranchCode</td>
+                    <td>@q.BorrowerName</td>
+                    <td class="num">@Format.Money(q.Amount)</td>
+                    <td>@q.BankName @q.BankAccount<br><span class="note">@q.BankAccountHolder</span></td>
+                    <td>@Format.Stamp(q.ApprovedAt) by @q.ApprovedByName</td>
+                    <td>@Format.RouteLabel(q.Route)</td>
+                </tr>
+            }
+            @if (Model.Queue.Count == 0)
+            {
+                <tr><td colspan="8" class="note">Nothing waiting for disbursement.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Queue.Count > 0)
+    {
+        <div class="toolbar">
+            <label>Value date <input type="date" name="valueDate" value="@Model.Today.ToString("yyyy-MM-dd")" min="@Model.Today.ToString("yyyy-MM-dd")"></label>
+            <button type="submit">Create payment batch</button>
+        </div>
+    }
+</form>
+<section class="panel">
+    <h2>Recent batches</h2>
+    <table>
+        <thead><tr><th>Batch</th><th>Value date</th><th class="num">Loans</th><th class="num">Total</th><th>Created</th><th>File</th></tr></thead>
+        <tbody>
+        @foreach (var b in Model.Batches)
+        {
+            <tr><td>@b.Reference</td><td>@Format.Date(b.ValueDate)</td><td class="num">@b.LoanCount</td><td class="num">@Format.Money(b.TotalAmount)</td><td>@Format.Stamp(b.CreatedAt) by @b.CreatedByName</td><td><a href="/Disbursements/@b.Id/File">@b.FileName</a></td></tr>
+        }
+        </tbody>
+    </table>
+</section>

@@ -30,4 +30,9 @@ lab/images/windows-11/output/
 
 lab/applications/orvessapay/.env
 lab/applications/orvessapay/.lab/
+lab/applications/loan-system/.lab/
+lab/applications/loan-system/**/bin/
+lab/applications/loan-system/**/obj/
+lab/applications/loan-system/browser/node_modules/
+lab/applications/loan-system/browser/out/
 lab/applications/payment-switch/switch/target/

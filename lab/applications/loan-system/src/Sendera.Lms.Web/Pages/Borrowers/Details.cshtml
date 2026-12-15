@@ -1,0 +1,88 @@
+@page "/Borrowers/{id:int}"
+@model Sendera.Lms.Web.Pages.Borrowers.DetailsModel
+@{
+    var b = Model.Borrower!;
+    ViewData["Title"] = b.FullName;
+}
+<div class="head">
+    <div><h1>@b.FullName</h1><p class="lead">@b.Reference · @b.BranchName · customer since @Format.Date(b.CreatedAt)</p></div>
+    <div class="actions">
+        @if (Model.CanEdit)
+        {
+            <a class="button secondary" href="/Borrowers/@b.Id/Edit">Edit details</a>
+        }
+        @if (Model.CanLend)
+        {
+            <a class="button" href="/Loans/New?borrowerId=@b.Id">New loan application</a>
+        }
+    </div>
+</div>
+<section class="grid three">
+    <div class="panel">
+        <h2>Identity</h2>
+        <dl class="facts">
+            <dt>MyKad</dt><dd>@b.Mykad</dd>
+            <dt>Date of birth</dt><dd>@Format.Date(b.DateOfBirth) (age @MyKad.AgeOn(b.DateOfBirth, Model.Today))</dd>
+            <dt>Gender</dt><dd>@(b.Gender == "M" ? "Male" : "Female")</dd>
+            <dt>Mobile</dt><dd>@b.Phone</dd>
+            <dt>Email</dt><dd>@(b.Email ?? "—")</dd>
+            <dt>Address</dt><dd>@b.AddressLine, @b.Town</dd>
+        </dl>
+    </div>
+    <div class="panel">
+        <h2>Business</h2>
+        <dl class="facts">
+            <dt>Name</dt><dd>@b.BusinessName</dd>
+            <dt>Type</dt><dd>@b.BusinessType</dd>
+            <dt>SSM</dt><dd>@(b.SsmNumber ?? "Not registered")</dd>
+            <dt>Monthly income</dt><dd>@Format.Money(b.MonthlyIncome)</dd>
+            <dt>Monthly expenses</dt><dd>@Format.Money(b.MonthlyExpenses)</dd>
+        </dl>
+    </div>
+    <div class="panel">
+        <h2>Payout account</h2>
+        <dl class="facts">
+            <dt>Bank</dt><dd>@b.BankName</dd>
+            <dt>Account</dt><dd>@b.BankAccount</dd>
+            <dt>Holder</dt><dd>@b.BankAccountHolder</dd>
+            <dt>Last changed</dt><dd>@(b.BankChangedAt is null ? "Since onboarding" : $"{Format.Stamp(b.BankChangedAt)} by {b.BankChangedByName}")</dd>
+        </dl>
+    </div>
+</section>
+<section class="grid two">
+    <div class="panel">
+        <h2>Credit bureau</h2>
+        @if (Model.Bureau is { } r)
+        {
+            <dl class="facts">
+                <dt>Score</dt><dd><b>@r.Score</b> (grade @r.Grade)</dd>
+                <dt>Open facilities</dt><dd>@r.OpenFacilities</dd>
+                <dt>Monthly commitments</dt><dd>@Format.Money(r.MonthlyCommitments)</dd>
+                <dt>Worst arrears</dt><dd>@r.WorstArrearsMonths months</dd>
+                <dt>Enquiries, last 12 months</dt><dd>@r.Enquiries12m</dd>
+                <dt>Special attention</dt><dd>@(r.SpecialAttention ? "Yes" : "No")</dd>
+                <dt>Report</dt><dd>@r.ReportId · @Format.Stamp(r.PulledAt)</dd>
+            </dl>
+        }
+        else
+        {
+            <p class="note">No report yet. A report is pulled with the borrower's consent when an application is submitted.</p>
+        }
+    </div>
+    <div class="panel">
+        <h2>Loans</h2>
+        <table>
+            <thead><tr><th>Reference</th><th>Product</th><th class="num">Amount</th><th>Status</th><th class="num">Outstanding</th></tr></thead>
+            <tbody>
+            @foreach (var l in Model.Loans)
+            {
+                <tr><td><a href="/Loans/@l.Id">@l.Reference</a></td><td>@l.ProductCode</td><td class="num">@Format.Money(l.Amount)</td><td><span class="@Format.StatusClass(l.Status)">@Format.StatusLabel(l.Status)</span></td><td class="num">@Format.Money(l.OutstandingPrincipal)</td></tr>
+            }
+            @if (Model.Loans.Count == 0)
+            {
+                <tr><td colspan="5" class="note">No loans yet.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>

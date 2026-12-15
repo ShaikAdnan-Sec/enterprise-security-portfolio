@@ -1,0 +1,57 @@
+@page
+@model Sendera.Lms.Web.Pages.Reports.IndexModel
+@{
+    ViewData["Title"] = "Reports";
+    string[] buckets = ["Current", "1-30 days", "31-60 days", "61-90 days", "91-180 days", "Over 180 days"];
+    var branches = Model.Cells.Select(c => c.BranchCode).Distinct().Order().ToList();
+}
+<div class="head"><div><h1>Portfolio report</h1><p class="lead">Outstanding principal of active loans by branch and arrears bucket.</p></div></div>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Branch</th>@foreach (var b in buckets) { <th class="num">@b</th> }<th class="num">Total</th><th class="num">PAR 30</th></tr></thead>
+        <tbody>
+        @foreach (var br in branches)
+        {
+            var row = Model.Cells.Where(c => c.BranchCode == br).ToList();
+            var total = row.Sum(c => c.OutstandingPrincipal);
+            var risk = row.Where(c => c.Bucket is not ("Current" or "1-30 days")).Sum(c => c.OutstandingPrincipal);
+            <tr>
+                <td>@br</td>
+                @foreach (var b in buckets)
+                {
+                    var cell = row.FirstOrDefault(c => c.Bucket == b);
+                    <td class="num">@(cell is null ? "—" : Format.Money(cell.OutstandingPrincipal))<br><span class="note">@(cell?.Loans ?? 0) loans</span></td>
+                }
+                <td class="num"><b>@Format.Money(total)</b></td>
+                <td class="num">@Format.Percent(total == 0 ? 0 : Math.Round(risk * 100 / total, 2))</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<section class="panel">
+    <h2>Export loan book</h2>
+    <form method="get" action="/Reports/Export" class="toolbar">
+        <label>Branch
+            <select name="branch">
+                @if (Model.Scope is null)
+                {
+                    <option value="">All branches</option>
+                    @foreach (var b in Model.Branches)
+                    {
+                        <option value="@b.Code">@b.Code · @b.Name</option>
+                    }
+                }
+                else
+                {
+                    <option value="@Model.Scope">@Model.Scope</option>
+                }
+            </select>
+        </label>
+        <label>Status
+            <select name="status"><option value="">All</option><option>Active</option><option>Approved</option><option>Settled</option><option>WrittenOff</option></select>
+        </label>
+        <button type="submit">Download CSV</button>
+    </form>
+    <p class="note">Exports contain borrower identity and bank details. Store them only on Sendera systems.</p>
+</section>

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Sendera.Lms.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>

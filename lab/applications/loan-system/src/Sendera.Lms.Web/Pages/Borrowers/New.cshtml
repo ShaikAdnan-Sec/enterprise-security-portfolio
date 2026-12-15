@@ -1,0 +1,54 @@
+@page
+@model Sendera.Lms.Web.Pages.Borrowers.NewModel
+@{
+    ViewData["Title"] = "New borrower";
+}
+<div class="head"><div><h1>New borrower</h1><p class="lead">Branch @Model.Branch · check the MyKad against the original card before saving.</p></div></div>
+@if (Model.Errors.Count > 0)
+{
+    <ul class="errors">@foreach (var e in Model.Errors) { <li>@e</li> }</ul>
+}
+<form method="post" class="stack">
+    <section class="panel">
+        <h2>Identity</h2>
+        <div class="fields">
+            <label>Full name as on MyKad <input asp-for="Input.FullName" required maxlength="120"></label>
+            <label>MyKad number <input asp-for="Input.Mykad" required maxlength="14" placeholder="880412-13-5527"></label>
+            <label>Mobile phone <input asp-for="Input.Phone" required maxlength="16" placeholder="012-8123456"></label>
+            <label>Email (optional) <input asp-for="Input.Email" type="email" maxlength="120"></label>
+            <label>Address <input asp-for="Input.AddressLine" required maxlength="160"></label>
+            <label>Town
+                <select asp-for="Input.Town">
+                    @foreach (var t in Model.Towns) { <option>@t</option> }
+                </select>
+            </label>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Business and income</h2>
+        <div class="fields">
+            <label>Business name <input asp-for="Input.BusinessName" required maxlength="120"></label>
+            <label>Business type
+                <select asp-for="Input.BusinessType">
+                    @foreach (var t in Reference.BusinessTypes) { <option>@t</option> }
+                </select>
+            </label>
+            <label>SSM registration (optional) <input asp-for="Input.SsmNumber" maxlength="20" placeholder="202301012345"></label>
+            <label>Average monthly income (RM) <input asp-for="Input.MonthlyIncome" type="number" min="1" step="0.01" required></label>
+            <label>Monthly household and business expenses (RM) <input asp-for="Input.MonthlyExpenses" type="number" min="0" step="0.01" required></label>
+        </div>
+    </section>
+    <section class="panel">
+        <h2>Payout bank account</h2>
+        <div class="fields">
+            <label>Bank
+                <select asp-for="Input.BankName">
+                    @foreach (var b in Reference.Banks) { <option>@b</option> }
+                </select>
+            </label>
+            <label>Account number <input asp-for="Input.BankAccount" required maxlength="20" inputmode="numeric"></label>
+            <label>Account holder name <input asp-for="Input.BankAccountHolder" required maxlength="120"></label>
+        </div>
+    </section>
+    <div class="actions"><button type="submit">Save borrower</button><a class="button secondary" href="/Borrowers">Cancel</a></div>
+</form>

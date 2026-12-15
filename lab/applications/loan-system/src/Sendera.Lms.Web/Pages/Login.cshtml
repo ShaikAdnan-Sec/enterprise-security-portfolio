@@ -1,0 +1,21 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+<section class="login">
+    <div class="brand"><img src="~/img/mark.svg" alt="" width="34" height="34"><span>Sendera <b>LMS</b></span></div>
+    <h1>Sign in</h1>
+    <p class="lead">Use your Sendera username, for example <code>jtan</code>.</p>
+    @if (Model.Error is not null)
+    {
+        <div class="flash bad" role="alert">@Model.Error</div>
+    }
+    <form method="post" class="stack">
+        <input type="hidden" asp-for="ReturnUrl">
+        <label>Username <input asp-for="Username" autocomplete="username" autofocus required maxlength="64"></label>
+        <label>Password <input asp-for="Password" type="password" autocomplete="current-password" required maxlength="128"></label>
+        <button type="submit">Sign in</button>
+    </form>
+    <footer>Authorised Sendera Microlend staff only. Activity is recorded.</footer>
+</section>

@@ -1,0 +1,91 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var f = Model.Figures;
+}
+<div class="head">
+    <div>
+        <h1>Selamat datang, @Model.FirstName</h1>
+        <p class="lead">@(Model.Scope is null ? "All branches" : Model.Scope) · @Format.Date(Model.Today)</p>
+    </div>
+    <div class="actions">
+        @if (Model.Is(Roles.LoanOfficer))
+        {
+            <a class="button" href="/Borrowers/New">New borrower</a>
+        }
+        @if (Model.Is(Roles.Finance))
+        {
+            <a class="button" href="/Disbursements">Disbursement queue</a>
+        }
+        @if (Model.Is(Roles.Collections))
+        {
+            <a class="button" href="/Collections">Arrears worklist</a>
+        }
+    </div>
+</div>
+@if (f is not null)
+{
+    <section class="tiles">
+        <div class="tile"><div class="label">Active loans</div><div class="value">@f.ActiveLoans.ToString("N0")</div></div>
+        <div class="tile"><div class="label">Outstanding principal</div><div class="value">@Format.Money(f.OutstandingPrincipal)</div></div>
+        <div class="tile"><div class="label">Portfolio at risk (30+ days)</div><div class="value @(f.Par30 > 8 ? "bad" : "")">@Format.Percent(f.Par30)</div></div>
+        <div class="tile"><div class="label">Disbursed this month</div><div class="value">@Format.Money(f.DisbursedThisMonth)</div></div>
+        <div class="tile"><div class="label">Applications in progress</div><div class="value">@f.Pipeline</div></div>
+        <div class="tile"><div class="label">Awaiting decision</div><div class="value">@f.AwaitingDecision</div></div>
+        <div class="tile"><div class="label">Awaiting disbursement</div><div class="value">@f.AwaitingDisbursement</div></div>
+        <div class="tile"><div class="label">Instalments due in 7 days</div><div class="value">@f.DueThisWeek</div></div>
+    </section>
+    <section class="grid two">
+        <div class="panel">
+            <h2>Work for you</h2>
+            <ul>
+                @if (Model.Is(Roles.LoanOfficer))
+                {
+                    <li><a href="/Loans?status=Draft">Drafts to complete and submit</a></li>
+                    <li><a href="/Loans?status=Submitted">Fast-track applications waiting for a branch decision</a></li>
+                }
+                @if (Model.Is(Roles.CreditAssessor, Roles.CreditManager))
+                {
+                    <li><a href="/Loans?status=Submitted">Applications waiting for assessment</a></li>
+                    <li><a href="/Loans?status=Assessed">Assessed applications waiting for approval</a></li>
+                }
+                @if (Model.Is(Roles.Finance))
+                {
+                    <li><a href="/Disbursements">Approved loans to disburse</a></li>
+                    <li><a href="/Loans?status=Active">Post repayments against active loans</a></li>
+                }
+                @if (Model.Is(Roles.Collections, Roles.CustomerService))
+                {
+                    <li><a href="/Collections">Borrowers in arrears</a></li>
+                }
+                <li><a href="/Borrowers">Find a borrower</a></li>
+            </ul>
+        </div>
+        <div class="panel">
+            <h2>Products</h2>
+            <table>
+                <thead><tr><th>Product</th><th class="num">Flat rate</th><th class="num">Amount</th><th class="num">Term</th></tr></thead>
+                <tbody>
+                @foreach (var p in Catalogue.All)
+                {
+                    <tr><td><b>@p.Name</b><br><span class="note">@p.Description</span></td><td class="num">@p.AnnualFlatRate.ToString("0.0")%</td><td class="num">@Format.Money(p.MinAmount) – @Format.Money(p.MaxAmount)</td><td class="num">@p.MinTermMonths–@p.MaxTermMonths mo</td></tr>
+                }
+                </tbody>
+            </table>
+            <p class="note">Rates are flat per year and within the Moneylenders Act caps of 18% unsecured and 12% secured. Fast-track applies to unsecured loans up to RM 5,000.</p>
+        </div>
+    </section>
+}
+else
+{
+    <section class="grid two">
+        <div class="panel">
+            <h2>Administration</h2>
+            <ul>
+                <li><a href="/Admin/Users">Manage user accounts</a></li>
+                <li><a href="/Admin/Audit">Review the audit trail</a></li>
+            </ul>
+        </div>
+    </section>
+}

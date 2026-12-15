@@ -1,0 +1,71 @@
+@inject CurrentUser Me
+@{
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var path = Context.Request.Path.Value ?? "/";
+    string Nav(string prefix) => (prefix == "/" ? path == "/" : path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
+    var lending = Me.Is(Roles.LoanOfficer, Roles.CreditAssessor, Roles.CreditManager, Roles.Collections, Roles.Finance, Roles.CustomerService);
+}
+<!DOCTYPE html>
+<html lang="en-MY">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@(ViewData["Title"] is string t ? t + " · " : "")Sendera LMS</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+    <link rel="icon" href="~/img/mark.svg" type="image/svg+xml">
+</head>
+<body class="@(signedIn ? "app" : "bare")">
+@if (signedIn)
+{
+    <header class="topbar">
+        <a class="brand" href="/"><img src="~/img/mark.svg" alt="" width="28" height="28"><span>Sendera <b>LMS</b></span></a>
+        <div class="who">
+            <span class="name">@Me.DisplayName</span>
+            <span class="meta">@Roles.Display(Me.Role) · @(Me.AllBranches ? "All branches" : Me.Branch)</span>
+        </div>
+        <form method="post" asp-page="/Logout" class="inline"><button type="submit" class="link">Sign out</button></form>
+    </header>
+    <nav class="side">
+        <a class="@Nav("/")" href="/">Dashboard</a>
+        @if (lending)
+        {
+            <a class="@Nav("/Borrowers")" href="/Borrowers">Borrowers</a>
+            <a class="@Nav("/Loans")" href="/Loans">Loans</a>
+        }
+        @if (Me.Is(Roles.Finance))
+        {
+            <a class="@Nav("/Disbursements")" href="/Disbursements">Disbursements</a>
+        }
+        @if (Me.Is(Roles.LoanOfficer, Roles.CreditAssessor, Roles.CreditManager, Roles.Collections, Roles.CustomerService))
+        {
+            <a class="@Nav("/Collections")" href="/Collections">Collections</a>
+        }
+        @if (Me.Is(Roles.LoanOfficer, Roles.CreditAssessor, Roles.CreditManager, Roles.Collections, Roles.Finance))
+        {
+            <a class="@Nav("/Reports")" href="/Reports">Reports</a>
+        }
+        @if (Me.Is(Roles.Administrator))
+        {
+            <a class="@Nav("/Admin/Users")" href="/Admin/Users">Users</a>
+        }
+        @if (Me.Is(Roles.Administrator, Roles.CreditManager))
+        {
+            <a class="@Nav("/Admin/Audit")" href="/Admin/Audit">Audit trail</a>
+        }
+        <a class="@Nav("/ChangePassword")" href="/ChangePassword">Change password</a>
+        <div class="version">Lupar LoanDesk 7.4.2<br>Licensed to Sendera Microlend Sdn Bhd</div>
+    </nav>
+}
+<main class="@(signedIn ? "content" : "centre")">
+    @if (TempData["Flash"] is string flash)
+    {
+        <div class="flash ok" role="status">@flash</div>
+    }
+    @if (TempData["FlashError"] is string flashError)
+    {
+        <div class="flash bad" role="alert">@flashError</div>
+    }
+    @RenderBody()
+</main>
+</body>
+</html>
