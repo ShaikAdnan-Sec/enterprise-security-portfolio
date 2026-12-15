@@ -20,12 +20,12 @@ jobs:
       - run: python tools/build_site.py
       - run: zensical build --strict --config-file mkdocs.yml
       - uses: actions/upload-pages-artifact@v5
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !github.event.repository.private
         with:
           path: build/site
 
   deploy:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && !github.event.repository.private
     needs: build
     runs-on: ubuntu-latest
     permissions:
