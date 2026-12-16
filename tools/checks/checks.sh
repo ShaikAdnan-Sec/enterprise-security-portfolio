@@ -9,6 +9,7 @@ git clone --quiet --no-hardlinks /source "$work" || exit 2
 if [ "$SOURCE" = working ]; then
   git -C /source ls-files -z --deleted | (cd "$work" && xargs -0 -r rm -f)
   git -C /source ls-files -z --cached --others --exclude-standard --exclude=.terraform.lock.hcl | (cd /source && tar --null --ignore-failed-read -cf - -T - 2>/dev/null) | tar -xf - -C "$work"
+  git -C "$work" add --all && (cd "$work" && git ls-files -z | xargs -0 rm -f && git checkout-index --all) || exit 2
 fi
 cd "$work" || exit 2
 
