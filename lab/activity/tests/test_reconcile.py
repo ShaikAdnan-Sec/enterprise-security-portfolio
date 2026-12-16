@@ -27,9 +27,9 @@ FILE_PLAN = [{"id": "d-3", "account": "Mei.Tan", "files": [
 FILE_EVENTS = [
     {"id": 4624, "account": "mei.tan", "logon_type": 2},
     {"id": 5140, "account": "mei.tan", "share": "FS-ORV-FIN"},
-    {"id": 4663, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1},
-    {"id": 4663, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables\\Invoice Register 2026-12.csv", "access": 4},
-    {"id": 4663, "account": "RUNNER$", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1}]
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables\\Invoice Register 2026-12.csv", "access": 4},
+    {"id": 5145, "account": "RUNNER$", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1}]
 
 
 @pytest.fixture
@@ -101,8 +101,8 @@ def test_activity_nobody_scheduled_fails(loan, office, capsys):
 
 
 @pytest.mark.parametrize("extra", [
-    {"id": 4663, "account": "mei.tan", "share": "FS-ORV-HRM", "path": "Payroll\\Payroll Changes 2026-12.csv", "access": 1},
-    {"id": 4663, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 2},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-HRM", "path": "Payroll\\Payroll Changes 2026-12.csv", "access": 1},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 2},
     {"id": 5140, "account": "intruder", "share": "FS-ORV-FIN"},
 ])
 def test_unscheduled_file_activity_fails(files, extra):

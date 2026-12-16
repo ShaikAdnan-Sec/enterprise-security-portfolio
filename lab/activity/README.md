@@ -2,7 +2,7 @@
 
 !!! abstract "What this demonstrates"
     - **Skills:** user behaviour modelling, Windows security auditing, PowerShell, TypeScript and Playwright automation, telemetry validation, Python testing
-    - **Standards:** CIS Controls v8.1 safeguards 8.2, 8.5 and 8.12 (audit log collection, detail and service provider logs); Windows events 4624, 4663 and 5140; MITRE ATT&CK data sources Logon Session, File and Network Share
+    - **Standards:** CIS Controls v8.1 safeguards 8.2, 8.5 and 8.12 (audit log collection, detail and service provider logs); Windows events 4624, 5140 and 5145; MITRE ATT&CK data sources Logon Session, File and Network Share
     - **Evidence:** [schedule](schedule.py), [model](model.yaml), [Windows agent](agents/windows/Start-PlannedSession.ps1), [browser agent](agents/browser/run.ts), [reconciliation](reconcile.py), [reference day](SUMMARY.md)
 
 Detection work needs ordinary activity to hide in. A log that contains only attacks proves nothing, and neither does a file of invented log lines. Here the [synthetic workforce](../population/README.md) gets a working day, agents carry that day out on real systems, and the logs are written by Windows and by the applications themselves.
@@ -53,7 +53,7 @@ The agents refuse to run outside the lab. The Windows agent needs a marker file 
 
 | System | Evidence used | The run fails if |
 |---|---|---|
-| Windows file server | Security log: 4624 logons, 5140 share access, 4663 file access | A scheduled logon, share access, read or write is missing, or anyone touched a share or file that was not scheduled for them |
+| Windows file server | Security log: 4624 logons, 5140 share access, 5145 access to each file over the share | A scheduled logon, share access, read or write is missing, or anyone touched a share or file that was not scheduled for them |
 | Loan system | Its sign-in log and SQL Server audit trail | Any count per person and event differs, or an unscheduled person appears |
 | Back office | Its structured log | The same |
 

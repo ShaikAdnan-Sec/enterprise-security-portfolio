@@ -79,7 +79,7 @@ def compare_applications(expected, seen):
 def file_touches(events):
     reads, writes = set(), set()
     for event in events:
-        if event["id"] == 4663 and not event["account"].endswith("$"):
+        if event["id"] == 5145 and not event["account"].endswith("$"):
             key = (event["account"].lower(), event["share"], event["path"].replace("\\", "/"))
             if event["access"] & READ_DATA:
                 reads.add(key)
@@ -101,8 +101,8 @@ def compare_files(sessions, events):
     planned = planned_reads | planned_writes
     problems = [f"{a}: no interactive logon (4624 type 2)" for a in people if (a, 2) not in logons]
     problems += [f"{a}: no share access (5140) for {s}" for a, s in {(a, s) for a, s, _ in planned} - shares]
-    problems += [f"{a}: no read of {s}/{p} (4663)" for a, s, p in planned_reads - reads]
-    problems += [f"{a}: no write to {s}/{p} (4663)" for a, s, p in planned_writes - writes]
+    problems += [f"{a}: no read of {s}/{p} (5145)" for a, s, p in planned_reads - reads]
+    problems += [f"{a}: no write to {s}/{p} (5145)" for a, s, p in planned_writes - writes]
     problems += [f"{a}: unscheduled write to {s}/{p}" for a, s, p in writes - planned_writes]
     problems += [f"{a}: unscheduled access to {s}/{p}" for a, s, p in (reads | writes) - planned]
     problems += [f"{a}: used a share without being scheduled" for a in {a for a, _ in shares} - people]
@@ -139,15 +139,15 @@ def files_report(sessions, events):
     interactive = {e["account"].lower() for e in mine if e["id"] == 4624 and e["logon_type"] == 2}
     planned_reads, planned_writes = planned_files(sessions, "read"), planned_files(sessions, "write")
     rows = [("People with an interactive logon (4624 type 2)", len(people), len(interactive)),
-            ("Files read, per person (4663)", len(planned_reads), len(reads & planned_reads)),
-            ("Files written, per person (4663)", len(planned_writes), len(writes & planned_writes))]
+            ("Files read, per person (5145)", len(planned_reads), len(reads & planned_reads)),
+            ("Files written, per person (5145)", len(planned_writes), len(writes & planned_writes))]
     planned = {(a, s) for a, s, _ in planned_reads | planned_writes}
     shares = {(e["account"].lower(), e["share"]) for e in mine if e["id"] == 5140}
     rows.insert(1, ("Shares opened, per person (5140)", len(planned), len(shares & planned)))
     count = collections.Counter(e["id"] for e in mine)
     return table("Windows file server", rows) + (
         f"\nRaw events from these people: {count[4624]:,} logons (4624), {count[5140]:,} share accesses (5140) and "
-        f"{count[4663]:,} file accesses (4663). Windows records several events for one file operation.\n")
+        f"{count[5145]:,} file accesses (5145). Windows records several events for one file operation.\n")
 
 
 def parse_args(argv):
