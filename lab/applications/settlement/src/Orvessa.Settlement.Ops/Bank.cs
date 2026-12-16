@@ -6,16 +6,19 @@ using Orvessa.Settlement.Domain;
 
 namespace Orvessa.Settlement.Ops;
 
+public sealed record BankPass(int Answered, int Failed);
+
 public sealed record ExecutedFile(string Sha256, string Report, string Signature);
 
 public sealed class Bank(FileStore files, FileStore ledger, IFileSigner signer, IFileVerifier customer)
 {
     public const string ClosedAccountEnding = "404";
 
-    public async Task<int> ProcessAsync(DateTime nowUtc, CancellationToken ct = default)
+    public async Task<BankPass> ProcessAsync(DateTime nowUtc, CancellationToken ct = default)
     {
         var answered = (await files.ListAsync("bank-status", ct)).ToHashSet(StringComparer.Ordinal);
         var processed = 0;
+        var failed = 0;
         foreach (var path in (await files.ListAsync("payments", ct)).Where(p => p.EndsWith(".xml", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var name = path["payments/".Length..];
@@ -24,13 +27,18 @@ public sealed class Bank(FileStore files, FileStore ledger, IFileSigner signer, 
             {
                 if (await AnswerAsync(path, name, nowUtc, ct)) processed++;
             }
+            catch (SettlementException e)
+            {
+                await RefuseAsync(name, $"file cannot be used: {e.Message}", ct);
+            }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                failed++;
                 await Console.Error.WriteLineAsync($"bank could not finish {name}: {e.GetType().Name} {e.Message}");
             }
         }
 
-        return processed;
+        return new BankPass(processed, failed);
     }
 
     public static PaymentOutcome Decide(PaymentInstruction payment)

@@ -57,6 +57,7 @@ public sealed class BatchRow
     public string Fingerprint { get; init; } = "";
     public decimal PayoutTotal { get; init; }
     public int Payments { get; init; }
+    public int RateRevision { get; init; }
     public string PreparedBy { get; init; } = "";
     public string PreparedById { get; init; } = "";
     public DateTime PreparedAt { get; init; }

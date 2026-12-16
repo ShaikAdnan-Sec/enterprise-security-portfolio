@@ -16,9 +16,31 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
     {
         await using var conn = await db.OpenAsync();
         var imported = (await conn.QueryAsync<DateOnly>("SELECT business_date FROM stl.capture_files")).ToHashSet();
-        return (await files.ListAsync("captures"))
-            .Select(path => CaptureFiles.TryDate(path, out var date) ? date : (DateOnly?)null)
-            .OfType<DateOnly>().Where(d => !imported.Contains(d)).Order().ToList();
+        var setAside = (await conn.QueryAsync<(DateOnly Date, string Version)>("SELECT business_date, file_version FROM stl.set_aside_files")).ToHashSet();
+        var waiting = new List<DateOnly>();
+        foreach (var path in await files.ListAsync("captures"))
+        {
+            if (!CaptureFiles.TryDate(path, out var date) || imported.Contains(date) || (imported.Count > 0 && date < imported.Min())) continue;
+            if (setAside.Any(s => s.Date == date) && await files.VersionAsync(path) is { } version && setAside.Contains((date, version))) continue;
+            waiting.Add(date);
+        }
+
+        return waiting.Order().ToList();
+    }
+
+    public async Task<int> SetAsideAsync(DateOnly date, string? reason, Actor actor)
+    {
+        var stated = RequireReason(reason, "Give a reason of up to 200 characters");
+        var path = CaptureFiles.NameFor(date);
+        var version = await files.VersionAsync(path) ?? throw new SettlementException($"There is no capture file for {date:yyyy-MM-dd}");
+        if (!(await WaitingCapturesAsync()).Contains(date)) throw new SettlementException("That file is not waiting");
+        return await db.ExclusiveAsync(async (conn, tx) =>
+        {
+            await conn.ExecuteAsync("INSERT INTO stl.set_aside_files (business_date, file_version, reason, set_aside_by, set_aside_at) VALUES (@date, @version, @stated, @by, @now)",
+                new { date, version, stated, by = actor.Name, now = Now }, tx);
+            await AuditAsync(conn, tx, actor, "captures.set_aside", path, new { reason = stated, version });
+            return 1;
+        });
     }
 
     public async Task<int> ImportCapturesAsync(DateOnly date, Actor actor)
@@ -40,6 +62,8 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
         {
             if (await CountAsync(conn, tx, "stl.capture_files WHERE business_date = @date", new { date }) > 0)
                 throw new SettlementException("That business date is already imported");
+            if (await CountAsync(conn, tx, "stl.capture_files HAVING MIN(business_date) > @date", new { date }) > 0)
+                throw new SettlementException("That business date is before settlement began");
             var known = (await conn.QueryAsync<string>("SELECT code FROM stl.merchants", transaction: tx)).ToHashSet(StringComparer.Ordinal);
             if (file.Lines.FirstOrDefault(l => !known.Contains(l.MerchantCode)) is { } stranger)
                 throw new SettlementException($"Merchant {stranger.MerchantCode} is not registered");
@@ -93,13 +117,13 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
             AND NOT EXISTS (SELECT 1 FROM stl.batches b WHERE b.business_date = f.business_date AND b.status <> 'Refused')
             """, new { date }) > 0)
             throw new SettlementException("Settle the earlier business dates first");
-        if (waiting.Any(w => w < date)) throw new SettlementException("Import the earlier capture files first");
+        if (waiting.Any(w => w < date)) throw new SettlementException("Import the earlier capture files first, or have finance set them aside");
 
         var items = await ComputeAsync(conn, tx, date);
         var total = items.Sum(i => i.PayoutEur);
         var id = await conn.ExecuteScalarAsync<int>("""
-            INSERT INTO stl.batches (business_date, status, fingerprint, payout_total, payments, prepared_by, prepared_by_id, prepared_at)
-            OUTPUT INSERTED.id VALUES (@date, 'Prepared', @fingerprint, @total, @payments, @by, @byId, @now)
+            INSERT INTO stl.batches (business_date, status, fingerprint, payout_total, payments, rate_revision, prepared_by, prepared_by_id, prepared_at)
+            OUTPUT INSERTED.id VALUES (@date, 'Prepared', @fingerprint, @total, @payments, (SELECT MAX(revision) FROM stl.rates WHERE business_date = @date), @by, @byId, @now)
             """, new { date, fingerprint = Netting.Fingerprint(items), total, payments = items.Count(i => i.PayoutEur > 0), by = actor.Name, byId = actor.Id, now = Now }, tx);
         await conn.ExecuteAsync("""
             INSERT INTO stl.batch_items (batch_id, merchant_code, merchant_name, country, iban, on_hold, sales, sales_eur, refunds_eur, chargebacks_eur, fees_eur, opening_balance, payout_eur)

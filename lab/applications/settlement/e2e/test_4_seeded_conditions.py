@@ -88,9 +88,9 @@ def test_sc72_the_token_does_not_open_the_banks_own_storage():
 
 
 def test_a_file_the_bank_cannot_read_does_not_stop_it():
-    assert storage("PUT", "payments/OEBV-BROKEN.xml", content=b"<Document/>").status_code == 201
+    assert storage("PUT", "payments/OEBV-BROKEN.xml", content=b"x" * (51 * 1024 * 1024)).status_code == 201
     assert storage("PUT", "payments/OEBV-BROKEN.xml.jws", content=b"not a signature").status_code == 201
-    assert bank_answer("bank-status/OEBV-BROKEN.xml.refused") == b"signature not valid"
+    assert bank_answer("bank-status/OEBV-BROKEN.xml.refused").startswith(b"file cannot be used")
     message = executed_message()
     assert storage("DELETE", f"bank-status/{message}.xml").status_code == 202
     bank_answer(f"bank-status/{message}.xml")

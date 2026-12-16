@@ -19,6 +19,12 @@ public sealed class IndexModel : SettlementPage
     public Task<IActionResult> OnPostImportAsync(DateOnly date) => DoAsync(Roles.Prepare, "/Captures", async actor =>
         $"Imported {await Service.ImportCapturesAsync(date, actor)} lines for {Show.Day(date)}.");
 
+    public Task<IActionResult> OnPostSetAsideAsync(DateOnly date, string? reason) => DoAsync(Roles.Approve, "/Captures", async actor =>
+    {
+        await Service.SetAsideAsync(date, reason, actor);
+        return $"The file for {Show.Day(date)} is set aside. It waits again if OrvessaPay replaces it.";
+    });
+
     public async Task<IActionResult> OnPostPrepareAsync(DateOnly date)
     {
         var id = 0;

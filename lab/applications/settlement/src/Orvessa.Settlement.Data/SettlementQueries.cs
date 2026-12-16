@@ -4,7 +4,7 @@ namespace Orvessa.Settlement.Data;
 
 public sealed class SettlementQueries(Db db)
 {
-    private const string BatchColumns = "id, business_date, status, fingerprint, payout_total, payments, prepared_by, prepared_by_id, prepared_at, decided_by, decided_at, note, message_id, released_at, completed_at";
+    private const string BatchColumns = "id, business_date, status, fingerprint, payout_total, payments, rate_revision, prepared_by, prepared_by_id, prepared_at, decided_by, decided_at, note, message_id, released_at, completed_at";
 
     private const string MerchantSelect = """
         SELECT m.code, m.name, m.country, m.iban, m.fee_bps, m.fee_per_sale, m.on_hold, m.hold_reason,
@@ -29,8 +29,8 @@ public sealed class SettlementQueries(Db db)
     public Task<IReadOnlyList<RateRow>> RatesAsync() => ListAsync<RateRow>(
         "SELECT TOP 40 business_date, currency, eur_per_unit, entered_by, revision FROM stl.current_rates ORDER BY business_date DESC, currency");
 
-    public Task<IReadOnlyList<RateRow>> RatesForAsync(DateOnly date) => ListAsync<RateRow>(
-        "SELECT business_date, currency, eur_per_unit, entered_by, revision FROM stl.current_rates WHERE business_date = @date ORDER BY currency", new { date });
+    public Task<IReadOnlyList<RateRow>> RatesForAsync(DateOnly date, int revision) => ListAsync<RateRow>(
+        "SELECT business_date, currency, eur_per_unit, entered_by, revision FROM stl.rates WHERE business_date = @date AND revision = @revision ORDER BY currency", new { date, revision });
 
     public Task<IReadOnlyList<CaptureFileRow>> CaptureFilesAsync() => ListAsync<CaptureFileRow>("""
         SELECT TOP 60 f.business_date, f.sha256, f.lines, f.imported_by, f.imported_at,

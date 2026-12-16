@@ -20,6 +20,7 @@ RUNNER_RULE = "github-runner"
 LOAD_MINUTES = 45
 BACKEND_REGION = "ap-southeast-5"
 STATE = "azure/zone-d.tfstate"
+WAITING_STEP = "Let a build that is under way finish"
 PUBLISHED = "published"
 MANAGEMENT = "https://management.azure.com"
 HEADLINE = re.compile(r"^[\s│╷╵]*Error: (.+)")
@@ -88,6 +89,8 @@ def explain(output):
     for line in output.splitlines():
         if match := HEADLINE.match(line):
             reasons = [next(filter(None, groups)) for groups in REASON.findall(match[1])]
+            if "already exists" in match[1].lower():
+                reasons.append("already exists")
             known = match[1].strip() if match[1].strip() in TERRAFORMS_OWN else " ".join(dict.fromkeys(reasons))
             found.append(known or "no known reason")
         elif (match := LOCATION.match(line)) and found:
@@ -128,15 +131,70 @@ def init():
 
 def apply(variables):
     init()
-    unsaved = HERE / "errored.tfstate"
-    try:
-        quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
-    finally:
-        if unsaved.exists():
-            quiet_terraform(["state", "push", str(unsaved)], "Saving the state after a failed save")
-            unsaved.unlink()
-            print("The state was saved on the second attempt")
+    quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
     print("Zone D is built")
+
+
+def save_state():
+    unsaved = HERE / "errored.tfstate"
+    if not unsaved.exists():
+        print("Terraform saved its state itself")
+        return
+    init()
+    quiet_terraform(["state", "push", str(unsaved)], "Saving the state after a failed save")
+    unsaved.unlink()
+    print("The state was saved on the second attempt")
+
+
+def github(path):
+    result = call(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"])
+    if result.returncode != 0:
+        raise SwitchError("GitHub did not answer")
+    return json.loads(result.stdout)
+
+
+def unfinished_jobs(workflow, name):
+    runs = [run for run in github(f"workflows/{workflow}/runs?per_page=20")["workflow_runs"] if run["status"] != "completed"]
+    jobs = [job for run in runs for job in github(f"runs/{run['id']}/jobs")["jobs"]]
+    return [job for job in jobs if job["name"].endswith(name) and job["status"] == "in_progress"]
+
+
+def building():
+    return bool(unfinished_jobs("zone-d.yml", "on"))
+
+
+def removing():
+    steps = [step for job in unfinished_jobs("zone-d-off.yml", "off") for step in job.get("steps", [])]
+    return any(step["name"] == WAITING_STEP and step["status"] == "completed" for step in steps)
+
+
+def wait_for(condition, minutes, wait=60):
+    deadline = time.monotonic() + minutes * 60
+    while time.monotonic() < deadline:
+        try:
+            if not condition():
+                return True
+            print("waiting for the other workflow")
+        except SwitchError as error:
+            print(f"{error}; asking again")
+        time.sleep(wait)
+    return False
+
+
+def wait_before(action):
+    if action == "off":
+        if not wait_for(building, 125):
+            print("Switching off without waiting any longer")
+    elif not wait_for(removing, 60):
+        raise SwitchError("A switch-off has not finished; run this again later")
+
+
+def started(run):
+    try:
+        jobs = [job for job in github(f"runs/{run}/jobs")["jobs"] if job["name"] == "on"]
+        return any(job.get("steps") for job in jobs)
+    except SwitchError:
+        return True
 
 
 def azure(arguments):
@@ -305,6 +363,11 @@ def main(argv=None):
     variables.add_argument("--out", required=True)
     build = sub.add_parser("apply", help="Build Zone D; Terraform's own output is never shown")
     build.add_argument("--variables", required=True)
+    sub.add_parser("save-state", help="Save the state Terraform could not save, with fresh credentials")
+    waiting = sub.add_parser("wait", help="Before switching on or off, let the opposite workflow finish what it is doing")
+    waiting.add_argument("before", choices=["on", "off"])
+    start = sub.add_parser("started", help="Say whether the build job of a workflow run ever began")
+    start.add_argument("--run", required=True)
     access = sub.add_parser("access", help="Let the runner reach storage and the applications, and take that away again")
     access.add_argument("action", choices=["open", "close"])
     access.add_argument("--address", required=True)
@@ -317,6 +380,12 @@ def main(argv=None):
             write_variables(args.selection, args.out, os.environ.get("LAB_ALLOWLIST", ""))
         elif args.command == "apply":
             apply(args.variables)
+        elif args.command == "save-state":
+            save_state()
+        elif args.command == "wait":
+            wait_before(args.before)
+        elif args.command == "started":
+            print(f"on={'true' if started(args.run) else 'false'}")
         elif args.command == "access":
             (open_access if args.action == "open" else close_access)(os.environ["ARM_SUBSCRIPTION_ID"], args.address)
         elif args.command == "load":

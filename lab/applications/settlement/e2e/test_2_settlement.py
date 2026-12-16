@@ -130,8 +130,10 @@ def test_a_batch_waits_for_its_rates(signed_in):
     assert "finance must refuse it" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2101", "sgd": "0.6702"})
     assert "Refused" in controller.act(f"/Batches/{batch}?handler=Refuse", {"note": "Ringgit rate mistyped"}, f"/Batches/{batch}")
     wrong = query("SELECT SUM(sales_eur) FROM stl.batch_items WHERE batch_id = %s", (batch,))[0][0]
+    assert "0.290100" in controller.get(f"/Batches/{batch}").text
     assert "Rates replaced" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2101", "sgd": "0.6702"})
     assert query("SELECT revision, eur_per_unit FROM stl.rates WHERE business_date = %s AND currency = 'MYR' ORDER BY revision", (day,)) == [(1, Decimal("0.290100")), (2, Decimal("0.210100"))]
+    assert "0.290100" in controller.get(f"/Batches/{batch}").text
     batch = prepare(operator, day)
     assert query("SELECT SUM(sales_eur) FROM stl.batch_items WHERE batch_id = %s", (batch,))[0][0] < wrong
     assert "signed payment file" in controller.act(f"/Batches/{batch}?handler=Approve", {"fingerprint": fingerprint(controller, batch)}, f"/Batches/{batch}")
@@ -145,6 +147,29 @@ def test_bad_capture_files_are_refused_and_recorded(signed_in):
     storage("PUT", f"captures/{day}.csv", content=unbalanced)
     assert "does not agree" in operator.act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
     assert query("SELECT COUNT(*) FROM stl.audit_log WHERE action = 'captures.refused' AND entity = %s", (f"captures/{day}.csv",))[0][0] == 1
+    storage("DELETE", f"captures/{day}.csv")
+
+
+def test_a_file_that_cannot_be_imported_is_set_aside_by_finance(signed_in):
+    operator, controller = signed_in(PREPARE), signed_in(APPROVE)
+    first = query("SELECT MIN(business_date) FROM stl.capture_files")[0][0]
+    gap = next(d for d in (first + dt.timedelta(days=n) for n in range(1, 10)) if d.weekday() == 5)
+    storage("PUT", f"captures/{gap}.csv", content=b"H,ORVESSAPAY\n")
+    assert gap in open_days()
+    assert "AccessDenied" in operator.post("/Captures?handler=SetAside", {"date": gap.isoformat(), "reason": "x"}, "/Captures").headers["location"]
+    assert "set aside" in controller.act("/Captures?handler=SetAside", {"date": gap.isoformat(), "reason": "Not a settlement day"}, "/Captures")
+    assert f'value="{gap}"' not in controller.get("/Captures").text
+    storage("PUT", f"captures/{gap}.csv", content=capture_file(gap, [("EU00001", "SALE", "MYR", "10.00")]))
+    assert f'value="{gap}"' in controller.get("/Captures").text
+    storage("DELETE", f"captures/{gap}.csv")
+
+
+def test_a_day_before_settlement_began_is_refused_and_holds_nothing_up(signed_in):
+    day = dt.date(2025, 1, 3)
+    storage("PUT", f"captures/{day}.csv", content=capture_file(day, [("EU00001", "SALE", "MYR", "10.00")], start=8_000_000))
+    page = signed_in(PREPARE).get("/Captures").text
+    assert f'value="{day}"' not in page
+    assert "before settlement began" in signed_in(PREPARE).act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
     storage("DELETE", f"captures/{day}.csv")
 
 

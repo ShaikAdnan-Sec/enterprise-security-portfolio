@@ -45,7 +45,7 @@ sequenceDiagram
 | Conversion | Each merchant's total per currency, at the day's rate, rounded half to even to the cent | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
 | Fees | A percentage of sales, a fixed amount per sale, and EUR 15 per chargeback | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
 | Payout | From EUR 10; smaller balances are carried | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
-| Order | One batch waits for approval at a time. A day cannot be prepared while an earlier one is unsettled or its file still waits in storage; a file that arrives late is settled late | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
+| Order | One batch waits for approval at a time. A day cannot be prepared while an earlier one is unsettled or its file still waits in storage; a file that arrives late is settled late. Finance can set aside a file that cannot be used, with a reason, and it waits again if it is replaced. Days before the first one settled are refused | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
 | Rates | Entered by operations; entering a day again replaces its rates until a batch uses them, every version is kept, and finance sees the rates and who entered them before approving | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
 | Approval | By someone other than the preparer. A hold, account or balance changed since preparation stops it | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs), [schema](src/Orvessa.Settlement.Data/Migrations/001_schema.sql) |
 | Account changes | Requested by operations with the confirmation given, approved by finance | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
@@ -83,7 +83,7 @@ One merchant, EU00137, has closed its account: the bank rejects every payout to 
 |---|---|---|---|
 | SC-72 | `SETTLEMENT_STORAGE_SAS_URL` in the [compose file](compose.yaml) and in [Azure](../../infrastructure/azure/zone-d/running.tf) | The service reaches storage with a token written into its configuration: account-wide, with read, write, list and delete rights, for five years. Its holder can read every merchant's bank account in past payment files, and can plant a capture file that settlement imports, because capture files carry totals but no signature | [end-to-end](e2e/test_4_seeded_conditions.py), [Terraform](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/azure/zone-d/tests/zone_d.tftest.hcl) |
 
-The token does not let its holder redirect a payment or have one paid twice. The bank refuses a file whose signature does not match or whose name is not its message number, and keeps its own record of executed messages out of the token's reach, so deleting its report only brings the same report back. Tests prove each of these. The token's holder can still delete files and delay a day. The installer and the bank reach storage with their own identities.
+The token does not let its holder redirect a payment or have one paid twice. The bank refuses a file whose signature does not match or whose name is not its message number, and keeps its own record of executed messages out of the token's reach, so deleting its report only brings the same report back. Tests prove each of these. The token's holder can still delete files, and can delay settlement by planting a file for an earlier day until finance sets it aside. The installer and the bank reach storage with their own identities.
 
 ## What is correct on purpose
 
@@ -117,7 +117,7 @@ The token does not let its holder redirect a payment or have one paid twice. The
 |---|---|
 | Unit (xUnit v3, 55 tests) | Capture files and their totals, netting to the cent, chargebacks, negative days, rounding, the fingerprint, payment files and status reports, refused document types, signatures, IBANs, TARGET days, four eyes, and the Azure database settings |
 | Tools (pytest, 12 tests) | IBAN check digits, the single closed account, balanced files for registered merchants, open days, staff roles from departments, the sign-in realm, repeatable data, closing days |
-| End to end (pytest, 57 tests) | The loaded ledger reconciled to the cent against balances, rates and the files in storage; a day from import to bank report with a hold, an account change, a corrected rate, a late day and a refused file; sign-in, sessions, headers, roles and database rights; SC-72 and its limits, with forged, copied and deleted bank files; and a forged bank report refused while the bank is stopped |
+| End to end (pytest, 59 tests) | The loaded ledger reconciled to the cent against balances, rates and the files in storage; a day from import to bank report with a hold, an account change, a corrected rate, a late day, a refused file and one set aside; sign-in, sessions, headers, roles and database rights; SC-72 and its limits, with forged, copied and deleted bank files; and a forged bank report refused while the bank is stopped |
 | Browser (Playwright, 4 runs) | Two people settle a day with no console or policy error, sign-out, and the overview on a phone |
 | Workflow | All of the above, after a load that is deliberately killed and continued, plus container, key and log checks, in [settlement.yml](../../../.github/workflows/settlement.yml) |
 

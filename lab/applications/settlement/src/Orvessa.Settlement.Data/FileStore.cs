@@ -33,6 +33,18 @@ public sealed class FileStore(BlobServiceClient service)
         return files;
     }
 
+    public async Task<string?> VersionAsync(string path, CancellationToken ct = default)
+    {
+        try
+        {
+            return (await Blob(path).GetPropertiesAsync(cancellationToken: ct)).Value.ETag.ToString("G");
+        }
+        catch (RequestFailedException e) when (e.Status == 404)
+        {
+            return null;
+        }
+    }
+
     public async Task<byte[]?> ReadAsync(string path, CancellationToken ct = default)
     {
         try

@@ -87,13 +87,7 @@ jobs:
           terraform_version: "1.17.3"
           terraform_wrapper: false
       - name: Wait for a switch-off that is under way
-        run: |
-          for _ in $(seq 60); do
-            busy="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/zone-d-off.yml/runs?status=in_progress" --jq .total_count)"
-            if [ "$busy" -eq 0 ]; then exit 0; fi
-            sleep 60
-          done
-          exit 1
+        run: python lab/infrastructure/azure/zone-d/switch.py wait on
       - name: The images are public, pinned and were built by this repository
         run: |
           owner="${GITHUB_REPOSITORY,,}"
@@ -123,6 +117,15 @@ jobs:
           rm "$RUNNER_TEMP/selection.json"
       - name: Build Zone D
         run: python lab/infrastructure/azure/zone-d/switch.py apply --variables "$RUNNER_TEMP/zone-d.tfvars.json"
+      - name: Sign in again, because the build can outlast the first session
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_D_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Save the state if Terraform could not
+        if: always()
+        run: python lab/infrastructure/azure/zone-d/switch.py save-state
       - name: Remove the variables
         if: always()
         run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/zone-d.tfvars.json"
@@ -167,9 +170,26 @@ jobs:
       - name: Say what is running
         run: echo "Zone D is on. It goes off at 23:07 Malaysia time, or earlier with the Zone D off workflow." >> "$GITHUB_STEP_SUMMARY"
 
-  off:
+  started:
     needs: "on"
     if: always() && (needs.on.result == 'failure' || needs.on.result == 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      "on": ${{ steps.ask.outputs.on }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: A build that was rejected before it began leaves a running zone alone
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 lab/infrastructure/azure/zone-d/switch.py started --run "$GITHUB_RUN_ID" | tee -a "$GITHUB_OUTPUT"
+
+  off:
+    needs: started
+    if: always() && needs.started.outputs.on == 'true'
     permissions:
       actions: read
       contents: read

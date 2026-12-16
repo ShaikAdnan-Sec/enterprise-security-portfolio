@@ -31,15 +31,7 @@ jobs:
       - name: Let a build that is under way finish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          for _ in $(seq 125); do
-            busy=""
-            for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/zone-d.yml/runs?per_page=20" --jq '.workflow_runs[] | select(.status != "completed") | .id'); do
-              busy+="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "on" and .status == "in_progress") | .id')"
-            done
-            if [ -z "$busy" ]; then exit 0; fi
-            sleep 60
-          done
+        run: python3 lab/infrastructure/azure/zone-d/switch.py wait off
       - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_OFF_CLIENT_ID }}

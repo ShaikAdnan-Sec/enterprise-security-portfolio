@@ -45,14 +45,14 @@ flowchart LR
 
 ## Switching on and off
 
-Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which requires a reviewer. **Zone D off** runs on request, after a failed or cancelled build, and every night at 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended. They are separate so that a build nobody approved can never hold up the nightly switch-off; off waits only for a build that is really running.
+Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which requires a reviewer. **Zone D off** runs on request, after a failed or cancelled build, and every night at 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended. They are separate so that a build nobody approved can never hold up the nightly switch-off; off waits only for a build that is really running, at most two hours, and on waits only for a switch-off that has begun deleting, so they cannot wait for each other. Rejecting a build before it begins leaves a running zone alone.
 
 | Step of on | What it ensures |
 |---|---|
 | Approval | The environment has a required reviewer, the switch-off environment accepts `main` only, a draw is sealed and the accounts are configured |
 | Images | Both are public, resolved to a digest, and carry an attestation from the settlement workflow on `main` |
 | Draw | The [sealed draw](../../../seeding/README.md) is read through the reader role and turned into a variables file outside the repository |
-| Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state that could not be saved is saved again |
+| Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state Terraform could not save is saved afterwards with fresh credentials |
 | Load | The runner's own address is let in, 30 days of synthetic captures are published once and marked complete last, and the installer creates the schema and settles the first 25 days. On later builds it finds the work done |
 | Live tests | [check_open.py](live/check_open.py) while the runner is let in, then its access is removed and [check_closed.py](live/check_closed.py) must be refused |
 

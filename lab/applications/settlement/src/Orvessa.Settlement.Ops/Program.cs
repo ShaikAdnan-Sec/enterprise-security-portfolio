@@ -36,8 +36,8 @@ switch (args)
                 {
                     if (!opened) await OpsSettings.BankLedger().EnsureContainersAsync(["ledger"], ct);
                     opened = true;
-                    await bank.ProcessAsync(DateTime.UtcNow, ct);
-                    progress("ready");
+                    var pass = await bank.ProcessAsync(DateTime.UtcNow, ct);
+                    progress(pass.Failed == 0 ? "ready" : "retrying");
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

@@ -48,6 +48,14 @@ CREATE TABLE stl.capture_files (
     imported_by nvarchar(128) NOT NULL,
     imported_at datetime2(0) NOT NULL
 );
+CREATE TABLE stl.set_aside_files (
+    business_date date NOT NULL,
+    file_version varchar(64) NOT NULL,
+    reason nvarchar(200) NOT NULL,
+    set_aside_by nvarchar(128) NOT NULL,
+    set_aside_at datetime2(0) NOT NULL,
+    CONSTRAINT pk_set_aside_files PRIMARY KEY (business_date, file_version)
+);
 CREATE TABLE stl.captures (
     reference varchar(17) NOT NULL CONSTRAINT pk_captures PRIMARY KEY,
     business_date date NOT NULL CONSTRAINT fk_captures_file REFERENCES stl.capture_files (business_date),
@@ -64,6 +72,7 @@ CREATE TABLE stl.batches (
     fingerprint char(64) NOT NULL,
     payout_total decimal(14, 2) NOT NULL,
     payments int NOT NULL,
+    rate_revision int NOT NULL,
     prepared_by nvarchar(128) NOT NULL,
     prepared_by_id varchar(64) NOT NULL,
     prepared_at datetime2(0) NOT NULL,

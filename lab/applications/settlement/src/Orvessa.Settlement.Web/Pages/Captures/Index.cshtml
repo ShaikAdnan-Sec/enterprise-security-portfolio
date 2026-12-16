@@ -19,6 +19,14 @@
                 <button type="submit">Import @Show.Day(date)</button>
             }
         </form>
+        @if (Me.Is(Roles.Approve))
+        {
+            <form method="post" asp-page-handler="SetAside" class="row">
+                <input type="hidden" name="date" value="@Show.Day(date)">
+                <input name="reason" maxlength="200" placeholder="Reason" aria-label="Reason to set aside @Show.Day(date)" required>
+                <button type="submit" class="secondary">Set aside</button>
+            </form>
+        }
     }
 </section>
 <section class="panel">

@@ -16,7 +16,7 @@ public sealed class DetailsModel : SettlementPage
         Batch = await Queries.BatchAsync(id);
         if (Batch is null) return NotFound();
         Items = await Queries.ItemsAsync(id);
-        Rates = await Queries.RatesForAsync(Batch.BusinessDate);
+        Rates = await Queries.RatesForAsync(Batch.BusinessDate, Batch.RateRevision);
         return Page();
     }
 

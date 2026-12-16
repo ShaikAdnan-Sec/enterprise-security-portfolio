@@ -91,19 +91,70 @@ def test_an_unknown_error_is_counted_but_not_repeated():
     assert switch.explain("Error: something about 8.8.8.8\nError: Invalid value for variable") == ["failed: no known reason", "failed: Invalid value for variable"]
 
 
-def test_a_state_that_could_not_be_saved_is_pushed_again(monkeypatch, tmp_path):
+def test_a_resource_that_already_exists_is_named_as_such():
+    azurerm = 'Error: a resource with the ID "/subscriptions/s/x" already exists - to be managed via Terraform this resource needs to be imported'
+    assert switch.explain(f"{azurerm}\n  with azurerm_storage_account.bank,") == ["failed: already exists, in a resource of type azurerm_storage_account"]
+
+
+def test_a_state_that_could_not_be_saved_is_pushed_later_with_fresh_credentials(monkeypatch, tmp_path):
     commands = []
     monkeypatch.setattr(switch, "HERE", tmp_path)
-    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "init", lambda: commands.append("init"))
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: commands.append(command[1:3]) or answer())
+    assert switch.main(["save-state"]) == 0 and commands == []
     (tmp_path / "errored.tfstate").write_text("{}")
+    assert switch.main(["save-state"]) == 0
+    assert commands == ["init", ["state", "push"]] and not (tmp_path / "errored.tfstate").exists()
 
-    def terraform(command, cwd=None):
-        commands.append(command[1:3])
-        return answer(1 if command[1] == "apply" else 0)
 
-    monkeypatch.setattr(switch, "call", terraform)
-    assert switch.main(["apply", "--variables", "x.json"]) == 1
-    assert commands[-1] == ["state", "push"] and not (tmp_path / "errored.tfstate").exists()
+class Runs:
+    def __init__(self, jobs, broken=0):
+        self.jobs, self.broken, self.asked = jobs, broken, 0
+
+    def __call__(self, command, cwd=None):
+        self.asked += 1
+        if self.asked <= self.broken:
+            return answer(1)
+        if "/jobs" in command[2]:
+            return answer(out=json.dumps({"jobs": self.jobs}))
+        return answer(out=json.dumps({"workflow_runs": [{"id": 1, "status": "in_progress"}, {"id": 2, "status": "completed"}]}))
+
+
+def job(name, status, *steps):
+    return {"name": name, "status": status, "steps": [{"name": step, "status": state} for step, state in steps]}
+
+
+@pytest.fixture
+def repository(monkeypatch, clock):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/name")
+
+
+@pytest.mark.parametrize("status,waits", [("waiting", False), ("queued", False), ("in_progress", True)])
+def test_off_waits_only_for_a_build_that_is_running(monkeypatch, repository, clock, status, waits):
+    monkeypatch.setattr(switch, "call", Runs([job("on", status)]))
+    assert switch.main(["wait", "off"]) == 0
+    assert (clock["t"] > 0) == waits
+
+
+def test_the_two_workflows_never_wait_for_each_other(monkeypatch, repository, clock):
+    monkeypatch.setattr(switch, "call", Runs([job("off", "in_progress", (switch.WAITING_STEP, "in_progress"))]))
+    assert switch.main(["wait", "on"]) == 0 and clock["t"] == 0
+    monkeypatch.setattr(switch, "call", Runs([job("off / off", "in_progress", (switch.WAITING_STEP, "completed"))]))
+    assert switch.main(["wait", "on"]) == 1 and clock["t"] >= 3600
+
+
+def test_off_goes_ahead_when_github_does_not_answer(monkeypatch, repository, clock):
+    monkeypatch.setattr(switch, "call", Runs([job("on", "waiting")], broken=3))
+    assert switch.main(["wait", "off"]) == 0 and clock["t"] == 180
+    monkeypatch.setattr(switch, "call", Runs([], broken=10**6))
+    assert switch.main(["wait", "off"]) == 0
+
+
+@pytest.mark.parametrize("jobs,broken,expected", [([job("on", "completed")], 0, "on=false"), ([job("on", "completed", ("Set up job", "completed"))], 0, "on=true"), ([], 1, "on=true")])
+def test_a_rejected_build_is_not_mistaken_for_a_failed_one(monkeypatch, repository, capsys, jobs, broken, expected):
+    monkeypatch.setattr(switch, "call", Runs(jobs, broken))
+    assert switch.main(["started", "--run", "1"]) == 0
+    assert capsys.readouterr().out.strip() == expected
 
 
 @pytest.mark.parametrize("present", [False, True])
@@ -398,14 +449,17 @@ def test_zone_d_goes_off_every_night_whatever_waits_for_approval():
     on, off = workflow(), workflow(OFF_WORKFLOW)
     assert len(off["on"]["schedule"]) == 1 and "workflow_call" in off["on"]
     assert off["concurrency"]["group"] != on["concurrency"]["group"]
-    patience = next(step["run"] for step in off["jobs"]["off"]["steps"] if "zone-d.yml" in step.get("run", ""))
-    assert '.name == "on" and .status == "in_progress"' in patience
+    names = [step.get("name") for step in off["jobs"]["off"]["steps"]]
+    assert switch.WAITING_STEP in names
+    assert "switch.py wait off" in off["jobs"]["off"]["steps"][names.index(switch.WAITING_STEP)]["run"]
 
 
 def test_a_failed_or_cancelled_build_is_switched_off():
     job = workflow()["jobs"]["off"]
-    assert job["uses"] == "./.github/workflows/zone-d-off.yml" and job["needs"] == "on"
-    assert all(word in job["if"] for word in ("always()", "failure", "cancelled"))
+    assert job["uses"] == "./.github/workflows/zone-d-off.yml" and job["needs"] == "started"
+    assert "always()" in job["if"] and "needs.started.outputs.on == 'true'" in job["if"]
+    asking = workflow()["jobs"]["started"]
+    assert asking["needs"] == "on" and all(word in asking["if"] for word in ("always()", "failure", "cancelled"))
 
 
 def test_the_runner_signs_in_again_before_its_access_is_removed():
@@ -413,6 +467,12 @@ def test_the_runner_signs_in_again_before_its_access_is_removed():
     assert len(closing) == 1 and steps("on")[closing[0]]["if"] == "always()"
     before = steps("on")[closing[0] - 1]
     assert before["uses"].startswith("azure/login@") and before["if"] == "always()"
+
+
+def test_the_state_is_saved_with_new_credentials_after_a_failed_build():
+    saving = next(i for i, step in enumerate(steps("on")) if "save-state" in step.get("run", ""))
+    assert steps("on")[saving]["if"] == "always()" and steps("on")[saving - 1]["if"] == "always()"
+    assert steps("on")[saving - 1]["uses"].startswith("aws-actions/configure-aws-credentials@")
 
 
 def test_every_allowlisted_address_is_masked_before_anything_uses_it():
