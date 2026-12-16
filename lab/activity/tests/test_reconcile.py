@@ -25,11 +25,14 @@ FILE_PLAN = [{"id": "d-3", "account": "Mei.Tan", "files": [
     {"share": "FS-ORV-FIN", "path": "Month End/Accruals 2026-12.csv", "operation": "read"},
     {"share": "FS-ORV-FIN", "path": "Payables/Invoice Register 2026-12.csv", "operation": "write"}]}]
 FILE_EVENTS = [
-    {"id": 4624, "account": "mei.tan", "logon_type": 2},
-    {"id": 5140, "account": "mei.tan", "share": "FS-ORV-FIN"},
-    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1},
-    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables\\Invoice Register 2026-12.csv", "access": 4},
-    {"id": 5145, "account": "RUNNER$", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1}]
+    {"id": 4624, "account": "mei.tan", "logon_type": 2, "success": True},
+    {"id": 5140, "account": "mei.tan", "share": "FS-ORV-FIN", "success": True},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 0x120089, "kind": "file", "success": True},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables\\Invoice Register 2026-12.csv", "access": 0x12019F, "kind": "file", "success": True},
+    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables", "access": 0x100081, "kind": "folder", "success": True},
+    {"id": 4624, "account": "DWM-3", "logon_type": 2, "success": True},
+    {"id": 5140, "account": "mei.tan", "share": "IPC$", "success": True}]
+OTHER_FILE = {"id": 5145, "account": "mei.tan", "share": "FS-ORV-HRM", "path": "Payroll\\Payroll Changes 2026-12.csv", "access": 1, "kind": "file", "success": True}
 
 
 @pytest.fixture
@@ -101,19 +104,50 @@ def test_activity_nobody_scheduled_fails(loan, office, capsys):
 
 
 @pytest.mark.parametrize("extra", [
-    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-HRM", "path": "Payroll\\Payroll Changes 2026-12.csv", "access": 1},
-    {"id": 5145, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 2},
-    {"id": 5140, "account": "intruder", "share": "FS-ORV-FIN"},
+    OTHER_FILE,
+    {**OTHER_FILE, "success": False},
+    {**OTHER_FILE, "kind": "missing"},
+    {**OTHER_FILE, "share": "C$"},
+    {**FILE_EVENTS[2], "access": 0x2},
+    {**FILE_EVENTS[2], "access": 0x10000},
+    {"id": 5140, "account": "mei.tan", "share": "FS-ORV-HRM", "success": True},
+    {"id": 5140, "account": "intruder", "share": "FS-ORV-FIN", "success": True},
+    {"id": 4624, "account": "intruder", "logon_type": 2, "success": True},
+    {"id": 4624, "account": "intruder", "logon_type": 10, "success": True},
 ])
-def test_unscheduled_file_activity_fails(files, extra):
+def test_unscheduled_windows_activity_fails_and_is_counted(files, capsys, extra):
     assert files(events=[*FILE_EVENTS, extra]) == 1
+    assert "| Anything not scheduled | 0 | 0 |" not in capsys.readouterr().out
+
+
+def test_a_refused_access_does_not_count_as_the_scheduled_one(files):
+    assert files(events=[*FILE_EVENTS[:2], {**FILE_EVENTS[2], "success": False}, *FILE_EVENTS[3:]]) == 1
+
+
+def test_writing_a_document_does_not_count_as_reading_it(files):
+    assert files(events=[*FILE_EVENTS[:2], {**FILE_EVENTS[2], "access": 0x12019F}, *FILE_EVENTS[3:]]) == 1
+
+
+@pytest.mark.parametrize("change", [
+    lambda steps: steps[:3] + steps[4:],
+    lambda steps: [{**s, "outcome": "failed"} if s["action"] == "view_loans" else s for s in steps],
+    lambda steps: [{**s, "outcome": "nothing to do"} if s["action"] == "draft_application" else s for s in steps],
+    lambda steps: [*steps, {"session": "d-9", "action": "sign_in", "outcome": "done"}],
+])
+def test_the_agents_own_record_must_cover_every_step(loan, change):
+    assert loan(performed=change(LOAN_DONE)) == 1
+
+
+@pytest.mark.parametrize("event", ["auth.login_failed", "auth.account_locked", "authz.denied"])
+def test_a_refusal_in_the_loan_system_log_fails(loan, event):
+    assert loan(log=[*LOAN_LOG, f"lms.{event} user=jlim reason=x ip=10.0.0.1"]) == 1
 
 
 def test_an_empty_worklist_is_reported_not_hidden(loan, capsys):
     done = [{**d, "outcome": "nothing to do"} if d["action"] == "record_contact" else d for d in LOAN_DONE]
     audit = [a for a in LOAN_AUDIT if "collection" not in a]
     assert loan(audit=audit, performed=done) == 0
-    assert "1 of them found nothing to act on" in capsys.readouterr().out
+    assert "Of 3 scheduled actions, 2 were carried out and 1 found an empty worklist" in capsys.readouterr().out
 
 
 def test_an_empty_plan_is_not_a_pass(write, files):

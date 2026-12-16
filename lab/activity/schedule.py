@@ -58,7 +58,11 @@ class Schedule:
         hired, left, expired = (parse_date(employee[f]) for f in ("hire_date", "termination_date", "contract_end_date"))
         return hired <= day and (left is None or day <= left) and (expired is None or day <= expired)
 
-    def shift(self, employee, day):
+    def holiday(self, employee, day):
+        dates = self.model["public_holidays"][employee["country"]] + self.model["entity_holidays"].get(employee["entity"], [])
+        return day.strftime("%m-%d") in dates
+
+    def rota(self, employee, day):
         pattern = self.model["patterns"][self.duty(employee)["pattern"]]
         week = day.isocalendar()[:2]
         days = list(pattern["weekdays"])
@@ -66,10 +70,17 @@ class Schedule:
         if pattern.get("days_per_week", len(days)) < len(days):
             days = weekly.sample(days, pattern["days_per_week"])
         chosen = weekly.choices(pattern["shifts"], [s.get("weight", 1) for s in pattern["shifts"]])[0]
-        holiday = day.strftime("%m-%d") in self.model["public_holidays"][employee["country"]]
-        if day.weekday() not in days or (holiday and not pattern.get("works_holidays")):
+        if day.weekday() not in days or (self.holiday(employee, day) and not pattern.get("works_holidays")):
             return None
-        return pattern, chosen
+        start = dt.datetime.combine(day, dt.time.fromisoformat(chosen["start"]), tzinfo=ZoneInfo(self.model["timezones"][employee["country"]]))
+        return pattern, start, start + dt.timedelta(hours=chosen["hours"])
+
+    def shift(self, employee, day):
+        today = self.rota(employee, day)
+        before = self.rota(employee, day - dt.timedelta(days=1))
+        if today and before and today[1] - before[2] < dt.timedelta(hours=self.model["minimum_rest_hours"]):
+            return None
+        return today
 
     def session(self, employee, day):
         if not self.employed(employee, day):
@@ -78,13 +89,13 @@ class Schedule:
         rng = self.rng("day", day.isoformat(), employee["employee_id"])
         if shift is None or rng.random() < self.model["absence_rate"]:
             return None
-        pattern, hours = shift
-        zone = ZoneInfo(self.model["timezones"][employee["country"]])
-        start = dt.datetime.combine(day, dt.time.fromisoformat(hours["start"]), tzinfo=zone)
+        pattern, start, end = shift
+        if not self.employed(employee, end.date()):
+            return None
         spread = pattern["spread_minutes"] * 60
         logon = start + dt.timedelta(seconds=rng.randint(-spread, spread))
         overtime = rng.randint(60, 180) if rng.random() < self.model["late_worker_rate"] else rng.randint(0, 20)
-        logoff = start + dt.timedelta(hours=hours["hours"], minutes=overtime)
+        logoff = end + dt.timedelta(minutes=overtime)
         account = self.accounts[employee["employee_id"]]
         duty = self.duty(employee)
         return {
@@ -119,10 +130,14 @@ class Schedule:
         if old and rng.random() < self.model["stale_access_rate"]:
             targets.append((rng.choice(old), False))
             rng.shuffle(targets)
+        documents = {}
+        for share in sorted({share for share, _ in targets}):
+            names = list(model["documents"][share.split("-")[2]])
+            rng.shuffle(names)
+            documents[share] = {True: names[:1], False: names[1:]}
         events = []
         for at, (share, write) in zip(self.moments(rng, len(targets), logon, logoff), targets):
-            code = share.split("-")[2]
-            document = rng.choice(model["documents"][code])
+            document = rng.choice(documents[share][write])
             events.append({"at": at.isoformat(), "share": share.removesuffix("-RW"), "path": f"{document} {day:%Y-%m}.csv",
                            "operation": "write" if write else "read"})
         return events
@@ -181,6 +196,7 @@ def summary(schedule, day):
     files = [f for s in sessions for f in s["files"]]
     actions = [a for s in sessions for a in s["actions"]]
     neighbours = [s for offset in (-1, 0, 1) for s in schedule.day(day + dt.timedelta(days=offset))]
+    idle = sum(not s["files"] and not s["actions"] for s in sessions)
     midnight = dt.datetime.combine(day, dt.time(), tzinfo=ZoneInfo("Asia/Kuala_Lumpur"))
     hourly = [concurrent(neighbours, midnight + dt.timedelta(hours=h)) for h in range(24)]
     week = [day - dt.timedelta(days=day.weekday()) + dt.timedelta(days=n) for n in range(7)]
@@ -190,6 +206,7 @@ def summary(schedule, day):
              f"| Reference day | {day:%A} {day.isoformat()} |",
              f"| Schedule fingerprint (SHA-256) | `{digest(sessions)}` |",
              f"| People working | {len(sessions):,} |",
+             f"| Of whom only log on and off | {idle:,}, because their department has no file share and uses neither simulated application |",
              f"| File operations | {len(files):,}, of which {sum(f['operation'] == 'write' for f in files):,} writes |",
              f"| Application actions | {len(actions):,} |", "",
              "## People signed in by hour", "",

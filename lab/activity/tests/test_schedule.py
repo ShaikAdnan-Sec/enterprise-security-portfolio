@@ -90,10 +90,40 @@ def test_nobody_works_more_than_five_days_a_week(planner):
     assert max(worked.values()) == 5
 
 
-def test_people_work_in_their_own_time_zone(wednesday):
-    offsets = {s["entity"]: when(s["logon"]).utcoffset() for s in wednesday}
-    assert offsets["europe"] == dt.timedelta(hours=1)
-    assert offsets["sendera"] == dt.timedelta(hours=8)
+def test_nobody_starts_again_without_rest(planner):
+    ended = {}
+    for n in range(28):
+        for session in planner.day(dt.date(2026, 12, 7) + dt.timedelta(days=n)):
+            person = session["id"].split("-")[1]
+            if person in ended:
+                assert when(session["logon"]) - ended[person] >= dt.timedelta(hours=8), session["id"]
+            ended[person] = when(session["logoff"])
+
+
+def test_a_contract_ending_tonight_has_no_shift_into_tomorrow(workforce, planner):
+    employee = next(e for e in workforce[0] if e["department_code"] == "CSP" and e["status"] == "Active" and not e["contract_end_date"])
+    nights = [day for n in range(400) if (day := dt.date(2026, 12, 1) + dt.timedelta(days=n)) and planner.session(employee, day)
+              and when(planner.session(employee, day)["logon"]).hour >= 22]
+    assert nights
+    assert planner.session({**employee, "contract_end_date": nights[0].isoformat()}, nights[0]) is None
+
+
+def test_people_work_in_their_own_time_zone(planner, wednesday):
+    for sessions, amsterdam in ((wednesday, 1), (planner.day(dt.date(2027, 7, 14)), 2)):
+        offsets = {s["entity"]: when(s["logon"]).utcoffset() for s in sessions}
+        assert offsets["europe"] == dt.timedelta(hours=amsterdam)
+        assert offsets["sendera"] == dt.timedelta(hours=8)
+
+
+def test_sarawak_holidays_close_sendera_only(planner):
+    entities = {s["entity"] for s in planner.day(dt.date(2027, 7, 22))}
+    assert entities == {"orvessa", "europe"}
+
+
+def test_a_person_never_reads_and_writes_the_same_document_in_a_day(wednesday):
+    for session in wednesday:
+        used = {kind: {(f["share"], f["path"]) for f in session["files"] if f["operation"] == kind} for kind in ("read", "write")}
+        assert not used["read"] & used["write"]
 
 
 def test_files_are_opened_only_through_shares_the_person_belongs_to(workforce, wednesday):

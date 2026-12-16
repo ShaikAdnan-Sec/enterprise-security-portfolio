@@ -3,15 +3,21 @@ param(
     [Parameter(Mandatory)][string]$PlanFile,
     [Parameter(Mandatory)][string]$LogonStore,
     [Parameter(Mandatory)][string]$FileServer,
-    [string]$WorkFolder = (Join-Path $env:ProgramData 'Orvessa\activity')
+    [string]$WorkFolder = (Join-Path $env:ProgramData 'Orvessa\activity'),
+    [switch]$RealTime
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
-$marker = Join-Path $env:ProgramData 'Orvessa\lab-host.txt'
+$lab = Join-Path $env:ProgramData 'Orvessa'
+$marker = Join-Path $lab 'lab-host.txt'
 if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -TotalCount 1) -ne $env:COMPUTERNAME) {
     throw 'This computer is not marked as a lab host.'
+}
+foreach ($path in $lab, $marker) {
+    $owner = (Get-Acl -LiteralPath $path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    if ($owner -notin 'S-1-5-32-544', 'S-1-5-18') { throw "$path must belong to the administrators." }
 }
 
 $results = Join-Path $WorkFolder 'results'
@@ -31,7 +37,8 @@ foreach ($line in Get-Content -LiteralPath $PlanFile -Encoding UTF8) {
     $null = New-Item -ItemType File -Force -Path $resultFile
     $null = & "$env:SystemRoot\System32\icacls.exe" $resultFile /grant "$($session.account):(M)"
     if ($LASTEXITCODE -ne 0) { throw "Could not give $($session.account) its result file." }
-    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -SessionFile "{1}" -FileServer {2} -ResultFile "{3}" -Compressed' -f $agent, $sessionFile, $FileServer, $resultFile
+    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -SessionFile "{1}" -FileServer {2} -ResultFile "{3}"' -f $agent, $sessionFile, $FileServer, $resultFile
+    if (-not $RealTime) { $arguments += ' -Compressed' }
     $start = @{
         FilePath              = $powershell
         ArgumentList          = $arguments
