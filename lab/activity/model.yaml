@@ -1,0 +1,90 @@
+seed: 20261216
+
+timezones:
+  MY: Asia/Kuala_Lumpur
+  SG: Asia/Singapore
+  NL: Europe/Amsterdam
+
+public_holidays:
+  MY: ["01-01", "05-01", "08-31", "09-16", "12-25"]
+  SG: ["01-01", "05-01", "08-09", "12-25"]
+  NL: ["01-01", "04-27", "12-25", "12-26"]
+
+absence_rate: 0.06
+late_worker_rate: 0.04
+stale_access_rate: 0.05
+
+patterns:
+  office:
+    weekdays: [0, 1, 2, 3, 4]
+    shifts: [{start: "08:45", hours: 9}]
+    spread_minutes: 40
+  branch:
+    weekdays: [0, 1, 2, 3, 4]
+    shifts: [{start: "08:00", hours: 9}]
+    spread_minutes: 15
+  service_centre:
+    weekdays: [0, 1, 2, 3, 4, 5]
+    days_per_week: 5
+    shifts: [{start: "09:00", hours: 9}]
+    spread_minutes: 15
+  round_the_clock:
+    weekdays: [0, 1, 2, 3, 4, 5, 6]
+    days_per_week: 5
+    works_holidays: true
+    shifts:
+      - {start: "07:00", hours: 8.5, weight: 5}
+      - {start: "15:00", hours: 8.5, weight: 4}
+      - {start: "23:00", hours: 8.5, weight: 1}
+    spread_minutes: 10
+
+departments:
+  orvessa:
+    default: {pattern: office}
+    SVC: {pattern: service_centre}
+    CSP: {pattern: round_the_clock, application: back-office, role: support-agent}
+    FRD: {pattern: round_the_clock, application: back-office, role: fraud-analyst}
+    CMP: {pattern: office, application: back-office, role: kyc-reviewer}
+    ITO: {pattern: round_the_clock}
+  sendera:
+    default: {pattern: branch}
+    LNO: {pattern: branch, application: loan-system, role: LoanOfficer}
+    CRA: {pattern: branch, application: loan-system, role: CreditAssessor}
+    COL: {pattern: branch, application: loan-system, role: Collections}
+    FIN: {pattern: branch, application: loan-system, role: Finance}
+    CSV: {pattern: branch, application: loan-system, role: CustomerService}
+    ITD: {pattern: branch, application: loan-system, role: Administrator}
+  europe:
+    default: {pattern: office}
+
+roles:
+  support-agent: {per_day: [18, 40], actions: {search_customer: 4, view_customer: 6}}
+  fraud-analyst: {per_day: [12, 30], actions: {search_customer: 3, view_customer: 7}}
+  kyc-reviewer: {per_day: [4, 12], actions: {search_customer: 5, view_customer: 5}}
+  LoanOfficer: {per_day: [4, 12], actions: {view_borrowers: 5, view_loans: 5, draft_application: 2}}
+  CreditAssessor: {per_day: [6, 16], actions: {view_loans: 8, view_borrowers: 3}}
+  Collections: {per_day: [10, 24], actions: {record_contact: 7, view_loans: 2}}
+  Finance: {per_day: [5, 12], actions: {download_batch: 2, view_loans: 5}}
+  CustomerService: {per_day: [8, 20], actions: {view_borrowers: 6, view_loans: 4}}
+  Administrator: {per_day: [1, 4], actions: {view_users: 1}}
+
+files:
+  per_day: [4, 16]
+  write_share: 0.3
+  documents:
+    FIN: ["Month End/Bank Reconciliation", "Month End/Accruals", "Payables/Invoice Register"]
+    HRM: ["Recruitment/Interview Schedule", "Payroll/Payroll Changes", "Policies/Leave Roster"]
+    LEG: ["Contracts/Merchant Agreement Tracker", "Advice/Regulatory Queries"]
+    RSK: ["Register/Risk Register", "Committee/Risk Committee Pack"]
+    CMP: ["Reporting/Regulatory Returns", "Monitoring/Sanctions Review Log"]
+    AUD: ["Plans/Audit Plan", "Working Papers/Access Review"]
+    MOP: ["Onboarding/Merchant Applications", "Disputes/Chargeback Log", "Terminals/Deployment Schedule"]
+    CSP: ["Rosters/Shift Roster", "Scripts/Call Handling Guide", "Escalations/Escalation Log"]
+    ENP: ["Releases/Switch Release Notes", "Designs/Host Interface Notes"]
+    ENW: ["Releases/Wallet Release Notes", "Designs/Ledger Design Notes"]
+    DAT: ["Extracts/Transaction Extract", "Models/Feature List"]
+    SEC: ["Vulnerabilities/Scan Tracker", "Awareness/Campaign Plan"]
+    LNO: ["Applications/Pending Documents", "Field Visits/Visit Schedule"]
+    CRA: ["Assessments/Assessment Queue", "Policy/Lending Criteria"]
+    COL: ["Arrears/Call List", "Arrears/Field Visit Log"]
+    HRA: ["Staff/Leave Records", "Premises/Asset List"]

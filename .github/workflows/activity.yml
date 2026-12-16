@@ -1,0 +1,188 @@
+name: Activity simulation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/activity/**"
+      - "lab/population/**"
+      - ".github/workflows/activity.yml"
+  pull_request:
+    paths:
+      - "lab/activity/**"
+      - "lab/population/**"
+      - ".github/workflows/activity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ACTIVITY_DATE: "2026-12-16"
+
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pytest -r tools/requirements.txt
+      - run: python -m pytest -q lab/activity
+      - name: Plans for the three agents
+        run: |
+          python lab/population/generate.py --out /tmp/workforce --summary /tmp/workforce/SUMMARY.md
+          plan() { python lab/activity/schedule.py --workforce /tmp/workforce plan --date "$ACTIVITY_DATE" "$@"; }
+          plan --channel files --entity orvessa --people 12 --limit 8 --out plans/files.jsonl
+          plan --channel loan-system --people 18 --limit 5 --out plans/loan-system.jsonl
+          plan --channel back-office --people 15 --limit 6 --out plans/back-office.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: activity-plans
+          path: plans
+
+  agent-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: lab/activity/agents/browser/package-lock.json
+      - name: Type check the browser agent
+        working-directory: lab/activity/agents/browser
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
+          $findings = Invoke-ScriptAnalyzer -Path lab/activity -Recurse -Severity Error, Warning
+          $findings | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message
+          if ($findings) { exit 1 }
+
+  windows-files:
+    needs: schedule
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v8
+        with:
+          name: activity-plans
+          path: plans
+      - name: Create the scheduled people, their shares and auditing
+        run: ./lab/activity/tests/windows/New-TestEstate.ps1 -PlanFile plans/files.jsonl -CredentialFile "$env:RUNNER_TEMP/credentials.xml"
+      - name: Each person logs on and works on the file server
+        run: |
+          (Get-Date).AddSeconds(-1).ToString('o') | Set-Content "$env:RUNNER_TEMP/since.txt"
+          ./lab/activity/agents/windows/Invoke-ActivityPlan.ps1 -PlanFile plans/files.jsonl -CredentialFile "$env:RUNNER_TEMP/credentials.xml" -FileServer $env:COMPUTERNAME
+      - name: What each session recorded
+        if: always()
+        run: Get-Content "$env:ProgramData/Orvessa/activity/results/*.jsonl" | Select-String '"outcome":"failed' | Select-Object -First 20
+      - name: Export the Windows security events
+        run: |
+          $since = [datetime]::Parse((Get-Content "$env:RUNNER_TEMP/since.txt"), [cultureinfo]::InvariantCulture, 'RoundtripKind')
+          ./lab/activity/tests/windows/Export-SecurityEvent.ps1 -Since $since -OutFile security-events.jsonl
+      - name: The security log matches the schedule
+        run: |
+          python lab/activity/reconcile.py files --plan plans/files.jsonl --events security-events.jsonl --report report.md
+          $code = $LASTEXITCODE
+          Get-Content report.md | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-file-activity
+          path: |
+            plans/files.jsonl
+            security-events.jsonl
+            report.md
+          if-no-files-found: ignore
+
+  applications:
+    needs: schedule
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - application: loan-system
+            network: loan-system_sendera
+            secrets: loan-system_lms-secrets
+            url: https://lms.sendera.local:8443
+          - application: back-office
+            network: orvessapay_default
+            secrets: orvessapay_lab-secrets
+            url: http://gateway:8083
+    env:
+      STACK: ${{ matrix.application == 'back-office' && 'orvessapay' || matrix.application }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v8
+        with:
+          name: activity-plans
+          path: plans
+      - name: Start and load the application
+        run: |
+          cd "lab/applications/$STACK"
+          python scripts/new-env.py --scale small
+          docker compose up -d --build --wait --wait-timeout 600
+          docker compose run --rm loader
+      - name: Build the browser agent
+        run: docker build -t orvessa/activity-browser:local lab/activity/agents/browser
+      - name: The scheduled staff sign in and work
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm --init --ipc=host --network "${{ matrix.network }}" \
+            -v "${{ matrix.secrets }}:/secrets:ro" \
+            -v "$PWD/plans/${{ matrix.application }}.jsonl:/plan/plan.jsonl:ro" \
+            -v "$PWD/out:/out" \
+            -e APPLICATION="${{ matrix.application }}" \
+            -e APPLICATION_URL="${{ matrix.url }}" \
+            orvessa/activity-browser:local
+      - name: Collect the loan system's audit trail and log
+        if: matrix.application == 'loan-system'
+        working-directory: lab/applications/loan-system
+        run: |
+          docker compose exec -T sqlserver bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d lms -b -h -1 -W -s , -Q "SET NOCOUNT ON; SELECT username, action FROM lms.audit_log ORDER BY id"' > "$GITHUB_WORKSPACE/out/audit.csv"
+          docker compose logs --no-color --no-log-prefix lms > "$GITHUB_WORKSPACE/out/application.log"
+      - name: Collect the back office log
+        if: matrix.application == 'back-office'
+        working-directory: lab/applications/orvessapay
+        run: docker compose logs --no-color --no-log-prefix back-office > "$GITHUB_WORKSPACE/out/application.log"
+      - name: The application's own records match the schedule
+        run: |
+          status=0
+          python lab/activity/reconcile.py "${{ matrix.application }}" --plan "plans/${{ matrix.application }}.jsonl" \
+            --performed out/performed.jsonl --audit out/audit.csv --log out/application.log --report out/report.md || status=$?
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.application }}-activity
+          path: out
+          if-no-files-found: ignore
+      - name: Service logs on failure
+        if: failure()
+        run: cd "lab/applications/$STACK" && docker compose logs --no-color --tail 80
+      - name: Tear down
+        if: always()
+        run: cd "lab/applications/$STACK" && docker compose down -v

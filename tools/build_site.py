@@ -9,7 +9,7 @@ OUT = os.path.join(BUILD, "site-src")
 CONFIG = os.path.join(BUILD, "site.yml")
 INCLUDE = ["README.md", "ROADMAP.md", "SECURITY.md", "LICENSE-docs.md", "company", "case-studies",
            "programs", "lab", "docs", "market", "releases", "catalog", "tools"]
-EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf", ".tf", ".hcl", ".baseline", ".xml", ".ps1", ".sh", ".go", ".json", ".sql"}
+EXTENSIONS = {".md", ".svg", ".png", ".jpg", ".css", ".yml", ".yaml", ".py", ".pdf", ".tf", ".hcl", ".baseline", ".xml", ".ps1", ".sh", ".go", ".json", ".sql", ".ts"}
 FILENAMES = {"Dockerfile", "Caddyfile", "go.mod", "go.sum"}
 SKIP_DIRS = {".terraform", "output", "__pycache__", ".pytest_cache", "packer_cache", "bin", "obj", "node_modules", "TestResults", ".lab"}
 TOP_ORDER = ["README.md", "company", "programs", "case-studies", "lab", "market", "docs", "ROADMAP.md", "releases",

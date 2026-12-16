@@ -1,0 +1,16 @@
+{
+  "name": "orvessa-activity-browser-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

@@ -37,3 +37,5 @@ lab/applications/loan-system/browser/node_modules/
 lab/applications/loan-system/browser/out/
 lab/applications/loan-system/TestResults/
 lab/applications/payment-switch/switch/target/
+lab/activity/output/
+lab/activity/agents/browser/node_modules/
