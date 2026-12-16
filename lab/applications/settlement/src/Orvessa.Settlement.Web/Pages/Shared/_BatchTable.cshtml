@@ -1,0 +1,13 @@
+@model IReadOnlyList<BatchRow>
+<div class="table-wrap"><table>
+    <thead><tr><th>Batch</th><th>Business date</th><th>Status</th><th class="num">Payments</th><th class="num">Total EUR</th><th>Prepared by</th><th>Decided by</th></tr></thead>
+    <tbody>
+    @foreach (var b in Model)
+    {
+        <tr>
+            <td><a href="/Batches/@b.Id">@b.Id</a></td><td>@Show.Day(b.BusinessDate)</td><td><span class="pill @Show.Status(b.Status)">@b.Status</span></td>
+            <td class="num">@b.Payments</td><td class="num">@Show.Eur(b.PayoutTotal)</td><td>@b.PreparedBy</td><td>@b.DecidedBy</td>
+        </tr>
+    }
+    </tbody>
+</table></div>

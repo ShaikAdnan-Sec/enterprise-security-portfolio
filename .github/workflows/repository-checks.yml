@@ -47,6 +47,16 @@ jobs:
           python lab/customers/generate.py --out /tmp/customers --summary /tmp/SUMMARY.md
           diff lab/customers/SUMMARY.md /tmp/SUMMARY.md
 
+  dora-register:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt pytest
+      - run: python -m pytest -q lab/dora-register
+
   links:
     runs-on: ubuntu-latest
     steps:

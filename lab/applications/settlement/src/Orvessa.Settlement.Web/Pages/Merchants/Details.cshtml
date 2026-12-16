@@ -1,0 +1,50 @@
+@page "/Merchants/{code}"
+@model Orvessa.Settlement.Web.Pages.Merchants.DetailsModel
+@{
+    var m = Model.Merchant!;
+    ViewData["Title"] = m.Name;
+}
+<h1>@m.Name @if (m.OnHold) { <span class="pill bad">On hold</span> }</h1>
+<section class="panel">
+    <dl class="facts">
+        <dt>Code</dt><dd>@m.Code</dd><dt>Country</dt><dd>@m.Country</dd><dt>Account</dt><dd>@m.Iban</dd><dt>Balance</dt><dd>EUR @Show.Eur(m.Balance)</dd>
+        @if (m.OnHold)
+        {
+            <dt>Hold reason</dt><dd>@m.HoldReason</dd>
+        }
+    </dl>
+    @if (Me.Is(Roles.Compliance))
+    {
+        <form method="post" asp-page-handler="Hold" class="row">
+            <input type="hidden" name="hold" value="@(m.OnHold ? "false" : "true")">
+            <input name="reason" maxlength="200" placeholder="Reason" aria-label="Reason" required>
+            <button type="submit">@(m.OnHold ? "Release payouts" : "Hold payouts")</button>
+        </form>
+    }
+</section>
+<section class="panel">
+    <h2>Account changes</h2>
+    @if (Me.Is(Roles.Prepare) && !Model.Changes.Any(c => c.Status == "Pending"))
+    {
+        <form method="post" asp-page-handler="Request" class="fields">
+            <label>New IBAN <input name="iban" maxlength="42" required></label>
+            <label>How the merchant confirmed it <input name="reason" maxlength="200" placeholder="Called back on the number in the contract" required></label>
+            <button type="submit">Request change</button>
+        </form>
+    }
+    <div class="table-wrap"><table>
+        <thead><tr><th>New account</th><th>Confirmed by</th><th>Status</th><th>Requested by</th><th>Decided by</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var c in Model.Changes)
+        {
+            <tr><td>@c.NewIban</td><td>@c.Reason</td><td><span class="pill @Show.Status(c.Status)">@c.Status</span></td><td>@c.RequestedBy @Show.At(c.RequestedAt)</td><td>@c.DecidedBy @Show.At(c.DecidedAt)</td>
+                <td>
+                @if (c.Status == "Pending" && Me.Is(Roles.Approve))
+                {
+                    <form method="post" asp-page-handler="Decide" class="row"><input type="hidden" name="id" value="@c.Id"><button name="approve" value="true">Approve change</button><button name="approve" value="false" class="secondary">Refuse change</button></form>
+                }
+                </td></tr>
+        }
+        </tbody>
+    </table></div>
+</section>

@@ -32,6 +32,92 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/azure/europe-identity/main.tf",
+            "findings": [
+                {
+                    "resource": "azuread_application_federated_identity_credential.settlement",
+                    "check_ids": [
+                        "CKV_AZURE_249"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/azure/zone-d/main.tf",
+            "findings": [
+                {
+                    "resource": "azurerm_storage_account.settlement",
+                    "check_ids": [
+                        "CKV2_AZURE_1",
+                        "CKV2_AZURE_33",
+                        "CKV2_AZURE_40",
+                        "CKV2_AZURE_41",
+                        "CKV_AZURE_206",
+                        "CKV_AZURE_33",
+                        "CKV_AZURE_59"
+                    ]
+                },
+                {
+                    "resource": "azurerm_storage_container.settlement[\"bank-status\"]",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                },
+                {
+                    "resource": "azurerm_storage_container.settlement[\"captures\"]",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                },
+                {
+                    "resource": "azurerm_storage_container.settlement[\"onboarding\"]",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                },
+                {
+                    "resource": "azurerm_storage_container.settlement[\"payments\"]",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/azure/zone-d/running.tf",
+            "findings": [
+                {
+                    "resource": "azurerm_linux_web_app.europe",
+                    "check_ids": [
+                        "CKV_AZURE_13",
+                        "CKV_AZURE_17",
+                        "CKV_AZURE_222",
+                        "CKV_AZURE_88"
+                    ]
+                },
+                {
+                    "resource": "azurerm_network_interface.management",
+                    "check_ids": [
+                        "CKV_AZURE_119"
+                    ]
+                },
+                {
+                    "resource": "azurerm_service_plan.europe",
+                    "check_ids": [
+                        "CKV_AZURE_212",
+                        "CKV_AZURE_225"
+                    ]
+                },
+                {
+                    "resource": "azurerm_windows_virtual_machine.management",
+                    "check_ids": [
+                        "CKV_AZURE_151",
+                        "CKV_AZURE_50"
+                    ]
+                }
+            ]
         }
     ]
 }

@@ -11,19 +11,19 @@ variable "subscription_id" {
 variable "location" {
   description = "Azure region for Orvessa Europe."
   type        = string
-  default     = "westeurope"
+  default     = "swedencentral"
 }
 
 variable "allowed_locations" {
   description = "Regions where lab resources may be created."
   type        = list(string)
-  default     = ["westeurope", "northeurope"]
+  default     = ["swedencentral"]
 }
 
 variable "allowed_vm_skus" {
   description = "Virtual machine sizes the lab may deploy."
   type        = list(string)
-  default     = ["Standard_B1s", "Standard_B1ms", "Standard_B2s", "Standard_B2ms", "Standard_B2als_v2", "Standard_B2as_v2"]
+  default     = ["Standard_D2as_v7", "Standard_D2as_v6"]
 }
 
 variable "github_repository" {
@@ -59,6 +59,12 @@ variable "apply_environment" {
   description = "GitHub environment whose jobs may use the apply identity. Protect it with required reviewers in GitHub."
   type        = string
   default     = "azure-apply"
+}
+
+variable "off_environment" {
+  description = "GitHub environment whose jobs may switch Zone D off. It has no reviewer, so the nightly check can run unattended; its identity can only remove what runs."
+  type        = string
+  default     = "azure-off"
 }
 
 variable "monthly_budget" {

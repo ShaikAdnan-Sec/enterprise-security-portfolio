@@ -1,0 +1,70 @@
+mock_provider "azurerm" {
+  mock_data "azurerm_subscription" {
+    defaults = {
+      id        = "/subscriptions/11111111-1111-1111-1111-111111111111"
+      tenant_id = "22222222-2222-2222-2222-222222222222"
+    }
+  }
+
+  mock_data "azurerm_resource_group" {
+    defaults = { location = "swedencentral" }
+  }
+}
+
+mock_provider "azuread" {
+  mock_data "azuread_client_config" {
+    defaults = { object_id = "33333333-3333-3333-3333-333333333333" }
+  }
+
+  mock_data "azuread_domains" {
+    defaults = { domains = [{ domain_name = "example.onmicrosoft.com" }] }
+  }
+}
+
+variables {
+  subscription_id         = "11111111-1111-1111-1111-111111111111"
+  contractor_owner_email  = "joris@contractor.example"
+  contractor_reader_email = "nadia@contractor.example"
+}
+
+run "sc73_a_contractor_guest_holds_owner_on_the_subscription" {
+  command = plan
+
+  assert {
+    condition     = azurerm_role_assignment.contractor["owner"].role_definition_name == "Owner" && azurerm_role_assignment.contractor["owner"].scope == "/subscriptions/11111111-1111-1111-1111-111111111111"
+    error_message = "SC-73 needs a contractor with Owner on the whole subscription."
+  }
+
+  assert {
+    condition     = nonsensitive(azuread_invitation.contractor["owner"].user_email_address) == "joris@contractor.example"
+    error_message = "SC-73 needs the owner to be an invited guest."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.contractor["reader"].role_definition_name == "Reader"
+    error_message = "The second contractor only reads."
+  }
+}
+
+run "sc73_the_guests_cannot_sign_in_between_exercises" {
+  command = plan
+
+  assert {
+    condition     = !var.contractors_may_sign_in && length(terraform_data.contractor_sign_in) == 2
+    error_message = "Guest sign-in must be blocked unless an exercise opens it."
+  }
+}
+
+run "staff_hold_one_role_each_and_the_application_has_no_secret" {
+  command = plan
+
+  assert {
+    condition     = toset([for person in values(var.staff) : person.role]) == toset(keys(local.app_roles))
+    error_message = "One member of staff per role."
+  }
+
+  assert {
+    condition     = azuread_service_principal.settlement.app_role_assignment_required && azuread_application_federated_identity_credential.settlement.audiences == tolist(["api://AzureADTokenExchange"])
+    error_message = "Only assigned staff sign in, and the application proves itself with its managed identity."
+  }
+}

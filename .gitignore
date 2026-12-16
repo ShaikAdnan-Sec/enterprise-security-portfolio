@@ -39,3 +39,9 @@ lab/applications/loan-system/TestResults/
 lab/applications/payment-switch/switch/target/
 lab/activity/output/
 lab/activity/agents/browser/node_modules/
+lab/applications/settlement/.lab/
+lab/applications/settlement/**/bin/
+lab/applications/settlement/**/obj/
+lab/applications/settlement/browser/node_modules/
+lab/applications/settlement/browser/out/
+lab/applications/settlement/TestResults/

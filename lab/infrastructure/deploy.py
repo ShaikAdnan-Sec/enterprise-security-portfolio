@@ -21,6 +21,7 @@ STACKS = {
     "aws-organization": ROOT / "aws" / "organization",
     "aws-seeding": ROOT / "aws" / "seeding",
     "azure-foundation": ROOT / "azure" / "foundation",
+    "azure-europe-identity": ROOT / "azure" / "europe-identity",
 }
 
 
@@ -196,6 +197,20 @@ def deploy_azure_foundation(args):
     terraform_action(stack, variables, args.plan_only)
 
 
+def deploy_europe_identity(args):
+    stack = STACKS["azure-europe-identity"]
+    variables = [
+        "-var", f"subscription_id={args.subscription_id}",
+        "-var", f"contractor_owner_email={args.contractor_owner}",
+        "-var", f"contractor_reader_email={args.contractor_reader}",
+        "-var", f"contractors_may_sign_in={'true' if args.open_contractor_sign_in else 'false'}",
+    ]
+    check_aws()
+    check_azure(args.subscription_id)
+    run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
+    terraform_action(stack, variables, args.plan_only)
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Deploy the lab foundation stacks in order.")
     sub = parser.add_subparsers(dest="stack", required=True)
@@ -216,7 +231,13 @@ def parse_args(argv):
     azure.add_argument("--budget", type=int, required=True, help="Monthly limit in the subscription's billing currency")
     azure.add_argument("--alert-email", required=True)
 
-    for stack_parser in (bootstrap, organization, seeding, azure):
+    identity = sub.add_parser("azure-europe-identity", help="Orvessa Europe's workload identities, staff sign-in and contractor guests")
+    identity.add_argument("--subscription-id", required=True)
+    identity.add_argument("--contractor-owner", required=True, help="Contractor account invited as a guest with Owner (SC-73)")
+    identity.add_argument("--contractor-reader", required=True, help="Contractor account invited as a guest with Reader")
+    identity.add_argument("--open-contractor-sign-in", action="store_true", help="Let the guests sign in for an exercise; run again without it afterwards")
+
+    for stack_parser in (bootstrap, organization, seeding, azure, identity):
         stack_parser.add_argument("--plan-only", action="store_true", help="Show the plan without applying it")
 
     return parser.parse_args(argv)
@@ -227,6 +248,7 @@ HANDLERS = {
     "aws-organization": deploy_organization,
     "aws-seeding": deploy_seeding,
     "azure-foundation": deploy_azure_foundation,
+    "azure-europe-identity": deploy_europe_identity,
 }
 
 

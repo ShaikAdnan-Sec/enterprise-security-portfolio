@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Orvessa.Settlement.Ops</RootNamespace>
+    <NoWarn>$(NoWarn);CA1515;CA1848;CA1873</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Orvessa.Settlement.Data/Orvessa.Settlement.Data.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+@page
+@model Orvessa.Settlement.Web.Pages.Batches.IndexModel
+@{ ViewData["Title"] = "Batches"; }
+<div class="head">
+    <h1>Batches</h1>
+    @if (Me.Is(Roles.Prepare))
+    {
+        <form method="post" asp-page-handler="Bank"><button type="submit">Check for bank reports</button></form>
+    }
+</div>
+<partial name="_BatchTable" model="Model.Batches" />

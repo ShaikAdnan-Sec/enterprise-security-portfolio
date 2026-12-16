@@ -1,0 +1,313 @@
+name: settlement
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-tools: &tools
+  image: orvessa/settlement-tools:local
+  pull_policy: never
+
+x-ops: &ops
+  image: orvessa/settlement-ops:local
+  pull_policy: never
+  read_only: true
+  tmpfs: [/tmp]
+
+x-ops-env: &ops-env
+  SETTLEMENT_DB_HOST: sqlserver
+  SETTLEMENT_DB_PASSWORD: ${SETTLEMENT_OWNER_PASSWORD}
+  SETTLEMENT_DB_SERVER_CERTIFICATE: /pki/sqlserver.crt
+  SETTLEMENT_STORAGE_CONNECTION: ${STORAGE_CONNECTION}
+  SETTLEMENT_BANK_PUBLIC_KEY: /pki/bank-signing.pub
+  SSL_CERT_FILE: /pki/ca.crt
+
+x-debtor: &debtor
+  SETTLEMENT_DEBTOR_IBAN: NL30XXLB0000000001
+  SETTLEMENT_DEBTOR_BIC: XXLBNL2AXXX
+
+networks:
+  europe:
+    ipam:
+      config:
+        - subnet: 172.29.50.0/24
+
+services:
+  pki:
+    <<: *tools
+    pull_policy: build
+    build:
+      context: ../..
+      dockerfile: applications/settlement/tools/Dockerfile
+      target: runtime
+    command: ["python", "-m", "settlement_tools.pki"]
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    volumes:
+      - sql-data:/out/sqlserver
+      - storage-data:/out/azurite
+      - storage-tls:/out/azurite-tls
+      - keycloak-tls:/out/keycloak
+      - gateway-tls:/out/gateway
+      - app-keys:/out/app
+      - bank-keys:/out/bank
+      - pki:/out/pki
+
+  data:
+    <<: [*hardened, *tools]
+    command: ["sh", "-c", "python population/generate.py --out /tmp/workforce --summary /tmp/workforce/SUMMARY.md && python -m settlement_tools.data --workforce /tmp/workforce --out /data --realm /realm/orvessa-europe.json --credentials /secrets/staff-credentials.csv"]
+    environment:
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?run scripts/new-env.py first}
+      DATA_SEED: ${DATA_SEED}
+      DATA_SCALE: ${DATA_SCALE:-small}
+    network_mode: none
+    volumes:
+      - data:/data
+      - realm:/realm
+      - staff-secrets:/secrets
+
+  sqlserver:
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+    volumes:
+      - sql-data:/var/opt/mssql
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+    networks: [europe]
+
+  azurite:
+    <<: *hardened
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    user: "10002:10002"
+    read_only: true
+    tmpfs: [/tmp]
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--location", "/data", "--cert", "/tls/server.crt", "--key", "/tls/server.key", "--disableTelemetry"]
+    environment:
+      AZURITE_ACCOUNTS: ${AZURITE_ACCOUNTS}
+    volumes:
+      - storage-data:/data
+      - storage-tls:/tls:ro
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [europe]
+
+  keycloak:
+    <<: *hardened
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: dev-file
+      KC_HOSTNAME: https://localhost:9443
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTPS_CERTIFICATE_FILE: /tls/server.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /tls/server.key
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.29.50.10
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_MANAGEMENT_SCHEME: http
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+    volumes:
+      - realm:/opt/keycloak/data/import:ro
+      - keycloak-tls:/tls:ro
+    depends_on:
+      pki:
+        condition: service_completed_successfully
+      data:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    networks: [europe]
+
+  install:
+    <<: [*hardened, *ops]
+    pull_policy: build
+    build:
+      context: .
+      target: ops
+    command: ["install"]
+    environment:
+      <<: *ops-env
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      SETTLEMENT_APP_PASSWORD: ${SETTLEMENT_APP_PASSWORD}
+    volumes:
+      - pki:/pki:ro
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+    networks: [europe]
+
+  bank:
+    <<: [*hardened, *ops]
+    command: ["bank"]
+    environment:
+      <<: *ops-env
+      SETTLEMENT_DB_PASSWORD: ""
+      SETTLEMENT_PUBLIC_KEY: /pki/settlement-signing.pub
+      SETTLEMENT_BANK_SIGNING_KEY: /bank/bank-signing.key
+      BANK_INTERVAL_SECONDS: "2"
+    volumes:
+      - pki:/pki:ro
+      - bank-keys:/bank:ro
+    depends_on:
+      install:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "dotnet", "Orvessa.Settlement.Ops.dll", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    networks: [europe]
+
+  settlement:
+    <<: *hardened
+    build:
+      context: .
+      target: web
+    image: orvessa/settlement:local
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      <<: *debtor
+      SETTLEMENT_DB_HOST: sqlserver
+      SETTLEMENT_DB_PASSWORD: ${SETTLEMENT_APP_PASSWORD}
+      SETTLEMENT_DB_SERVER_CERTIFICATE: /pki/sqlserver.crt
+      SETTLEMENT_STORAGE_SAS_URL: ${STORAGE_SAS_URL}
+      SETTLEMENT_SIGNING_KEY: /keys/settlement-signing.key
+      SETTLEMENT_BANK_PUBLIC_KEY: /pki/bank-signing.pub
+      SETTLEMENT_DATA_PROTECTION_KEY: /keys/data-protection.key
+      SETTLEMENT_DATA_PROTECTION_CERTIFICATE: /keys/data-protection.crt
+      SETTLEMENT_TRUSTED_PROXIES: 172.29.50.10/32
+      OIDC_AUTHORITY: https://localhost:9443/realms/orvessa-europe
+      OIDC_METADATA_ADDRESS: https://keycloak:8443/realms/orvessa-europe/.well-known/openid-configuration
+      OIDC_CLIENT_ID: settlement
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}
+      SSL_CERT_FILE: /pki/ca.crt
+    volumes:
+      - pki:/pki:ro
+      - app-keys:/keys:ro
+    depends_on:
+      install:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "dotnet", "Orvessa.Settlement.Web.dll", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    networks: [europe]
+
+  gateway:
+    <<: *hardened
+    build: ./gateway
+    image: orvessa/settlement-gateway:local
+    read_only: true
+    tmpfs: ["/data:uid=10003,gid=10003", "/config:uid=10003,gid=10003"]
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:9443:9443"
+    volumes:
+      - gateway-tls:/tls:ro
+      - pki:/pki:ro
+    depends_on:
+      settlement:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks:
+      europe:
+        ipv4_address: 172.29.50.10
+
+  loader:
+    <<: [*hardened, *ops]
+    profiles: [tools]
+    command: ["load", "/data"]
+    environment:
+      <<: [*ops-env, *debtor]
+      SETTLEMENT_SIGNING_KEY: /keys/settlement-signing.key
+    volumes:
+      - pki:/pki:ro
+      - app-keys:/keys:ro
+      - data:/data:ro
+    depends_on:
+      bank:
+        condition: service_healthy
+    networks: [europe]
+
+  tests:
+    <<: *hardened
+    profiles: [tools]
+    build:
+      context: ../..
+      dockerfile: applications/settlement/tools/Dockerfile
+      target: tests
+    image: orvessa/settlement-tests:local
+    environment:
+      SETTLEMENT_OWNER_PASSWORD: ${SETTLEMENT_OWNER_PASSWORD}
+      SETTLEMENT_APP_PASSWORD: ${SETTLEMENT_APP_PASSWORD}
+      SETTLEMENT_STORAGE_SAS_URL: ${STORAGE_SAS_URL}
+      CA_FILE: /pki/ca.crt
+      SECRETS_DIR: /secrets
+    volumes:
+      - pki:/pki:ro
+      - staff-secrets:/secrets:ro
+    network_mode: service:gateway
+
+  browser:
+    profiles: [tools]
+    build: ./browser
+    image: orvessa/settlement-browser:local
+    environment:
+      SECRETS_DIR: /secrets
+    volumes:
+      - staff-secrets:/secrets:ro
+      - browser-out:/browser/out
+    network_mode: service:gateway
+
+volumes:
+  sql-data:
+  storage-data:
+  storage-tls:
+  keycloak-tls:
+  gateway-tls:
+  app-keys:
+  bank-keys:
+  pki:
+  data:
+  realm:
+  staff-secrets:
+  browser-out:

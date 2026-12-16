@@ -22,3 +22,13 @@ output "platform_resource_group" {
   description = "Resource group for the Orvessa Europe platform."
   value       = azurerm_resource_group.platform.name
 }
+
+output "running_resource_group" {
+  description = "Resource group that holds everything charged by the hour. It is emptied when Zone D is switched off."
+  value       = azurerm_resource_group.running.name
+}
+
+output "off_client_id" {
+  description = "Client ID GitHub Actions uses to switch Zone D off."
+  value       = azuread_application_registration.off.client_id
+}

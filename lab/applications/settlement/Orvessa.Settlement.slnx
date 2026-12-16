@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Orvessa.Settlement.Domain/Orvessa.Settlement.Domain.csproj" />
+  <Project Path="src/Orvessa.Settlement.Data/Orvessa.Settlement.Data.csproj" />
+  <Project Path="src/Orvessa.Settlement.Web/Orvessa.Settlement.Web.csproj" />
+  <Project Path="src/Orvessa.Settlement.Ops/Orvessa.Settlement.Ops.csproj" />
+  <Project Path="tests/Orvessa.Settlement.Tests/Orvessa.Settlement.Tests.csproj" />
+</Solution>

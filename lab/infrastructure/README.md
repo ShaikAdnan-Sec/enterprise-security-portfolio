@@ -3,7 +3,7 @@
 !!! abstract "What this demonstrates"
     - **Skills:** multi-account cloud landing zones, infrastructure as code, workload identity federation, preventive guardrails, policy as code, cloud cost governance
     - **Standards:** AWS Organizations service control and tag policies, centralised root access management, Azure Policy, GitHub OIDC trust scoped to repository, branch and environment
-    - **Evidence:** [AWS bootstrap](aws/bootstrap/main.tf), [AWS organization](aws/organization/main.tf), [Azure foundation](azure/foundation/main.tf), [deploy script](deploy.py), [lab safety check](policies/no_open_ingress.py), [tests](test_deploy.py)
+    - **Evidence:** [AWS bootstrap](aws/bootstrap/main.tf), [AWS organization](aws/organization/main.tf), [Azure foundation](azure/foundation/main.tf), [deploy script](deploy.py), [Zone D](azure/zone-d/README.md), [lab safety check](policies/no_open_ingress.py), [tests](test_deploy.py)
 
 The foundation is the ground every zone is built on: the AWS Organization and its accounts, the Azure subscription for Orvessa Europe, the identities GitHub Actions uses to deploy, and the spending limits. Zones A to D are built on top of it as separate Terraform stacks, so each zone can be created and destroyed on its own, as set out in the [architecture](../architecture.md).
 
@@ -22,10 +22,12 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 
 | Stack | Creates | Applied by | State |
 |---|---|---|---|
-| [AWS bootstrap](aws/bootstrap/main.tf) | Encrypted, versioned state bucket with its KMS key; GitHub OIDC provider; plan and apply roles; organization-wide monthly budget | The author, from the laptop, once | `aws/bootstrap.tfstate` after migration |
+| [AWS bootstrap](aws/bootstrap/main.tf) | Encrypted, versioned state bucket with its KMS key; GitHub OIDC provider; plan, apply and Zone D roles; organization-wide monthly budget | The author, from the laptop, once | `aws/bootstrap.tfstate` after migration |
 | [AWS organization](aws/organization/main.tf) | Organizational units, seven member accounts, centralised root access management, home region enabled in every account, lab guardrail and tag policies, a budget per account | The author, from the laptop | `aws/organization.tfstate` |
 | [AWS seeding](aws/seeding/main.tf) | Sealed store for the [blind seeding](../seeding/README.md) seed and the only role that can read it | The seeding workflow, through the apply role | `aws/seeding.tfstate` |
-| [Azure foundation](azure/foundation/main.tf) | Resource groups, resource provider registration, guardrail policy assignments, plan and apply identities federated to GitHub, subscription budget | The author, from the laptop | `azure/foundation.tfstate` |
+| [Azure foundation](azure/foundation/main.tf) | Resource groups, resource provider registration, guardrail policy assignments, plan, apply and switch-off identities federated to GitHub, subscription budget | The author, from the laptop | `azure/foundation.tfstate` |
+| [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
+| [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D workflow | `azure/zone-d.tfstate` |
 
 All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.
 
@@ -60,7 +62,7 @@ The `lab-guardrails` service control policy applies to every member account.
 
 The `lab-tags` tag policy reports resources whose `lab-zone` tag is outside `shared`, `a`, `b`, `c` and `d`, and standardises `lab-phase`; it reports rather than enforces, so a mistagged resource is visible in cost reports without breaking a build.
 
-In Azure the same limits are policy assignments on the subscription: allowed locations (West Europe and North Europe), allowed virtual machine sizes (small B-series), and a required `lab-zone` tag on resource groups.
+In Azure the same limits are policy assignments on the subscription: allowed locations (Sweden Central), allowed virtual machine sizes (D2as v7 and D2as v6), and a required `lab-zone` tag on resource groups.
 
 ## Identity for automation
 
@@ -69,7 +71,9 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Identity | AWS | Azure | Usable from |
 |---|---|---|---|
 | Plan | `lab-github-terraform-plan`: `ReadOnlyAccess` plus state bucket and key | `lab-github-terraform-plan`: Reader on the subscription | Pull requests and `main` |
-| Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
+| Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription, and the right to grant three data roles to service principals on the Orvessa Europe platform group | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
+| Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
+| Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
 Both clouds trust GitHub's immutable subject, which carries the numeric owner and repository IDs (`repo:ShaikAdnan-Sec@353197477/enterprise-security-portfolio@1486685435:…`), so the trust cannot pass to anyone who later registers the same names. The apply identities trust the environment claim, not the branch, so an apply runs only in a job on `main` that names the environment. The seeding workflow also refuses to start unless that environment has a required reviewer. Pull requests from forks receive no OIDC token.
 
@@ -83,9 +87,10 @@ Prerequisites on the laptop: Terraform 1.10 or later (CI uses 1.17.3), AWS CLI v
 python lab/infrastructure/deploy.py aws-bootstrap --budget 250 --alert-email you@example.com
 python lab/infrastructure/deploy.py aws-organization --owner-email you@example.com --alert-email you@example.com
 python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscription-guid> --budget 100 --alert-email you@example.com
+python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner joris@second-tenant.example --contractor-reader nadia@second-tenant.example
 ```
 
-Add `--plan-only` to any command to review the plan without changing anything. Terraform asks for confirmation before every apply.
+The last command also opens the contractor guests' sign-in for an exercise with `--open-contractor-sign-in`; running it again without the option closes it. Add `--plan-only` to any command to review the plan without changing anything. Terraform asks for confirmation before every apply.
 
 In AWS CloudShell, whose home directory holds only 1 GB and whose default Python is older than the Azure CLI supports, run `bash lab/infrastructure/azure-cli-cloudshell.sh` once per session before the Azure stack. It installs a current Python and the Azure CLI into the temporary disk, reuses them while the session lasts, and leaves the Azure sign-in in the home directory.
 
@@ -114,7 +119,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | Azure resource groups, policy assignments, consumption budget, app registrations | Free | |
 | GitHub Actions on the public repository | Free | |
 
-The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built.
+The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built; [Zone D](azure/zone-d/README.md#cost) costs about US$0.51 an hour while on and under US$1 a month while off.
 
 ## Checks
 
@@ -124,10 +129,12 @@ The [infrastructure workflow](https://github.com/ShaikAdnan-Sec/enterprise-secur
 |---|---|
 | Formatting | `terraform fmt -check` |
 | Validity of every stack | `terraform validate` |
+| Seeded conditions, reach and refusals of the Azure zone stacks | `terraform test` with stand-in providers, which create nothing |
 | Lint, including AWS and Azure provider rules | TFLint with the `all` preset of the Terraform ruleset |
 | Security misconfiguration | Checkov against the accepted baseline |
 | Lab safety rule | Custom Checkov check `CKV_ORV_1` fails any security group or network security group rule that allows ingress from `0.0.0.0/0`, `::/0`, `*` or `Internet`, as required by the [safety rules](../../docs/safety-and-rules-of-engagement.md); it can never be accepted in the baseline |
-| Deploy script and safety check behaviour | pytest with fake `terraform`, `aws` and `az` programs, and open and allowlisted fixtures |
+| Deploy script, Zone D switch and safety check behaviour | pytest with fake `terraform`, `aws` and `az` programs, and open and allowlisted fixtures |
+| Promises about identities and the sealed draw | pytest over the Terraform and workflow files: the pipeline cannot grant Owner, the switch-off identity can only read and delete, the plan role cannot read the sealed states, no step prints the draw |
 
 ## Accepted scanner findings
 
@@ -135,14 +142,23 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 
 | Resource | Checks | Why it is accepted |
 |---|---|---|
-| `aws_iam_policy_document.state_key` | CKV_AWS_109, CKV_AWS_111, CKV_AWS_356 | This is a KMS key policy, where `Resource: "*"` means the key itself; access is limited to the account and the two Terraform roles |
-| `aws_s3_bucket.state` | CKV_AWS_18 | Access logging would need a second bucket with the same finding; only the two Terraform roles can read the bucket |
+| `aws_iam_policy_document.state_key` | CKV_AWS_109, CKV_AWS_111, CKV_AWS_356 | This is a KMS key policy, where `Resource: "*"` means the key itself; access is limited to the account and the three Terraform roles |
+| `aws_s3_bucket.state` | CKV_AWS_18 | Access logging would need a second bucket with the same finding; only the Terraform roles can read the bucket |
 | `aws_s3_bucket.state` | CKV_AWS_144 | State is versioned with 90 days of history and every stack can be rebuilt from code, so a second region doubles cost for no recovery gain |
 | `aws_s3_bucket.state` | CKV2_AWS_62 | Nothing consumes state change events |
 | `aws_secretsmanager_secret.seed` | CKV2_AWS_57 | Rotation would replace a sealed seed that must stay unchanged until it is revealed |
 | `aws_secretsmanager_secret.seed` | CKV_AWS_149 | The secret is read by one role in the same account, so the AWS managed key protects it as well as a customer key that costs US$1 a month |
+| `azuread_application_federated_identity_credential.settlement` | CKV_AZURE_249 | The check expects a GitHub trust; this one trusts the service's own managed identity |
+| `azurerm_storage_account.settlement` | CKV2_AZURE_40, CKV2_AZURE_41 | SC-72: shared keys and a token without an expiry policy are the seeded weakness |
+| `azurerm_storage_account.settlement` | CKV_AZURE_59, CKV2_AZURE_33 | Files are exchanged by allowlisted address, so the account keeps a public name behind a firewall that denies by default; the service comes through a service endpoint |
+| `azurerm_storage_account.settlement` | CKV_AZURE_33, CKV_AZURE_206, CKV2_AZURE_1 | It has no queues; synthetic files can be generated again, so one region is enough; Microsoft-managed encryption keys suffice for them |
+| `azurerm_storage_container.settlement` | CKV2_AZURE_21 | Reads, writes and deletions are logged to Sentinel by a diagnostic setting, which the check does not recognise |
+| `azurerm_linux_web_app.europe` | CKV_AZURE_13, CKV_AZURE_17, CKV_AZURE_88, CKV_AZURE_222 | The service signs staff in itself with Entra ID; people use browsers without client certificates; the containers keep nothing on disk; staff reach it by allowlisted address |
+| `azurerm_service_plan.europe` | CKV_AZURE_212, CKV_AZURE_225 | One instance in one zone, for sessions of a few hours |
+| `azurerm_windows_virtual_machine.management` | CKV_AZURE_50, CKV_AZURE_151 | Entra ID sign-in is an extension; the disk is encrypted by the platform and deleted after each session |
+| `azurerm_network_interface.management` | CKV_AZURE_119 | The server needs a way out for updates and Entra ID without a NAT gateway; its security group refuses everything else in |
 
-Seeded weaknesses in the zone stacks will be accepted the same way, each with its scenario ID, so the scanner output stays a true list of the unintended.
+Seeded weaknesses in the zone stacks are accepted the same way, each with its scenario ID, so the scanner output stays a true list of the unintended.
 
 ## Operating notes
 
@@ -150,5 +166,6 @@ Seeded weaknesses in the zone stacks will be accepted the same way, each with it
 |---|---|
 | A privileged root task is needed in a member account, for example unlocking a bucket whose policy denies everyone | Detach `lab-guardrails` from that account's organizational unit, run the task with `aws sts assume-root` from the management account, then reattach |
 | A new organization refuses to create more accounts (`ConstraintViolationException`) | New organizations start with a limit of 5 accounts including the management account; the lab needs 8. In Service Quotas, in US East (N. Virginia), request 10 for the AWS Organizations quota "Default maximum number of accounts", then run the organization stack again; it creates only the missing accounts |
+| Zone D is still on after its nightly switch-off | The workflow failed and names what is left. Run it again with **off**; if a resource has a type it does not know, delete that resource in the portal and add the type to [switch.py](azure/zone-d/switch.py) |
 | An account is no longer needed | Remove `prevent_destroy` for that account in a reviewed change; AWS keeps a closed account suspended for 90 days |
 | Spend alert | Budgets email at 80% of an account's limit and when the forecast passes 100%; the organization budget also emails at 50% |

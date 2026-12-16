@@ -14,6 +14,14 @@ locals {
     lab-managed = "terraform"
   }
 
+  assignable_roles = {
+    key_vault_crypto_user         = "12338af0-0e69-4776-bea7-57ae8d297424"
+    key_vault_reader              = "21090545-7ca7-4776-b22c-e363652d74d2"
+    storage_blob_data_contributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe"
+  }
+
+  assignable_role_ids = join(", ", values(local.assignable_roles))
+
   plan_subjects = {
     pull-request = "${local.github_sub}:pull_request"
     main         = "${local.github_sub}:ref:refs/heads/main"
@@ -24,6 +32,12 @@ resource "azurerm_resource_group" "platform" {
   name     = "rg-orvessa-europe-platform"
   location = var.location
   tags     = local.tags
+}
+
+resource "azurerm_resource_group" "running" {
+  name     = "rg-orvessa-europe-running"
+  location = var.location
+  tags     = merge(local.tags, { lab-lifecycle = "on-demand" })
 }
 
 resource "azurerm_resource_group" "operations" {
@@ -179,4 +193,83 @@ resource "azurerm_role_assignment" "apply_contributor" {
   role_definition_name = "Contributor"
   principal_id         = azuread_service_principal.apply.object_id
   principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "apply_limited_access_administrator" {
+  scope                = azurerm_resource_group.platform.id
+  role_definition_name = "Role Based Access Control Administrator"
+  principal_id         = azuread_service_principal.apply.object_id
+  principal_type       = "ServicePrincipal"
+  description          = "Lets the pipeline give Orvessa Europe's workload identities three data roles on the platform, and no other role to anyone."
+  condition_version    = "2.0"
+
+  condition = <<-EOT
+    (
+     (!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'}))
+     OR
+     (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.assignable_role_ids}}
+      AND
+      @Request[Microsoft.Authorization/roleAssignments:PrincipalType] StringEqualsIgnoreCase 'ServicePrincipal')
+    )
+    AND
+    (
+     (!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'}))
+     OR
+     (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {${local.assignable_role_ids}}
+      AND
+      @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] StringEqualsIgnoreCase 'ServicePrincipal')
+    )
+  EOT
+}
+
+resource "azuread_application_registration" "off" {
+  display_name     = "lab-github-switch-off"
+  description      = "Removes the running part of Zone D after use and every night"
+  sign_in_audience = "AzureADMyOrg"
+}
+
+resource "azuread_application_owner" "off" {
+  application_id  = azuread_application_registration.off.id
+  owner_object_id = data.azuread_client_config.current.object_id
+}
+
+resource "azuread_service_principal" "off" {
+  client_id = azuread_application_registration.off.client_id
+  owners    = [data.azuread_client_config.current.object_id]
+}
+
+resource "azuread_application_federated_identity_credential" "off" {
+  application_id = azuread_application_registration.off.id
+  display_name   = "github-${var.off_environment}"
+  description    = "GitHub Actions ${var.off_environment} environment for ${var.github_repository}"
+  audiences      = [local.github_audience]
+  issuer         = local.github_issuer
+  subject        = "${local.github_sub}:environment:${var.off_environment}"
+}
+
+resource "azurerm_role_definition" "switch_off" {
+  name        = "Lab switch-off"
+  scope       = azurerm_resource_group.running.id
+  description = "Reads and deletes what runs in Zone D, and can create or change nothing."
+
+  permissions {
+    actions = [
+      "*/read",
+      "*/delete",
+    ]
+
+    not_actions = [
+      "Microsoft.Authorization/*/delete",
+      "Microsoft.Resources/subscriptions/resourceGroups/delete",
+    ]
+  }
+
+  assignable_scopes = [azurerm_resource_group.running.id]
+}
+
+resource "azurerm_role_assignment" "switch_off" {
+  scope              = azurerm_resource_group.running.id
+  role_definition_id = azurerm_role_definition.switch_off.role_definition_resource_id
+  principal_id       = azuread_service_principal.off.object_id
+  principal_type     = "ServicePrincipal"
 }

@@ -1,0 +1,13 @@
+@page
+@model Orvessa.Settlement.Web.Pages.Audit.IndexModel
+@{ ViewData["Title"] = "Audit trail"; }
+<h1>Audit trail</h1>
+<div class="table-wrap"><table>
+    <thead><tr><th>At</th><th>Who</th><th>Address</th><th>Action</th><th>On</th><th>Details</th></tr></thead>
+    <tbody>
+    @foreach (var e in Model.Entries)
+    {
+        <tr><td>@Show.At(e.At)</td><td>@e.Actor</td><td>@e.ClientIp</td><td>@e.Action</td><td>@e.Entity</td><td><code>@e.Details</code></td></tr>
+    }
+    </tbody>
+</table></div>

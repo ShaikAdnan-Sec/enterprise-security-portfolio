@@ -1,0 +1,193 @@
+name: Settlement service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/applications/settlement/**"
+      - "lab/population/**"
+      - ".github/workflows/settlement.yml"
+  pull_request:
+    paths:
+      - "lab/applications/settlement/**"
+      - "lab/population/**"
+      - ".github/workflows/settlement.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab/applications/settlement
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: lab/applications/settlement/global.json
+      - name: Build with analyzers and NuGet vulnerability audit as errors
+        run: dotnet build Orvessa.Settlement.slnx -c Release
+      - name: Unit tests
+        run: dotnet test --project tests/Orvessa.Settlement.Tests -c Release --no-build
+
+  tools:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab/applications/settlement/tools
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements.txt -r requirements-test.txt
+      - run: python -m pytest -q tests
+
+  browser-types:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab/applications/settlement/browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: lab/applications/settlement/browser/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: lab/applications/settlement
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Generate per-build secrets
+        run: python scripts/new-env.py --scale small
+      - name: Build and start the database, storage, the directory, the bank, the service and the gateway
+        run: docker compose up -d --build --wait --wait-timeout 900
+      - name: Every long-running container runs as a non-root user with all capabilities dropped
+        run: |
+          for service in sqlserver azurite keycloak bank settlement gateway; do
+            id="$(docker compose ps -q "$service")"
+            user="$(docker inspect --format '{{.Config.User}}' "$id")"
+            drop="$(docker inspect --format '{{.HostConfig.CapDrop}}' "$id")"
+            nnp="$(docker inspect --format '{{.HostConfig.SecurityOpt}}' "$id")"
+            echo "$service runs as $user, drops $drop, $nnp"
+            test -n "$user" && test "${user%%:*}" != "0" && test "$user" != "root"
+            echo "$drop" | grep -q ALL
+            echo "$nnp" | grep -q no-new-privileges
+          done
+      - name: The certificate authority's private key was not kept and each service holds only its own
+        run: |
+          docker run --rm -v settlement_pki:/v:ro alpine sh -c '! grep -rq "PRIVATE KEY" /v'
+          for volume in storage-tls keycloak-tls gateway-tls bank-keys; do
+            docker run --rm -v "settlement_${volume}:/v:ro" alpine sh -c 'test "$(grep -l "PRIVATE KEY" /v/* | wc -l)" -eq 1'
+          done
+      - name: A load that is cut off part way
+        run: |
+          docker compose run -d --name first-load loader
+          for _ in $(seq 60); do
+            if docker logs first-load 2>&1 | grep -q registered; then break; fi
+            sleep 1
+          done
+          sleep 5
+          docker kill first-load
+          docker logs first-load
+          ! docker logs first-load 2>&1 | grep 'past business days'
+          docker rm first-load
+      - name: The next load finishes the work
+        run: docker compose run --rm loader | tee load.log && grep -q 'of 25 past business days' load.log
+      - name: Run the end-to-end, security and seeded-condition tests
+        run: docker compose run --rm tests
+      - name: Run the browser tests
+        run: docker compose run --rm browser
+      - name: Copy the browser report out of its volume
+        if: always()
+        run: mkdir -p .lab && docker run --rm -v settlement_browser-out:/out:ro -v "$PWD/.lab:/copy" alpine cp -r /out /copy/browser
+      - name: Keep browser screenshots and the test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: settlement-browser-tests
+          path: lab/applications/settlement/.lab/browser
+          if-no-files-found: ignore
+      - name: Take the bank offline
+        run: docker compose stop bank
+      - name: A batch stays open until the bank reports, and a forged report is refused
+        run: docker compose run --rm tests python -m pytest -q -p no:cacheprovider -m bankdown e2e
+      - name: The service log carries security events and no passwords or storage token
+        run: |
+          docker compose logs --no-color settlement > settlement.log
+          for event in auth.signed_in auth.signed_out authz.denied; do grep -q "settlement.$event" settlement.log; done
+          docker run --rm -v settlement_staff-secrets:/s:ro alpine cut -d, -f2 /s/staff-credentials.csv | tail -n +2 > passwords.txt
+          test "$(wc -l < passwords.txt)" -gt 20
+          ! grep -q -F -f passwords.txt settlement.log
+          ! grep -q -i -E 'sig=|AccountKey=|Password=' settlement.log
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 150
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [application, tools, browser-types, end-to-end]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy:
+      matrix:
+        include:
+          - { image: settlement, target: web }
+          - { image: operations, target: ops }
+    steps:
+      - uses: actions/checkout@v7
+      - id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and publish with a bill of materials
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: lab/applications/settlement
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: |
+            ${{ steps.name.outputs.image }}:main
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Sign where the image came from
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

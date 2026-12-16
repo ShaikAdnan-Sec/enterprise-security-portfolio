@@ -1,0 +1,168 @@
+name: Zone D
+
+on:
+  schedule:
+    - cron: "7 15 * * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Switch Orvessa Europe on, or off"
+        type: choice
+        default: "off"
+        options:
+          - "off"
+          - "on"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-d
+
+jobs:
+  approval:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'on' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: The build environment requires a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/azure-apply" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then
+            echo "Add a required reviewer to the azure-apply environment before switching Zone D on"
+            exit 1
+          fi
+      - name: A draw is sealed
+        run: |
+          if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
+            echo "Seal the first draw with the Seeding workflow before switching Zone D on"
+            exit 1
+          fi
+      - name: The accounts are set up
+        env:
+          AZURE: ${{ vars.AZURE_APPLY_CLIENT_ID && vars.AZURE_TENANT_ID && vars.AZURE_SUBSCRIPTION_ID && vars.AZURE_OFF_CLIENT_ID && 'yes' }}
+          AWS: ${{ vars.AWS_ZONE_D_ROLE_ARN && 'yes' }}
+          IDENTITY: ${{ vars.SETTLEMENT_CLIENT_ID && 'yes' }}
+        run: test "$AZURE" = yes && test "$AWS" = yes && test "$IDENTITY" = yes
+
+  on:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: azure-apply
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_settlement_client_id: ${{ vars.SETTLEMENT_CLIENT_ID }}
+      TF_VAR_build_number: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install pytest -r lab/seeding/requirements.txt -r lab/applications/settlement/tools/requirements.txt
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: The images are public, pinned and were built by this repository
+        run: |
+          owner="${GITHUB_REPOSITORY,,}"
+          for image in settlement operations; do
+            digest="$(docker buildx imagetools inspect "ghcr.io/$owner/$image:main" --format '{{json .Manifest}}' | jq -r .digest)"
+            gh attestation verify "oci://ghcr.io/$owner/$image@$digest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/settlement.yml" --source-ref refs/heads/main
+            echo "TF_VAR_${image}_image=$owner/$image@$digest" >> "$GITHUB_ENV"
+          done
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_D_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Read the sealed draw without showing it
+        env:
+          LAB_ALLOWLIST: ${{ secrets.LAB_ALLOWLIST }}
+        run: |
+          umask 077
+          python lab/seeding/seed.py select --zone D --out "$RUNNER_TEMP/selection.json"
+          python lab/infrastructure/azure/zone-d/switch.py variables --selection "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/zone-d.tfvars.json"
+          rm "$RUNNER_TEMP/selection.json"
+      - name: Build Zone D
+        run: python lab/infrastructure/azure/zone-d/switch.py apply --variables "$RUNNER_TEMP/zone-d.tfvars.json"
+      - name: Remove the variables
+        if: always()
+        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/zone-d.tfvars.json"
+      - name: Generate merchants, captures, rates and staff
+        env:
+          PYTHONPATH: lab/applications/settlement/tools
+        run: |
+          python lab/population/generate.py --out "$RUNNER_TEMP/workforce" --summary "$RUNNER_TEMP/workforce.md"
+          python -m settlement_tools.data --workforce "$RUNNER_TEMP/workforce" --out "$RUNNER_TEMP/settlement" --seed "$GITHUB_RUN_NUMBER"
+      - name: Let this runner in
+        run: |
+          address="$(curl -fsS --retry 5 https://api.ipify.org)"
+          echo "::add-mask::$address"
+          echo "RUNNER_ADDRESS=$address" >> "$GITHUB_ENV"
+          python lab/infrastructure/azure/zone-d/switch.py access open --address "$address"
+      - name: Load the settlement history
+        run: python lab/infrastructure/azure/zone-d/switch.py load --data "$RUNNER_TEMP/settlement"
+      - name: Live tests
+        run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/azure/zone-d/live/check_open.py
+      - name: Take the runner's access away
+        if: always()
+        run: |
+          if [ -n "${RUNNER_ADDRESS:-}" ]; then
+            python lab/infrastructure/azure/zone-d/switch.py access close --address "$RUNNER_ADDRESS"
+            sleep 60
+          fi
+      - name: An address outside the allowlist is refused
+        run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/azure/zone-d/live/check_closed.py
+      - name: Say what is running
+        run: echo "Zone D is on. It goes off at 23:07 Malaysia time, or earlier with this workflow." >> "$GITHUB_STEP_SUMMARY"
+
+  off:
+    needs: "on"
+    if: >-
+      always() && vars.AZURE_OFF_CLIENT_ID != '' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.action == 'off' || needs.on.result == 'failure' || needs.on.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: azure-off
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_OFF_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Remove everything that is charged by the hour
+        run: python3 lab/infrastructure/azure/zone-d/switch.py off
+      - run: echo "Zone D is off." >> "$GITHUB_STEP_SUMMARY"

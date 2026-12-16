@@ -1,0 +1,4 @@
+beautifulsoup4==4.15.0
+httpx==0.29.0
+pymssql==2.4.8
+pytest==9.2.0

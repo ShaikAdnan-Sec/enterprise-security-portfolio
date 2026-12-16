@@ -1,0 +1,17 @@
+entity: Orvessa Europe B.V.
+arrangements:
+  - provider: Microsoft Ireland Operations Limited
+    service: Azure platform for the settlement service, with its database, key vault, storage and monitoring
+    functions: [settlement]
+  - provider: Microsoft Ireland Operations Limited
+    service: Entra ID sign-in for every member of staff
+    functions: [settlement, support]
+  - provider: Orvessa Financial Group Berhad
+    service: OrvessaPay capture files and the Group service desk
+    functions: [settlement, support]
+  - provider: Polder Cloud Consulting B.V.
+    service: Two contractors who administer the Azure subscription
+    functions: [settlement]
+  - provider: GitHub, Inc.
+    service: Source code, build pipeline and container registry of the settlement service
+    functions: [settlement]

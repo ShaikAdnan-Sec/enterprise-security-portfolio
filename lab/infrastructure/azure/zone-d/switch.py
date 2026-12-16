@@ -1,0 +1,293 @@
+import argparse
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[3]
+PLATFORM_GROUP = "rg-orvessa-europe-platform"
+RUNNING_GROUP = "rg-orvessa-europe-running"
+RUNNER_RULE = "github-runner"
+LOAD_MINUTES = 45
+BACKEND_REGION = "ap-southeast-5"
+MANAGEMENT = "https://management.azure.com"
+REPORTED = re.compile(r"^[\s│╷╵]*(Error: .+|with [\w.\[\]\"-]+,)")
+OFF_MINUTES = 45
+DIAGNOSTICS = "providers/Microsoft.Insights/diagnosticSettings/logs-to-sentinel?api-version=2021-05-01-preview"
+ORDER = [
+    {
+        "microsoft.compute/virtualmachines": "2024-07-01",
+        "microsoft.network/bastionhosts": "2024-05-01",
+        "microsoft.network/privateendpoints": "2024-05-01",
+        "microsoft.network/privatednszones/virtualnetworklinks": "2020-06-01",
+        "microsoft.web/sites": "2023-12-01",
+    },
+    {
+        "microsoft.compute/disks": "2024-03-02",
+        "microsoft.network/networkinterfaces": "2024-05-01",
+        "microsoft.network/privatednszones": "2020-06-01",
+        "microsoft.network/publicipaddresses": "2024-05-01",
+        "microsoft.web/serverfarms": "2023-12-01",
+    },
+]
+REMOVED_WITH_THEIR_PARENT = {"microsoft.compute/virtualmachines/extensions"}
+
+
+class SwitchError(Exception):
+    pass
+
+
+def call(command, cwd=None):
+    executable = shutil.which(command[0]) or command[0]
+    return subprocess.run([executable, *command[1:]], cwd=cwd, text=True, capture_output=True, encoding="utf-8", errors="replace")
+
+
+def addresses(text):
+    found = []
+    for item in re.split(r"[\s,]+", text.strip()):
+        try:
+            address = ipaddress.IPv4Address(item.removesuffix("/32"))
+        except ValueError:
+            raise SwitchError("LAB_ALLOWLIST must hold single IPv4 addresses separated by commas") from None
+        if not address.is_global:
+            raise SwitchError("LAB_ALLOWLIST holds an address that is not public")
+        found.append(f"{address}/32")
+    return sorted(set(found))
+
+
+def write_variables(selection, out, allowlist):
+    out = Path(out).resolve()
+    if out.is_relative_to(REPOSITORY):
+        raise SwitchError("The variables must be written outside the repository")
+    chosen = json.loads(Path(selection).read_text(encoding="utf-8"))
+    if chosen["zone"] != "D":
+        raise SwitchError("The selection is for another zone")
+    descriptor = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"allowlist": addresses(allowlist), "enabled_variants": chosen["enabled"]}, f)
+    print("Variables written; the selection is not shown")
+
+
+def explain(output):
+    return list(dict.fromkeys(match[1].strip() for match in map(REPORTED.match, output.splitlines()) if match))
+
+
+def quiet_terraform(arguments, what):
+    result = call(["terraform", *arguments], cwd=HERE)
+    if result.returncode != 0:
+        for line in explain(result.stdout + "\n" + result.stderr):
+            print(line, file=sys.stderr)
+        raise SwitchError(f"{what} failed; only the headline of each error is shown, because the rest could reveal the sealed draw")
+
+
+def aws(arguments):
+    result = call(["aws", *arguments, "--output", "text"])
+    if result.returncode != 0:
+        raise SwitchError(result.stderr.strip())
+    return result.stdout.strip()
+
+
+def init():
+    account = aws(["sts", "get-caller-identity", "--query", "Account"])
+    key = aws(["kms", "describe-key", "--key-id", "alias/orvessa-lab-tfstate", "--region", BACKEND_REGION, "--query", "KeyMetadata.Arn"])
+    quiet_terraform(["init", "-input=false", "-no-color", f"-backend-config=bucket=orvessa-lab-tfstate-{account}", f"-backend-config=region={BACKEND_REGION}",
+                     "-backend-config=encrypt=true", f"-backend-config=kms_key_id={key}", "-backend-config=use_lockfile=true"], "Terraform init")
+
+
+def apply(variables):
+    init()
+    quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
+    print("Zone D is built")
+
+
+def azure(arguments):
+    result = call(["az", *arguments, "--only-show-errors"])
+    if result.returncode != 0:
+        raise SwitchError(result.stderr.strip() or f"az {arguments[0]} failed")
+    return result.stdout
+
+
+def remaining(group):
+    listed = json.loads(azure(["resource", "list", "--resource-group", group, "--output", "json"]))
+    return [item for item in listed if item["type"].lower() not in REMOVED_WITH_THEIR_PARENT]
+
+
+def delete(url):
+    result = call(["az", "rest", "--method", "delete", "--url", url, "--only-show-errors"])
+    if result.returncode != 0 and "NotFound" not in result.stderr:
+        print(f"not yet: {result.stderr.strip().splitlines()[-1][:200] if result.stderr.strip() else 'no reason given'}")
+        return False
+    return True
+
+
+def off(group=RUNNING_GROUP, minutes=OFF_MINUTES, wait=15):
+    deadline = time.monotonic() + minutes * 60
+    asked = {}
+    while True:
+        left = remaining(group)
+        if not left:
+            print(f"{group} is empty: nothing in Zone D is charged by the hour")
+            return
+        known = [(item, tier[item["type"].lower()]) for tier in ORDER for item in left if item["type"].lower() in tier]
+        unknown = [item for item in left if not any(item["type"].lower() in tier for tier in ORDER)]
+        if not known:
+            raise SwitchError("No rule removes " + ", ".join(f"{item['type']} {item['name']}" for item in unknown))
+        if time.monotonic() > deadline:
+            raise SwitchError(f"After {minutes} minutes {len(left)} resources are still there: " + ", ".join(item["name"] for item in left))
+        first = next(tier for tier in ORDER if any(item["type"].lower() in tier for item, _ in known))
+        for item, version in known:
+            if item["type"].lower() not in first or time.monotonic() - asked.get(item["id"], float("-inf")) < 300:
+                continue
+            if item["type"].lower() == "microsoft.web/sites" and not delete(f"{MANAGEMENT}{item['id']}/{DIAGNOSTICS}"):
+                continue
+            if delete(f"{MANAGEMENT}{item['id']}?api-version={version}"):
+                asked[item["id"]] = time.monotonic()
+                print(f"removing {item['type']} {item['name']}")
+        time.sleep(wait)
+
+
+def suffix(subscription):
+    return hashlib.sha256(subscription.encode()).hexdigest()[:8]
+
+
+def names(subscription):
+    ending = suffix(subscription)
+    return {"storage": f"storvessaeu{ending}"} | {app: f"app-orvessa-{app}-{ending}" for app in ("settlement", "installer", "bank")}
+
+
+def existing(arguments):
+    return set(json.loads(azure([*arguments, "--query", "[].name", "--output", "json"])))
+
+
+def targets(subscription):
+    named = names(subscription)
+    storage = [named["storage"]] if named["storage"] in existing(["storage", "account", "list", "--resource-group", PLATFORM_GROUP]) else []
+    built = existing(["webapp", "list", "--resource-group", RUNNING_GROUP])
+    return storage, [named[app] for app in ("settlement", "installer", "bank") if named[app] in built]
+
+
+def open_access(subscription, address):
+    host = addresses(address)[0].removesuffix("/32")
+    storage, apps = targets(subscription)
+    for account in storage:
+        azure(["storage", "account", "network-rule", "add", "--resource-group", PLATFORM_GROUP, "--account-name", account, "--ip-address", host])
+    for app in apps:
+        azure(["webapp", "config", "access-restriction", "add", "--resource-group", RUNNING_GROUP, "--name", app,
+               "--rule-name", RUNNER_RULE, "--action", "Allow", "--ip-address", f"{host}/32", "--priority", "300"])
+    print(f"The runner may reach {len(storage) + len(apps)} addresses until the job ends")
+
+
+def close_access(subscription, address):
+    host = addresses(address)[0].removesuffix("/32")
+    storage, apps = targets(subscription)
+    for account in storage:
+        call(["az", "storage", "account", "network-rule", "remove", "--resource-group", PLATFORM_GROUP, "--account-name", account, "--ip-address", host])
+    for app in apps:
+        call(["az", "webapp", "config", "access-restriction", "remove", "--resource-group", RUNNING_GROUP, "--name", app, "--rule-name", RUNNER_RULE])
+    left = [account for account in storage
+            if host in azure(["storage", "account", "network-rule", "list", "--resource-group", PLATFORM_GROUP, "--account-name", account, "--query", "ipRules"])]
+    left += [app for app in apps if RUNNER_RULE in azure(["webapp", "config", "access-restriction", "show", "--resource-group", RUNNING_GROUP, "--name", app])]
+    if left:
+        raise SwitchError("The runner can still reach " + ", ".join(left))
+    print("The runner's access is removed")
+
+
+def retried(action, attempts=12, wait=15):
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except SwitchError:
+            if attempt == attempts:
+                raise
+            time.sleep(wait)
+
+
+def publish(account, data):
+    access = ["--account-name", account, "--auth-mode", "key"]
+    found = retried(lambda: json.loads(azure(["storage", "blob", "exists", *access, "--container-name", "onboarding", "--name", "rates.csv"])))
+    if found["exists"]:
+        print("The settlement history is already in storage")
+        return
+    for container in ("captures", "onboarding"):
+        azure(["storage", "blob", "upload-batch", *access, "--destination", container, "--source", str(Path(data) / container), "--overwrite", "true", "--output", "none"])
+    print("The settlement history is in storage")
+
+
+def stage(url):
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            return response.status, response.read(200).decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(200).decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError):
+        return 0, "no answer"
+
+
+def load(subscription, data, minutes=LOAD_MINUTES, wait=20):
+    named = names(subscription)
+    publish(named["storage"], data)
+    deadline = time.monotonic() + minutes * 60
+    shown, restarted = "", False
+    while time.monotonic() < deadline:
+        code, text = stage(f"https://{named['installer']}.azurewebsites.net/stage")
+        seen = text if text in ("starting", "waiting for the onboarding files", "loading", "ready", "failed") else f"not serving yet ({code})"
+        if seen != shown:
+            print(f"installer: {seen}")
+            shown = seen
+        if seen == "ready":
+            azure(["webapp", "stop", "--resource-group", RUNNING_GROUP, "--name", named["installer"]])
+            print("The installer has finished and is stopped")
+            return
+        if seen == "failed":
+            if restarted:
+                raise SwitchError("The installer failed twice; its log is in Sentinel")
+            azure(["webapp", "restart", "--resource-group", RUNNING_GROUP, "--name", named["installer"]])
+            restarted, shown = True, ""
+            time.sleep(60)
+        time.sleep(wait)
+    raise SwitchError(f"The installer did not finish within {minutes} minutes")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Switch Orvessa Europe on and off without showing the sealed draw")
+    sub = parser.add_subparsers(dest="command", required=True)
+    variables = sub.add_parser("variables", help="Turn the sealed selection and the allowlist into a Terraform variables file")
+    variables.add_argument("--selection", required=True)
+    variables.add_argument("--out", required=True)
+    build = sub.add_parser("apply", help="Build Zone D; Terraform's own output is never shown")
+    build.add_argument("--variables", required=True)
+    access = sub.add_parser("access", help="Let the runner reach storage and the applications, and take that away again")
+    access.add_argument("action", choices=["open", "close"])
+    access.add_argument("--address", required=True)
+    loading = sub.add_parser("load", help="Publish the synthetic history, wait for the installer and stop it")
+    loading.add_argument("--data", required=True)
+    sub.add_parser("off", help="Delete everything that is charged by the hour and wait until it is gone")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "variables":
+            write_variables(args.selection, args.out, os.environ.get("LAB_ALLOWLIST", ""))
+        elif args.command == "apply":
+            apply(args.variables)
+        elif args.command == "access":
+            (open_access if args.action == "open" else close_access)(os.environ["ARM_SUBSCRIPTION_ID"], args.address)
+        elif args.command == "load":
+            load(os.environ["ARM_SUBSCRIPTION_ID"], args.data)
+        else:
+            off()
+    except SwitchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1707;CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Orvessa.Settlement.Domain/Orvessa.Settlement.Domain.csproj" />
+    <ProjectReference Include="../../src/Orvessa.Settlement.Data/Orvessa.Settlement.Data.csproj" />
+    <ProjectReference Include="../../src/Orvessa.Settlement.Ops/Orvessa.Settlement.Ops.csproj" />
+  </ItemGroup>
+</Project>

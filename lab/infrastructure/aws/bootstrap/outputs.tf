@@ -28,3 +28,8 @@ output "backend_config" {
     use_lockfile = true
   EOT
 }
+
+output "zone_d_role_arn" {
+  description = "Role GitHub Actions assumes to keep the Zone D state and read the sealed draw."
+  value       = aws_iam_role.zone_d.arn
+}

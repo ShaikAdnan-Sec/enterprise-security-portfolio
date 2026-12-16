@@ -1,0 +1,358 @@
+import importlib.util
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[1]
+ZONE_D = HERE / "azure" / "zone-d"
+WORKFLOW = REPOSITORY / ".github" / "workflows" / "zone-d.yml"
+
+spec = importlib.util.spec_from_file_location("zone_d_switch", ZONE_D / "switch.py")
+switch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(switch)
+
+
+def answer(code=0, out="", err=""):
+    return subprocess.CompletedProcess([], code, stdout=out, stderr=err)
+
+
+@pytest.fixture
+def selection(tmp_path):
+    def write(enabled, zone="D"):
+        path = tmp_path / "selection.json"
+        path.write_text(json.dumps({"draw": 1, "zone": zone, "enabled": enabled}))
+        return path
+
+    return write
+
+
+@pytest.mark.parametrize("enabled", [[], ["SC-74"]])
+def test_the_variables_hold_the_draw_and_the_output_does_not(selection, tmp_path, capsys, enabled):
+    out = tmp_path / "zone-d.tfvars.json"
+    switch.write_variables(selection(enabled), out, "8.8.8.8, 1.1.1.1/32\n8.8.8.8")
+    assert json.loads(out.read_text()) == {"allowlist": ["1.1.1.1/32", "8.8.8.8/32"], "enabled_variants": enabled}
+    shown = capsys.readouterr()
+    assert shown.out == "Variables written; the selection is not shown\n" and shown.err == ""
+
+
+def test_the_variables_never_land_in_the_repository_or_replace_a_file(selection, tmp_path):
+    with pytest.raises(switch.SwitchError, match="outside the repository"):
+        switch.write_variables(selection([]), ZONE_D / "draw.tfvars.json", "8.8.8.8")
+    out = tmp_path / "once.json"
+    switch.write_variables(selection([]), out, "8.8.8.8")
+    with pytest.raises(FileExistsError):
+        switch.write_variables(selection([]), out, "8.8.8.8")
+
+
+def test_a_selection_for_another_zone_is_refused(selection, tmp_path):
+    with pytest.raises(switch.SwitchError, match="another zone"):
+        switch.write_variables(selection([], zone="A"), tmp_path / "x.json", "8.8.8.8")
+
+
+@pytest.mark.parametrize("value", ["", "0.0.0.0/0", "8.8.8.0/24", "10.0.0.1", "::1", "not-an-address"])
+def test_an_unusable_allowlist_is_refused_without_repeating_it(value):
+    with pytest.raises(switch.SwitchError) as refusal:
+        switch.addresses(value)
+    assert not value or value not in str(refusal.value)
+
+
+FAILED_APPLY = """\x1b[31m
+azurerm_network_security_rule.remote_desktop: Modifying...
+  ~ source_address_prefixes = ["10.40.0.0/26"] -> ["8.8.8.8/32"]
+╷
+│ Error: creating Network Security Rule
+│
+│   with azurerm_network_security_rule.remote_desktop,
+│   on network.tf line 1, in resource "azurerm_network_security_rule" "remote_desktop":
+│
+│ unexpected status 400 for 8.8.8.8/32 SC-74
+╵
+"""
+
+
+def test_a_failed_build_shows_headlines_only(monkeypatch, capsys):
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(1, FAILED_APPLY, ""))
+    assert switch.main(["apply", "--variables", "x.json"]) == 1
+    shown = capsys.readouterr()
+    assert shown.out == ""
+    assert "Error: creating Network Security Rule" in shown.err and "with azurerm_network_security_rule.remote_desktop," in shown.err
+    for hidden in ("8.8.8.8", "SC-74", "10.40.0.0", "source_address_prefixes", "Modifying"):
+        assert hidden not in shown.err
+
+
+def test_a_successful_build_shows_nothing_of_the_plan(monkeypatch, capsys):
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(0, FAILED_APPLY))
+    assert switch.main(["apply", "--variables", "x.json"]) == 0
+    assert capsys.readouterr().out == "Zone D is built\n"
+
+
+def resource(kind, name):
+    return {"id": f"/subscriptions/s/resourceGroups/{switch.RUNNING_GROUP}/providers/{kind}/{name}", "type": kind, "name": name}
+
+
+class Cloud:
+    def __init__(self, resources, stuck=()):
+        self.resources, self.stuck, self.deleted = list(resources), set(stuck), []
+
+    def __call__(self, command, cwd=None):
+        if command[1:3] == ["resource", "list"]:
+            assert command[command.index("--resource-group") + 1] == switch.RUNNING_GROUP
+            return answer(out=json.dumps(self.resources))
+        assert command[1:4] == ["rest", "--method", "delete"]
+        url = command[command.index("--url") + 1]
+        self.deleted.append(url)
+        target = url.removeprefix(switch.MANAGEMENT).partition("?")[0]
+        plan = next((r for r in self.resources if r["type"] == "Microsoft.Web/serverFarms"), None)
+        if plan and target == plan["id"] and any(r["type"] == "Microsoft.Web/sites" for r in self.resources):
+            return answer(1, err="ERROR: Conflict")
+        if "diagnosticSettings" in target:
+            return answer(1, err="ERROR: Not Found ResourceNotFound")
+        self.resources = [r for r in self.resources if r["id"] != target or r["name"] in self.stuck]
+        return answer()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = {"t": 0.0}
+    monkeypatch.setattr(switch.time, "monotonic", lambda: now["t"])
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: now.__setitem__("t", now["t"] + seconds))
+    return now
+
+
+EVERYTHING = [
+    resource("Microsoft.Web/serverFarms", "plan"), resource("Microsoft.Web/sites", "settlement"), resource("Microsoft.Compute/virtualMachines", "vm"),
+    resource("Microsoft.Compute/virtualMachines/extensions", "vm/login"), resource("Microsoft.Compute/disks", "disk"), resource("Microsoft.Network/bastionHosts", "bastion"),
+    resource("Microsoft.Network/privateEndpoints", "endpoint"), resource("Microsoft.Network/networkInterfaces", "card"), resource("Microsoft.Network/publicIPAddresses", "address"),
+    resource("Microsoft.Network/privateDnsZones", "zone"), resource("Microsoft.Network/privateDnsZones/virtualNetworkLinks", "zone/link"),
+]
+
+
+def test_off_empties_the_group_in_an_order_azure_accepts(monkeypatch, clock, capsys):
+    cloud = Cloud(EVERYTHING)
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["off"]) == 0
+    assert [r["name"] for r in cloud.resources] == ["vm/login"]
+    order = [url.partition("?")[0].rpartition("/")[2] for url in cloud.deleted]
+    assert order.index("settlement") < order.index("plan") and order.index("vm") < order.index("disk") and order.index("link") < order.index("zone")
+    assert order.index("logs-to-sentinel") < order.index("settlement")
+    assert "is empty" in capsys.readouterr().out
+
+
+def test_off_on_an_empty_group_changes_nothing(monkeypatch, clock):
+    cloud = Cloud([])
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["off"]) == 0 and cloud.deleted == []
+
+
+def test_off_asks_again_and_then_fails_loudly_when_something_stays(monkeypatch, clock, capsys):
+    cloud = Cloud(EVERYTHING, stuck={"bastion"})
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["off"]) == 1
+    assert sum("bastionHosts" in url for url in cloud.deleted) > 5
+    assert "still there" in capsys.readouterr().err
+
+
+def test_off_names_a_resource_it_does_not_know_after_removing_the_rest(monkeypatch, clock, capsys):
+    cloud = Cloud([*EVERYTHING, resource("Microsoft.Cache/redis", "surprise")])
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["off"]) == 1
+    assert {r["name"] for r in cloud.resources} == {"vm/login", "surprise"}
+    assert "Microsoft.Cache/redis surprise" in capsys.readouterr().err
+
+
+def test_off_fails_when_azure_cannot_be_asked(monkeypatch, clock):
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(1, err="AuthorizationFailed"))
+    assert switch.main(["off"]) == 1
+
+
+SUBSCRIPTION = "11111111-1111-1111-1111-111111111111"
+
+
+def test_names_match_what_terraform_builds():
+    named = switch.names(SUBSCRIPTION)
+    running, main = ((ZONE_D / name).read_text(encoding="utf-8") for name in ("running.tf", "main.tf"))
+    assert 'suffix    = substr(sha256(var.subscription_id), 0, 8)' in main
+    assert '"app-orvessa-${key}-${local.suffix}"' in running and '"storvessaeu${local.suffix}"' in main
+    assert named["bank"] == f"app-orvessa-bank-{switch.suffix(SUBSCRIPTION)}" and len(named["storage"]) <= 24
+
+
+class Access:
+    def __init__(self, refuses_removal=False):
+        self.refuses_removal = refuses_removal
+        self.named = switch.names(SUBSCRIPTION)
+        self.rules = {name: {"203.0.113.10"} for name in self.named.values()}
+
+    def __call__(self, command, cwd=None):
+        line = " ".join(command)
+        if "account list" in line:
+            return answer(out=json.dumps([self.named["storage"]]))
+        if "webapp list" in line:
+            return answer(out=json.dumps([self.named[app] for app in ("settlement", "installer", "bank")]))
+        name = command[command.index("--account-name" if "storage" in line else "--name") + 1]
+        rule = command[command.index("--ip-address") + 1] if "--ip-address" in command else switch.RUNNER_RULE
+        if " add " in line:
+            self.rules[name].add(rule if "storage" in line else switch.RUNNER_RULE)
+        elif " remove " in line and not self.refuses_removal:
+            self.rules[name].discard(rule)
+        return answer(out=json.dumps(sorted(self.rules[name])))
+
+
+def test_the_runner_gets_in_and_is_taken_out_again(monkeypatch):
+    cloud = Access()
+    before = {name: set(rules) for name, rules in cloud.rules.items()}
+    monkeypatch.setattr(switch, "call", cloud)
+    switch.open_access(SUBSCRIPTION, "8.8.8.8")
+    assert all(len(rules) == 2 for rules in cloud.rules.values())
+    switch.close_access(SUBSCRIPTION, "8.8.8.8")
+    assert cloud.rules == before
+
+
+def test_runner_access_that_stays_open_fails_the_job(monkeypatch):
+    cloud = Access(refuses_removal=True)
+    monkeypatch.setattr(switch, "call", cloud)
+    switch.open_access(SUBSCRIPTION, "8.8.8.8")
+    with pytest.raises(switch.SwitchError, match="can still reach"):
+        switch.close_access(SUBSCRIPTION, "8.8.8.8")
+
+
+@pytest.fixture
+def installer(monkeypatch, clock):
+    def play(stages, exists=False):
+        calls, answers = [], iter(stages)
+        monkeypatch.setattr(switch, "stage", lambda url: (200, next(answers)))
+
+        def cloud(command, cwd=None):
+            calls.append(" ".join(command))
+            return answer(out=json.dumps({"exists": exists}))
+
+        monkeypatch.setattr(switch, "call", cloud)
+        return calls
+
+    return play
+
+
+def test_loading_publishes_captures_before_the_files_the_installer_waits_for(installer):
+    calls = installer(["no answer", "waiting for the onboarding files", "loading", "ready"])
+    switch.load(SUBSCRIPTION, "data")
+    uploads = [line for line in calls if "upload-batch" in line]
+    assert ["--destination captures" in uploads[0], "--destination onboarding" in uploads[1]] == [True, True]
+    assert "webapp stop" in calls[-1]
+
+
+def test_a_second_build_keeps_the_history_it_has(installer):
+    calls = installer(["ready"], exists=True)
+    switch.load(SUBSCRIPTION, "data")
+    assert not any("upload-batch" in line for line in calls)
+
+
+def test_a_failed_installer_is_restarted_once(installer):
+    calls = installer(["failed", "loading", "ready"])
+    switch.load(SUBSCRIPTION, "data")
+    assert sum("webapp restart" in line for line in calls) == 1
+    installer(["failed", "failed"])
+    with pytest.raises(switch.SwitchError, match="failed twice"):
+        switch.load(SUBSCRIPTION, "data")
+
+
+def hcl_block(path, opening):
+    text = path.read_text(encoding="utf-8")
+    start = text.index(opening)
+    return text[start:text.index("\n}\n", start)]
+
+
+def test_every_hourly_resource_type_has_a_rule_that_removes_it():
+    running = (ZONE_D / "running.tf").read_text(encoding="utf-8")
+    removable = {
+        "azurerm_private_dns_zone": "microsoft.network/privatednszones", "azurerm_private_dns_zone_virtual_network_link": "microsoft.network/privatednszones/virtualnetworklinks",
+        "azurerm_private_endpoint": "microsoft.network/privateendpoints", "azurerm_service_plan": "microsoft.web/serverfarms", "azurerm_linux_web_app": "microsoft.web/sites",
+        "azurerm_public_ip": "microsoft.network/publicipaddresses", "azurerm_bastion_host": "microsoft.network/bastionhosts",
+        "azurerm_network_interface": "microsoft.network/networkinterfaces", "azurerm_windows_virtual_machine": "microsoft.compute/virtualmachines",
+    }
+    without_a_resource = {"azurerm_monitor_diagnostic_setting", "random_password", "azurerm_virtual_machine_extension"}
+    declared = set(re.findall(r'^resource "(\w+)"', running, re.MULTILINE))
+    assert declared == set(removable) | without_a_resource
+    assert set(removable.values()) <= {kind for tier in switch.ORDER for kind in tier}
+    assert "azurerm_resource_group.platform" not in running
+
+
+def test_the_switch_off_identity_can_only_read_and_delete_in_the_running_group():
+    role = hcl_block(HERE / "azure" / "foundation" / "main.tf", 'resource "azurerm_role_definition" "switch_off"')
+    actions = re.search(r"\n    actions = \[(.*?)\]", role, re.DOTALL)[1]
+    assert re.findall(r'"([^"]+)"', actions) == ["*/read", "*/delete"]
+    assert role.count("azurerm_resource_group.running.id") == 2
+
+
+def test_the_pipeline_cannot_hand_out_owner():
+    main = HERE / "azure" / "foundation" / "main.tf"
+    text = main.read_text(encoding="utf-8")
+    roles = set(re.findall(r'role_definition_name\s*=\s*"([^"]+)"', text))
+    assert roles == {"Reader", "Contributor", "Role Based Access Control Administrator"}
+    limited = hcl_block(main, 'resource "azurerm_role_assignment" "apply_limited_access_administrator"')
+    assert "azurerm_resource_group.platform.id" in limited and "condition_version" in limited
+    assert limited.count("ForAnyOfAnyValues:GuidEquals {${local.assignable_role_ids}}") == 2
+    assert limited.count("StringEqualsIgnoreCase 'ServicePrincipal'") == 2
+    allowed = re.search(r"assignable_roles = \{(.*?)\}", text, re.DOTALL)[1]
+    assert set(re.findall(r'"([0-9a-f-]{36})"', allowed)) == {"12338af0-0e69-4776-bea7-57ae8d297424", "21090545-7ca7-4776-b22c-e363652d74d2", "ba92f5b4-2d11-453d-a403-e96b0029c9fe"}
+
+
+def test_the_plan_role_is_denied_the_states_that_hold_the_draw_and_passwords():
+    bootstrap = (HERE / "aws" / "bootstrap" / "main.tf").read_text(encoding="utf-8")
+    assert 'zone_d_state  = "azure/zone-d.tfstate"' in bootstrap and 'sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate"]' in bootstrap
+    denied = bootstrap[bootstrap.index('"NeverReadSealedState"'):]
+    denied = denied[:denied.index("}\n")]
+    assert '"Deny"' in denied and '"s3:GetObject"' in denied and '"s3:GetObjectVersion"' in denied and "local.sealed_states" in denied
+    for stack, key in (("zone-d", "azure/zone-d.tfstate"), ("europe-identity", "azure/europe-identity.tfstate")):
+        assert f'key = "{key}"' in (HERE / "azure" / stack / "versions.tf").read_text(encoding="utf-8")
+
+
+def test_sc75_no_stack_sends_entra_logs_to_sentinel():
+    for path in HERE.rglob("*.tf"):
+        if ".terraform" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert "azurerm_monitor_aad_diagnostic_setting" not in text and "microsoft.aadiam" not in text.lower(), path
+
+
+def workflow():
+    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def steps(job):
+    return workflow()["jobs"][job]["steps"]
+
+
+def test_the_workflow_builds_only_through_the_switch_and_never_prints_the_draw():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert not re.search(r"^\s*(- run: |run: |)terraform ", text, re.MULTILINE)
+    commands = "\n".join(step.get("run", "") for step in steps("on"))
+    assert "switch.py apply" in commands and "switch.py variables" in commands and "seed.py select" in commands
+    for line in commands.splitlines():
+        if "selection" in line or "tfvars" in line:
+            assert not re.search(r"\b(cat|jq|tee|echo|head|less)\b", line), line
+    assert "remote-desktop" not in text and "nsg" not in text.lower() and "SC-74" not in text
+    assert "upload-artifact" not in text
+
+
+def test_switching_on_needs_a_reviewer_and_switching_off_does_not():
+    jobs = workflow()["jobs"]
+    assert jobs["on"]["environment"] == "azure-apply" and "approval" in jobs["on"]["needs"]
+    assert jobs["off"]["environment"] == "azure-off"
+    assert "AZURE_OFF_CLIENT_ID" in json.dumps(jobs["off"]) and "AZURE_APPLY_CLIENT_ID" not in json.dumps(jobs["off"])
+
+
+def test_zone_d_goes_off_every_night():
+    triggers = workflow()["on"]
+    assert len(triggers["schedule"]) == 1
+    assert "schedule" in workflow()["jobs"]["off"]["if"]
+
+
+def test_the_runner_loses_its_access_whatever_happens():
+    closing = [step for step in steps("on") if "access close" in step.get("run", "")]
+    assert len(closing) == 1 and closing[0]["if"] == "always()"

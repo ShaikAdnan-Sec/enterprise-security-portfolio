@@ -53,6 +53,8 @@ check_customers() {
     python lab/customers/generate.py --out /tmp/customers --summary /tmp/customers.md && diff lab/customers/SUMMARY.md /tmp/customers.md
 }
 
+check_register() { python -m pytest -q lab/dora-register; }
+
 check_seeding() { python -m pytest -q lab/seeding && python lab/seeding/seed.py check; }
 
 check_infrastructure() {

@@ -1,0 +1,30 @@
+@page
+@model Orvessa.Settlement.Web.Pages.IndexModel
+@{ ViewData["Title"] = "Overview"; }
+<h1>Overview</h1>
+<p class="lead">Settlement of OrvessaPay sales to European merchants, in euro.</p>
+<div class="tiles">
+    <div class="tile"><div class="label">Files waiting</div><div class="value">@Model.Waiting.Count</div></div>
+    <div class="tile"><div class="label">Batches to approve</div><div class="value">@Model.Batches.Count(b => b.Status == "Prepared")</div></div>
+    <div class="tile"><div class="label">Awaiting the bank</div><div class="value">@Model.Batches.Count(b => b.Status == "Released")</div></div>
+    <div class="tile"><div class="label">Account changes to approve</div><div class="value">@Model.Changes.Count</div></div>
+</div>
+@if (Model.Changes.Count > 0)
+{
+    <section class="panel">
+        <h2>Account changes waiting for approval</h2>
+        <div class="table-wrap"><table>
+            <thead><tr><th>Merchant</th><th>New account</th><th>Requested by</th><th>At</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Changes)
+            {
+                <tr><td><a href="/Merchants/@c.MerchantCode">@c.MerchantCode</a></td><td>@Iban.Mask(c.NewIban)</td><td>@c.RequestedBy</td><td>@Show.At(c.RequestedAt)</td></tr>
+            }
+            </tbody>
+        </table></div>
+    </section>
+}
+<section class="panel">
+    <h2>Latest batches</h2>
+    <partial name="_BatchTable" model="Model.Batches.Take(8).ToList()" />
+</section>

@@ -1,0 +1,47 @@
+@page
+@model Orvessa.Settlement.Web.Pages.Captures.IndexModel
+@{ ViewData["Title"] = "Capture files"; }
+<h1>Capture files</h1>
+<p class="lead">One file a day from OrvessaPay, with every sale, refund and chargeback at a European merchant.</p>
+<section class="panel">
+    <h2>Waiting in storage</h2>
+    @if (Model.Waiting.Count == 0)
+    {
+        <p class="note">No new files.</p>
+    }
+    @foreach (var date in Model.Waiting)
+    {
+        <form method="post" asp-page-handler="Import" class="row">
+            <input type="hidden" name="date" value="@Show.Day(date)">
+            <span>@Show.Day(date)</span>
+            @if (Me.Is(Roles.Prepare))
+            {
+                <button type="submit">Import @Show.Day(date)</button>
+            }
+        </form>
+    }
+</section>
+<section class="panel">
+    <h2>Imported</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Business date</th><th class="num">Lines</th><th>SHA-256</th><th>Imported by</th><th>At</th><th>Batch</th></tr></thead>
+        <tbody>
+        @foreach (var f in Model.Files)
+        {
+            <tr>
+                <td>@Show.Day(f.BusinessDate)</td><td class="num">@f.Lines</td><td><code>@f.Sha256[..16]</code></td><td>@f.ImportedBy</td><td>@Show.At(f.ImportedAt)</td>
+                <td>
+                    @if (f.BatchStatus is not null)
+                    {
+                        <span class="pill @Show.Status(f.BatchStatus)">@f.BatchStatus</span>
+                    }
+                    else if (Me.Is(Roles.Prepare))
+                    {
+                        <form method="post" asp-page-handler="Prepare"><input type="hidden" name="date" value="@Show.Day(f.BusinessDate)"><button type="submit">Prepare batch</button></form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table></div>
+</section>

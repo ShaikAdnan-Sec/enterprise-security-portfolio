@@ -1,0 +1,48 @@
+@page "/Batches/{id:int}"
+@model Orvessa.Settlement.Web.Pages.Batches.DetailsModel
+@{
+    var b = Model.Batch!;
+    ViewData["Title"] = $"Batch {b.Id}";
+}
+<h1>Batch @b.Id <span class="pill @Show.Status(b.Status)">@b.Status</span></h1>
+<section class="panel">
+    <dl class="facts">
+        <dt>Business date</dt><dd>@Show.Day(b.BusinessDate)</dd>
+        <dt>Payments</dt><dd>@b.Payments for EUR @Show.Eur(b.PayoutTotal)</dd>
+        <dt>Rates</dt><dd>@string.Join(", ", Model.Rates.Select(r => $"{r.Currency} {r.EurPerUnit.ToString("F6", System.Globalization.CultureInfo.InvariantCulture)} (entered by {r.EnteredBy})"))</dd>
+        <dt>Prepared</dt><dd>@b.PreparedBy, @Show.At(b.PreparedAt)</dd>
+        @if (b.DecidedBy is not null)
+        {
+            <dt>@(b.Status == "Refused" ? "Refused" : "Approved")</dt><dd>@b.DecidedBy, @Show.At(b.DecidedAt) @b.Note</dd>
+        }
+        @if (b.MessageId is not null)
+        {
+            <dt>Payment file</dt><dd>@b.MessageId @Show.At(b.ReleasedAt)</dd>
+        }
+    </dl>
+    @if (b.Status == "Prepared" && Me.Is(Roles.Approve))
+    {
+        <div class="actions">
+            <form method="post" asp-page-handler="Approve"><input type="hidden" name="fingerprint" value="@b.Fingerprint"><button type="submit">Approve and send to the bank</button></form>
+            <form method="post" asp-page-handler="Refuse" class="row"><input name="note" maxlength="200" placeholder="Reason" aria-label="Reason" required><button type="submit" class="secondary">Refuse</button></form>
+        </div>
+    }
+    @if (b.Status == "Approved" && Me.Is(Roles.Approve))
+    {
+        <form method="post" asp-page-handler="Release"><button type="submit">Send the payment file again</button></form>
+    }
+</section>
+<div class="table-wrap"><table>
+    <thead><tr><th>Merchant</th><th>Account</th><th class="num">Sales</th><th class="num">Refunds</th><th class="num">Chargebacks</th><th class="num">Fees</th><th class="num">Brought forward</th><th class="num">Payout EUR</th><th class="num">Carried forward</th><th>Bank</th></tr></thead>
+    <tbody>
+    @foreach (var i in Model.Items)
+    {
+        <tr>
+            <td><a href="/Merchants/@i.MerchantCode">@i.MerchantCode</a> @i.MerchantName @if (i.OnHold) { <span class="pill bad">On hold</span> }</td><td>@Iban.Mask(i.Iban)</td>
+            <td class="num">@Show.Eur(i.SalesEur)</td><td class="num">@Show.Eur(i.RefundsEur)</td><td class="num">@Show.Eur(i.ChargebacksEur)</td><td class="num">@Show.Eur(i.FeesEur)</td>
+            <td class="num">@Show.Eur(i.OpeningBalance)</td><td class="num"><b>@Show.Eur(i.PayoutEur)</b></td><td class="num">@Show.Eur(i.ClosingBalance)</td>
+            <td>@if (i.Outcome is not null) { <span class="pill @Show.Status(i.Outcome)">@i.Outcome @i.Reason</span> }</td>
+        </tr>
+    }
+    </tbody>
+</table></div>

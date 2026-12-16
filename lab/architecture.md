@@ -59,7 +59,7 @@ graph LR
             TOOLS[OpenCTI, DefectDojo,<br/>Shuffle, DFIR-IRIS]
         end
     end
-    subgraph AZ["Azure — West Europe"]
+    subgraph AZ["Azure — Sweden Central"]
         ZD[Zone D<br/>App Service, Azure SQL,<br/>Key Vault, Storage]
         SENT[Microsoft Sentinel<br/>Defender for Cloud]
     end
@@ -105,7 +105,8 @@ graph LR
 | Elastic Security | Security account | t3.xlarge | Whenever any AWS zone runs |
 | OpenCTI, DefectDojo, Shuffle, DFIR-IRIS | Security account | t3.large, started per phase | Phases that use them |
 | WireGuard gateway | Shared services | t4g.nano | Whenever the laptop connects |
-| Zone D platform and Sentinel | Azure West Europe | App Service B1, Azure SQL Basic, Sentinel with ingestion cap | Zone D, Microsoft and DORA phases |
+| [Zone D](infrastructure/azure/zone-d/README.md) platform and Sentinel | Azure Sweden Central | Azure SQL serverless within the free offer, storage, Key Vault, Sentinel with an ingestion cap | Kept; under US$1 a month |
+| Zone D [settlement service](applications/settlement/README.md), Bastion and management server | Azure Sweden Central | App Service P0v3, Bastion Basic, D2as v7 with Windows Server 2025 | Only while in use, and off every night; Zone D, Microsoft and DORA phases |
 | WS01, WS02 — Windows 11 Enterprise evaluation | Laptop | 4 GB each | Endpoint, identity, attack scenarios |
 | SWS01 — Windows 11, unmanaged and behind on updates | Laptop | 4 GB | Sendera scenarios |
 | Kali Linux | Laptop | 4 GB | Offensive phases |
@@ -143,7 +144,7 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 |---|---|
 | AWS | Organizations: management, security, shared-services, zone-a-datacentre, zone-b-sendera, zone-c-prod, zone-c-staging, and a forgotten sandbox account |
 | AWS region | ap-southeast-5 (Malaysia); ap-southeast-1 (Singapore) for any service not yet available there |
-| Azure | One subscription in West Europe under the lab Entra ID tenant |
+| Azure | One subscription in Sweden Central under the lab Entra ID tenant |
 | Google Cloud | One project for OrvessaPay fraud and finance analytics in BigQuery, in asia-southeast1 |
 | Domain | A lab-owned public domain, so external discovery, email authentication and phishing simulations are realistic |
 | Infrastructure as code | Terraform with remote state in S3 and state locking |
@@ -162,7 +163,7 @@ Every platform runs a supported, current release, as set out in the [technology 
 | Control | Effect |
 |---|---|
 | One Terraform root per zone | Only the zone being worked on runs |
-| Scheduled stop of all instances every night | No forgotten overnight spend |
+| Scheduled stop of all instances every night; in Zone D everything charged by the hour is deleted | No forgotten overnight spend |
 | AWS Budgets and Azure cost alerts at 50%, 80% and 100% | Early warning by email |
 | No NAT gateways; egress through the WireGuard gateway instance | Removes the largest fixed networking cost |
 | VPC peering instead of Transit Gateway | No per-attachment hourly charge |

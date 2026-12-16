@@ -1,0 +1,16 @@
+@page
+@model Orvessa.Settlement.Web.Pages.Merchants.IndexModel
+@{ ViewData["Title"] = "Merchants"; }
+<h1>Merchants</h1>
+<form method="get" class="row panel"><input type="search" name="q" value="@Model.Search" maxlength="70" aria-label="Name or code" placeholder="Name or code"><button type="submit">Search</button></form>
+<div class="table-wrap"><table>
+    <thead><tr><th>Code</th><th>Name</th><th>Country</th><th>Account</th><th class="num">Fee</th><th class="num">Balance EUR</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var m in Model.Merchants)
+    {
+        <tr><td><a href="/Merchants/@m.Code">@m.Code</a></td><td>@m.Name</td><td>@m.Country</td><td>@Iban.Mask(m.Iban)</td>
+            <td class="num">@((m.FeeBps / 100m).ToString("F2", System.Globalization.CultureInfo.InvariantCulture))% + @Show.Eur(m.FeePerSale)</td><td class="num">@Show.Eur(m.Balance)</td>
+            <td>@if (m.OnHold) { <span class="pill bad">On hold</span> }</td></tr>
+    }
+    </tbody>
+</table></div>

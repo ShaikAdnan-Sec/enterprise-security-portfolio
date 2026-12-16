@@ -1,0 +1,10 @@
+*
+!population/names.yaml
+!population/org-model.yaml
+!population/generate.py
+!applications/settlement/tools/requirements.txt
+!applications/settlement/tools/requirements-test.txt
+!applications/settlement/tools/freetds.conf
+!applications/settlement/tools/settlement_tools/**
+!applications/settlement/e2e/**
+**/__pycache__

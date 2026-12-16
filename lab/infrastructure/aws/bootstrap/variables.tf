@@ -58,3 +58,9 @@ variable "alert_email" {
     error_message = "Provide a valid email address."
   }
 }
+
+variable "zone_d_environment" {
+  description = "GitHub environment whose jobs build Zone D. It requires a reviewer."
+  type        = string
+  default     = "azure-apply"
+}

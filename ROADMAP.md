@@ -75,12 +75,14 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | [OrvessaPay platform](lab/applications/orvessapay/README.md): wallet, ledger, merchant, identity, KYC and notification services, merchant dashboard and staff back-office console, with their seeded conditions | Built and tested end to end in CI, including browser tests |
 | [Card payment switch](lab/applications/payment-switch/README.md): jPOS switch, HSM, card network and terminal fleet, with their seeded conditions | Built and tested end to end in CI |
 | [Sendera loan management system](lab/applications/loan-system/README.md) (Zone B): borrowers, credit decisions, disbursement, repayments and collections, with SC-55, SC-94, SC-95 and SC-96 | Built and tested end to end in CI, including browser tests |
+| [Orvessa Europe settlement service](lab/applications/settlement/README.md) (Zone D), with SC-72, and the [DORA register](lab/dora-register/README.md), with SC-76 | Built and tested end to end in CI, including browser tests |
+| [Zone D](lab/infrastructure/azure/zone-d/README.md) on Azure, with SC-73 to SC-75 and an on/off workflow | Written and tested without Azure; not created yet |
 | Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery | Planned; needs the owner's Google Cloud account and a cost check before anything is created |
 | [Market scan](market/README.md) grown from 20 to at least 100 postings | Done: 120 postings on 2026-12-15, every requested skill covered |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |
 | [Blind seeding](lab/seeding/README.md) with a published seed hash | Built and tested in CI; the first draw is sealed before the first zone is built |
 | [User activity simulation](lab/activity/README.md) | Built: Windows file access, loan system and back office work checked in CI against the systems' own logs; domain logons and email follow with the zones and Microsoft 365 |
-| Zones A to D, directory population | Planned |
+| Zones A to C, directory population | Planned |
 
 **Next up:**
 
@@ -88,7 +90,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 |---|---|---|---|
 | 1 | [Blind seeding](lab/seeding/README.md) | Built; the first draw is sealed just before the first zone is built | Owner's approval of the `aws-apply` job at that point |
 | 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
-| 3 | Zone D on Azure: Terraform, settlement service and SC-72 to SC-76 | Being written; nothing is created yet | Owner's approval of the cost, estimated at US$0.52 an hour while on and under US$1 a month while off |
+| 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#first-build-for-the-owner): first build | Code, tests and workflow ready; nothing is created yet | Owner's approval of the cost, US$0.51 an hour while on plus at most US$0.56 of logs a day, and under US$1 a month while off; then the owner's set-up steps and the first sealed draw |
 | 4 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist | Zone D; a check of the EC2 and EKS quotas in those accounts |
 | 5 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
 
