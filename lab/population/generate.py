@@ -442,7 +442,7 @@ def write_outputs(gen, plan, out_dir):
         w.writerow(EVENT_FIELDS)
         for i, ev in enumerate(gen.events, 1):
             w.writerow([f"EVT{i:06d}"] + ev)
-    with open(os.path.join(out_dir, "directory_plan.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(out_dir, "directory_plan.json"), "w", newline="\n", encoding="utf-8") as f:
         json.dump(plan, f, indent=1, sort_keys=True)
 
 
@@ -510,7 +510,7 @@ def main():
     plan = gen.run()
     write_outputs(gen, plan, args.out)
     digest = fingerprint(args.out)
-    with open(args.summary, "w", encoding="utf-8") as f:
+    with open(args.summary, "w", newline="\n", encoding="utf-8") as f:
         f.write(summary(gen, plan, digest))
     print(f"{len(gen.employees)} people, {len(plan['groups'])} groups, fingerprint {digest[:16]}")
 
