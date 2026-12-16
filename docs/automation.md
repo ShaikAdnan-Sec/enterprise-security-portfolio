@@ -13,7 +13,7 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Infrastructure | Each zone built and destroyed with one command | Terraform per zone run by [`deploy.py`](../lab/infrastructure/deploy.py) for the foundation, [Packer images](../lab/images/README.md) built through Session Manager, Ansible, GitHub Actions with OIDC to AWS and Azure | 1 |
 | Population | 3,400 Group and 180 Sendera identities, groups, service accounts and app registrations | Synthetic HR dataset generator feeding the joiner-mover-leaver automation | 1 |
 | Activity | Logons, file access, email, browsing and admin activity so telemetry looks like a working company | Scheduled user-simulation agents using PowerShell, Microsoft Graph and Playwright | 1 |
-| Blind seeding | Random selection of variant conditions with a published seed hash | Build pipeline step writing the hash to the build record | 1 |
+| Blind seeding | Random selection of variant conditions with a published seed hash | [Seeding workflow](../lab/seeding/README.md) that seals the seed and commits the hash as a numbered record | 1 |
 | Discovery | Attack surface, asset, identity and cloud discovery rerun and diffed | Scheduled pipeline running subfinder, httpx, nuclei, runZero, BloodHound collectors, Prowler and ScubaGear | 2 |
 | Hardening | Baselines applied and drift reported nightly | Ansible with CIS roles, scheduled runs | 3 |
 | Vulnerability prioritisation | Findings enriched with EPSS and KEV and routed to owners | DefectDojo with enrichment jobs | 3 |

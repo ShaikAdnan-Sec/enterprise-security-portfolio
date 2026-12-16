@@ -19,6 +19,7 @@ READY_STATES = {"ENABLED", "ENABLED_BY_DEFAULT"}
 STACKS = {
     "aws-bootstrap": ROOT / "aws" / "bootstrap",
     "aws-organization": ROOT / "aws" / "organization",
+    "aws-seeding": ROOT / "aws" / "seeding",
     "azure-foundation": ROOT / "azure" / "foundation",
 }
 
@@ -129,11 +130,12 @@ def backend_args():
     return [f"-backend-config={BACKEND}"]
 
 
-def terraform_action(stack, variables, plan_only):
+def terraform_action(stack, variables, plan_only, auto_approve=False):
     if plan_only:
         run(["terraform", "plan", "-input=false"] + variables, cwd=stack)
     else:
-        run(["terraform", "apply", "-input=false"] + variables, cwd=stack)
+        approval = ["-auto-approve"] if auto_approve else []
+        run(["terraform", "apply", "-input=false"] + approval + variables, cwd=stack)
 
 
 def deploy_bootstrap(args):
@@ -172,6 +174,15 @@ def deploy_organization(args):
     terraform_action(stack, variables, args.plan_only)
 
 
+def deploy_seeding(args):
+    stack = STACKS["aws-seeding"]
+    account_id = check_aws()
+    if not BACKEND.exists():
+        recover_backend(account_id)
+    run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
+    terraform_action(stack, [], args.plan_only, args.auto_approve)
+
+
 def deploy_azure_foundation(args):
     stack = STACKS["azure-foundation"]
     variables = [
@@ -197,12 +208,15 @@ def parse_args(argv):
     organization.add_argument("--owner-email", required=True, help="Mailbox that supports plus addressing")
     organization.add_argument("--alert-email", required=True)
 
+    seeding = sub.add_parser("aws-seeding", help="Sealed store for the blind seeding seed")
+    seeding.add_argument("--auto-approve", action="store_true", help="Apply without asking; used by the seeding workflow")
+
     azure = sub.add_parser("azure-foundation", help="Resource groups, guardrail policies, GitHub identities and budget")
     azure.add_argument("--subscription-id", required=True)
     azure.add_argument("--budget", type=int, required=True, help="Monthly limit in the subscription's billing currency")
     azure.add_argument("--alert-email", required=True)
 
-    for stack_parser in (bootstrap, organization, azure):
+    for stack_parser in (bootstrap, organization, seeding, azure):
         stack_parser.add_argument("--plan-only", action="store_true", help="Show the plan without applying it")
 
     return parser.parse_args(argv)
@@ -211,6 +225,7 @@ def parse_args(argv):
 HANDLERS = {
     "aws-bootstrap": deploy_bootstrap,
     "aws-organization": deploy_organization,
+    "aws-seeding": deploy_seeding,
     "azure-foundation": deploy_azure_foundation,
 }
 

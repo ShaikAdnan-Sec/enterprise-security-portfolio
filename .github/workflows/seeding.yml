@@ -1,0 +1,128 @@
+name: Seeding
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/seeding/**"
+      - "catalog/scenarios.yaml"
+      - ".github/workflows/seeding.yml"
+  pull_request:
+    paths:
+      - "lab/seeding/**"
+      - "catalog/scenarios.yaml"
+      - ".github/workflows/seeding.yml"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Seal a new draw, or reveal a sealed one"
+        type: choice
+        default: check
+        options:
+          - check
+          - draw
+          - reveal
+      draw:
+        description: "Draw number to reveal"
+        type: number
+        default: 1
+      report:
+        description: "Finished assessment report the reveal is tied to"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pytest -r lab/seeding/requirements.txt
+      - run: python -m pytest -q lab/seeding
+      - name: Published records are consistent
+        run: python lab/seeding/seed.py check
+
+  approval:
+    if: github.event_name == 'workflow_dispatch' && inputs.action != 'check' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: The apply environment requires a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/aws-apply" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then
+            echo "Add a required reviewer to the aws-apply environment before sealing or revealing a draw"
+            exit 1
+          fi
+
+  seal:
+    needs: approval
+    runs-on: ubuntu-latest
+    environment: aws-apply
+    concurrency:
+      group: seeding
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r lab/seeding/requirements.txt
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Sealed store exists
+        if: inputs.action == 'draw'
+        run: python lab/infrastructure/deploy.py aws-seeding --auto-approve
+      - name: Seal a new draw
+        if: inputs.action == 'draw'
+        run: >-
+          python lab/seeding/seed.py draw
+          --commit "$(git rev-parse HEAD)"
+          --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Reveal a draw
+        if: inputs.action == 'reveal'
+        env:
+          DRAW: ${{ inputs.draw }}
+          REPORT: ${{ inputs.report }}
+        run: python lab/seeding/seed.py reveal --draw "$DRAW" --report "$REPORT" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish the record
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          python lab/seeding/seed.py check
+          git config user.name "Shaik Adnan"
+          git config user.email "353197477+ShaikAdnan-Sec@users.noreply.github.com"
+          if [ "$ACTION" = "draw" ]; then
+            git add lab/seeding/records
+            git commit -m "Publish the seed hash of a new blind seeding draw"
+          else
+            git add lab/seeding/reveals
+            git commit -m "Reveal the seed of a blind seeding draw"
+          fi
+          git pull --rebase origin main
+          git push origin HEAD:main

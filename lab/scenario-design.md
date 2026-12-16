@@ -14,10 +14,10 @@ The full list is the [scenario catalogue](scenario-catalogue.md), generated from
 
 ## 2. Blind seeding
 
-Variant conditions are chosen by the build pipeline using a random seed. To prove the assessment was blind:
+Variant conditions are chosen by a [seeding pipeline](seeding/README.md) using a random seed. To show the assessment was blind:
 
-1. The pipeline generates the seed, selects the variants, and publishes only the SHA-256 hash of the seed in the build record.
-2. The seed itself is stored in AWS Secrets Manager, outside the author's normal working account role, until the assessment report is final.
+1. The pipeline generates the seed and publishes its SHA-256 hash, with hashes of the variant pool and the selection code, in a numbered [draw record](seeding/README.md#the-draw-record). Each variant has an even, independent chance, so even the number selected is unknown.
+2. The seed itself is stored in AWS Secrets Manager, where only a dedicated reader role may read it, until the assessment report is final. Zone builds use that role to learn which variants to apply, and never print the answer.
 3. After the report is published, the seed is revealed. Anyone can hash it and confirm it matches the hash published before the assessment started, then re-run the selection to see which variants were present.
 4. The assessment report's final section reconciles findings against the core, variant and emergent conditions, reports the discovery rate for each, and explains every miss.
 

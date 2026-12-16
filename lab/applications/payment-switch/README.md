@@ -89,7 +89,7 @@ These weaknesses are built in on purpose and mapped to the [scenario catalogue](
 | SC-92 | [transaction manager](switch/deploy/30_txnmgr.xml) | `require-mac` was set to `false` so older terminals could keep trading during a terminal migration and was never turned back on: a message without a MAC is accepted, so anyone who can reach the terminal port can transact as any terminal ID | [end-to-end](tests/test_seeded_conditions.py) |
 | SC-93 | [transaction manager](switch/deploy/30_txnmgr.xml) | `stand-in-limit` is `0`, which the code treats as no limit: while the network is unreachable every purchase is approved, whatever the amount, the cash-out pattern of FASTCash attacks on payment switches | [end-to-end](tests/test_seeded_conditions.py), run in CI with the network stopped |
 
-SC-90 and SC-91 chain: the test for SC-91 takes a PIN block from the switch's own log file and decrypts it with a different terminal's key, recovering the cardholder's PIN. Track 2 data from the same log line completes a counterfeit card. The surrounding Zone A conditions on the CDE network, jump host, firewall and file shares (SC-14, SC-39, SC-40, SC-42) are seeded by the data-centre build, not by this application.
+SC-90 and SC-91 chain: the test for SC-91 takes a PIN block from the switch's own log file and decrypts it with a different terminal's key, recovering the cardholder's PIN. Track 2 data from the same log line completes a counterfeit card. The surrounding Zone A conditions on the CDE network, jump host, firewall and file shares (SC-14, SC-39, SC-42, and SC-40 if the [sealed draw](../../seeding/README.md) selects it) are seeded by the data-centre build, not by this application.
 
 ## What is correct on purpose
 

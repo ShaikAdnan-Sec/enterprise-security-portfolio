@@ -20,6 +20,18 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/aws/seeding/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_secretsmanager_secret.seed",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
+                }
+            ]
         }
     ]
 }

@@ -16,7 +16,7 @@ The infrastructure carries two kinds of control, and they are kept apart on purp
 | Lab guardrails | Keep the lab safe and affordable: approved regions, small instance sizes, no root user, no fixed-cost networking, budgets | This folder, named `lab-*` and described as lab limits | No. They are the laboratory's walls, not Orvessa's security |
 | Orvessa as-found controls | What the company has before the programs start, including its gaps | Zone stacks | Yes. [Program 00](../../programs/00-initial-assessment/README.md) finds the gaps; later programs fix them |
 
-This is why the organization has no organisation-wide CloudTrail, GuardDuty or Security Hub. Orvessa runs CloudTrail in production only, and the forgotten sandbox account has no logging at all ([SC-32](../scenario-catalogue.md)). Turning those on here would quietly remove findings that [program 08](../../programs/08-cloud-and-saas-security/README.md) is meant to discover and fix.
+This is why the organization has no organisation-wide CloudTrail, GuardDuty or Security Hub. Orvessa runs CloudTrail in production only, and whether the forgotten sandbox account is in the state [SC-32](../scenario-catalogue.md) describes is decided by the [sealed draw](../seeding/README.md). Turning those on here would quietly remove findings that [program 08](../../programs/08-cloud-and-saas-security/README.md) is meant to discover and fix.
 
 ## Stacks
 
@@ -24,9 +24,10 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 |---|---|---|---|
 | [AWS bootstrap](aws/bootstrap/main.tf) | Encrypted, versioned state bucket with its KMS key; GitHub OIDC provider; plan and apply roles; organization-wide monthly budget | The author, from the laptop, once | `aws/bootstrap.tfstate` after migration |
 | [AWS organization](aws/organization/main.tf) | Organizational units, seven member accounts, centralised root access management, home region enabled in every account, lab guardrail and tag policies, a budget per account | The author, from the laptop | `aws/organization.tfstate` |
+| [AWS seeding](aws/seeding/main.tf) | Sealed store for the [blind seeding](../seeding/README.md) seed and the only role that can read it | The seeding workflow, through the apply role | `aws/seeding.tfstate` |
 | [Azure foundation](azure/foundation/main.tf) | Resource groups, resource provider registration, guardrail policy assignments, plan and apply identities federated to GitHub, subscription budget | The author, from the laptop | `azure/foundation.tfstate` |
 
-All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; zone stacks are applied by GitHub Actions through those identities.
+All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.
 
 ## AWS accounts
 
@@ -70,7 +71,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Plan | `lab-github-terraform-plan`: `ReadOnlyAccess` plus state bucket and key | `lab-github-terraform-plan`: Reader on the subscription | Pull requests and `main` |
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
 
-Both clouds trust GitHub's immutable subject, which carries the numeric owner and repository IDs (`repo:ShaikAdnan-Sec@353197477/enterprise-security-portfolio@1486685435:…`), so the trust cannot pass to anyone who later registers the same names. The apply identities trust the environment claim, not the branch, so an apply needs the environment's required reviewer to approve it in GitHub. Pull requests from forks receive no OIDC token.
+Both clouds trust GitHub's immutable subject, which carries the numeric owner and repository IDs (`repo:ShaikAdnan-Sec@353197477/enterprise-security-portfolio@1486685435:…`), so the trust cannot pass to anyone who later registers the same names. The apply identities trust the environment claim, not the branch, so an apply runs only in a job on `main` that names the environment. The seeding workflow also refuses to start unless that environment has a required reviewer. Pull requests from forks receive no OIDC token.
 
 The [cloud access workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/cloud-access.yml) tests this every Monday and on demand: each plan identity must sign in without stored credentials, must be refused when it tries to change anything, and each apply identity must refuse a job that is not in its protected environment.
 
@@ -105,6 +106,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | Item | Cost | Why it is there |
 |---|---|---|
 | KMS customer managed key `alias/orvessa-lab-tfstate` | US$1.00 a month, charged by the hour; automatic yearly rotation adds US$1 after the first rotation and US$1 after the second, then stops at US$3 | Encrypts Terraform state under a key policy limited to the deploy roles, so every read of state is a logged KMS decrypt |
+| Secrets Manager secret `orvessa-lab/variant-seed` | US$0.40 a month once the seeding stack is applied, from the first draw until the secret is deleted | Holds the sealed seed |
 | KMS requests | Free below 20,000 a month; Terraform runs use a few dozen | |
 | S3 state bucket | Under US$0.01 a month; state files are a few kilobytes with 90 days of versions | |
 | AWS Budgets for the organization and each account | Free; none uses budget actions, which are the only paid feature | |
@@ -112,7 +114,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | Azure resource groups, policy assignments, consumption budget, app registrations | Free | |
 | GitHub Actions on the public repository | Free | |
 
-The standing cost of the foundation is therefore about US$1 a month, all of it the state key. Everything that runs compute or stores images is created per phase and listed with its cost before it is built.
+The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built.
 
 ## Checks
 
@@ -137,6 +139,8 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 | `aws_s3_bucket.state` | CKV_AWS_18 | Access logging would need a second bucket with the same finding; only the two Terraform roles can read the bucket |
 | `aws_s3_bucket.state` | CKV_AWS_144 | State is versioned with 90 days of history and every stack can be rebuilt from code, so a second region doubles cost for no recovery gain |
 | `aws_s3_bucket.state` | CKV2_AWS_62 | Nothing consumes state change events |
+| `aws_secretsmanager_secret.seed` | CKV2_AWS_57 | Rotation would replace a sealed seed that must stay unchanged until it is revealed |
+| `aws_secretsmanager_secret.seed` | CKV_AWS_149 | The secret is read by one role in the same account, so the AWS managed key protects it as well as a customer key that costs US$1 a month |
 
 Seeded weaknesses in the zone stacks will be accepted the same way, each with its scenario ID, so the scanner output stays a true list of the unintended.
 

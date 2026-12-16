@@ -192,6 +192,20 @@ def test_organization_and_azure_use_shared_backend(lab):
     assert any(entry["args"][:2] == ["account", "show"] for entry in lab["calls"]("az"))
 
 
+def test_seeding_finds_the_backend_and_applies_without_a_prompt_only_when_told(lab, monkeypatch):
+    monkeypatch.setenv("FAKE_BUCKET_EXISTS", "1")
+    assert deploy.main(["aws-seeding", "--auto-approve"]) == 0
+    assert "key/recovered" in deploy.BACKEND.read_text()
+    assert deploy.main(["aws-seeding"]) == 0
+    applies = [command for command in terraform_commands(lab) if command[0] == "apply"]
+    assert applies == [["apply", "-input=false", "-auto-approve"], ["apply", "-input=false"]]
+
+
+def test_seeding_needs_the_state_bucket(lab):
+    assert deploy.main(["aws-seeding", "--auto-approve"]) == 1
+    assert terraform_commands(lab) == []
+
+
 def test_stack_directories_exist():
     for key, path in deploy.STACKS.items():
         assert (path / "main.tf").exists(), key

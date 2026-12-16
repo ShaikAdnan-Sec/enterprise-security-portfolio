@@ -27,4 +27,5 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | Zone D | Orvessa Europe: Azure platform and Sentinel | Planned |
 | Directory provisioning | Builds the directory plan into Active Directory and Entra ID | Planned |
 | Activity simulation | Logons, file access, email and browsing so telemetry looks like a working company | Planned |
-| Scenario seeding | Applies core and blind-selected variant conditions | Planned |
+| [Blind seeding](seeding/README.md) | Draws the variant conditions from a sealed seed whose hash is published before the assessment | Built and tested in CI; no draw sealed yet |
+| Scenario application | Zone builds apply the core conditions and the selected variants | Planned with each zone |

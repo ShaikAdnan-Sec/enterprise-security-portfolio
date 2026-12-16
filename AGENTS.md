@@ -40,6 +40,7 @@ A component carries a few seeded conditions, chosen for the story a program can 
 1. Add the entry to `catalog/scenarios.yaml`. The next free ID is one above the highest in the file.
 2. Run `python tools/build_catalog.py`. It rewrites `lab/scenario-catalogue.md`, the program READMEs and the counts in `README.md`; never edit those generated parts by hand.
 3. `python tools/build_catalog.py --check` must pass.
+4. While a draw is sealed, variant conditions and `lab/seeding/selection.py` are frozen; core conditions can still be added. Never write that a variant is present or absent before the reveal, and never print a selection in a workflow.
 
 ## Building a component
 
@@ -70,6 +71,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Terraform (1.17.3) | `terraform fmt -check -recursive`, `terraform validate`, `tflint`, `checkov` in `lab/infrastructure/` |
 | Packer (1.16.3) | `packer fmt -check -recursive -diff lab/images` |
 | OrvessaPay | `.github/workflows/orvessapay.yml`: pytest per Python service, `go test ./...`, `npm run typecheck && npm test` in `web/`, then the compose end-to-end and browser tests |
+| Blind seeding | `python -m pytest lab/seeding` and `python lab/seeding/seed.py check` |
 | Payment switch | `pytest simulators/tests` (needs `TEST_POSTGRES_URL`), `mvn -B package` in `switch/`, then the compose end-to-end tests with the network stopped for SC-93 |
 | Loan system | `dotnet test --project tests/Sendera.Lms.Tests` and `pytest tools/tests`, then the compose end-to-end, browser, bureau-stopped and rate-limit runs in `.github/workflows/loan-system.yml` |
 

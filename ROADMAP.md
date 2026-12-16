@@ -78,7 +78,8 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery | Planned; needs the owner's Google Cloud account and a cost check before anything is created |
 | [Market scan](market/README.md) grown from 20 to at least 100 postings | Done: 120 postings on 2026-12-15, every requested skill covered |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |
-| Zones A to D, directory population, activity simulation, blind seeding | Planned |
+| [Blind seeding](lab/seeding/README.md) with a published seed hash | Built and tested in CI; the first draw is sealed before the first zone is built |
+| Zones A to D, directory population, activity simulation | Planned |
 
 ### Phase 2 — Initial assessment (first 90 days)
 
