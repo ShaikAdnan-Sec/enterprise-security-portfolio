@@ -13,6 +13,7 @@ $entries = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 514
     $data = @{}
     foreach ($node in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$node.Name] = $node.InnerText }
     $entry = [ordered]@{ id = $_.Id; at = $_.TimeCreated.ToUniversalTime().ToString('o'); success = ($_.Keywords -band $auditFailure) -eq 0 }
+    if ($data[$(if ($_.Id -eq 4624) { 'TargetUserName' } else { 'SubjectUserName' })] -eq "$env:COMPUTERNAME$") { return }
     if ($_.Id -eq 4624) {
         $entry.account = $data.TargetUserName
         $entry.logon_type = [int]$data.LogonType

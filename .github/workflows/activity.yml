@@ -120,7 +120,7 @@ jobs:
           0..2 | ForEach-Object { $session.files[$_].at = $now.AddSeconds($offsets[$_]).ToString('o') }
           $session | ConvertTo-Json -Depth 5 -Compress | Set-Content real-time.jsonl
           ./lab/activity/agents/windows/Invoke-ActivityPlan.ps1 -PlanFile real-time.jsonl -LogonStore "$env:RUNNER_TEMP/credentials.xml" -FileServer $env:COMPUTERNAME -RealTime
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($LASTEXITCODE -ne 1) { throw 'A late item must make the run report a failure.' }
           $results = @(Get-Content "$env:ProgramData/Orvessa/activity/results/real-time.jsonl" | ConvertFrom-Json -DateKind Offset)
           $results | Format-Table operation, outcome, scheduled, at
           if (($results.outcome -join ',') -ne 'skipped: late,done,done') { throw 'The late item must be skipped and recorded, the others carried out.' }
@@ -128,6 +128,7 @@ jobs:
             $delay = ($result.at - $result.scheduled).TotalSeconds
             if ($delay -lt 0 -or $delay -gt 20) { throw "Carried out $delay seconds from its scheduled time." }
           }
+          exit 0
       - uses: actions/upload-artifact@v7
         if: always()
         with:

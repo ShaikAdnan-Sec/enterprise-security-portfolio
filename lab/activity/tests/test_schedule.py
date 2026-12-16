@@ -101,11 +101,18 @@ def test_nobody_starts_again_without_rest(planner):
 
 
 def test_a_contract_ending_tonight_has_no_shift_into_tomorrow(workforce, planner):
-    employee = next(e for e in workforce[0] if e["department_code"] == "CSP" and e["status"] == "Active" and not e["contract_end_date"])
-    nights = [day for n in range(400) if (day := dt.date(2026, 12, 1) + dt.timedelta(days=n)) and planner.session(employee, day)
-              and when(planner.session(employee, day)["logon"]).hour >= 22]
-    assert nights
-    assert planner.session({**employee, "contract_end_date": nights[0].isoformat()}, nights[0]) is None
+    crossing = 0
+    for employee in [e for e in workforce[0] if e["department_code"] == "CSP" and e["status"] == "Active" and not e["contract_end_date"]][:60]:
+        for n in range(21):
+            day = WEDNESDAY + dt.timedelta(days=n)
+            session = planner.session(employee, day)
+            last_day = planner.session({**employee, "contract_end_date": day.isoformat()}, day)
+            if session and when(session["logoff"]).date() > day:
+                crossing += 1
+                assert last_day is None
+            else:
+                assert last_day == session
+    assert crossing > 10
 
 
 def test_people_work_in_their_own_time_zone(planner, wednesday):
@@ -171,3 +178,17 @@ def test_sample_covers_every_role_and_respects_the_limit(wednesday):
 
 def test_summary_is_current(planner):
     assert schedule.summary(planner, schedule.REFERENCE_DAY) == (ROOT / "SUMMARY.md").read_text(encoding="utf-8")
+
+
+def test_readme_results_match_the_sample(wednesday):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    files = schedule.sample(wednesday, "files", 12, entity="orvessa", limit=8)
+    used = {kind: {(s["account"], f["share"], f["path"]) for s in files for f in s["files"] if f["operation"] == kind} for kind in ("read", "write")}
+    shares = {(account, share) for group in used.values() for account, share, _ in group}
+    loan = schedule.sample(wednesday, "loan-system", 18, limit=5)
+    office = schedule.sample(wednesday, "back-office", 15, limit=6)
+    count = collections.Counter(a["action"] for s in loan + office for a in s["actions"])
+    assert f"| {len(files)} | {len(used['read'])} documents read and {len(used['write'])} written, through {len(shares)} shares | 0 |" in readme
+    assert (f"| {len(loan)} | {count['draft_application']} borrowers and loans created, {count['record_contact']} collections contacts, "
+            f"{count['download_batch']} payment files downloaded | 0 |") in readme
+    assert f"| {len(office)} | {count['search_customer']} customer searches, {count['view_customer']} customer records opened | 0 |" in readme

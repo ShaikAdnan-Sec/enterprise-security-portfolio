@@ -22,6 +22,7 @@ SERVICE_ACCOUNTS = {"svc-lms-job"}
 READ_DATA = 0x1
 CHANGE_DATA = 0x2 | 0x4
 REMOVE = 0x40 | 0x10000
+CHANGE_PERMISSIONS = 0x40000 | 0x80000
 INTERACTIVE = {2, 10, 11}
 WINDOWS_SESSIONS = re.compile(r"(?:dwm|umfd)-\d+")
 
@@ -100,12 +101,14 @@ class FileActivity:
         self.people = {s["account"].lower() for s in sessions}
         self.planned_reads, self.planned_writes = planned_files(sessions, "read"), planned_files(sessions, "write")
         self.planned_shares = {(a, s) for a, s, _ in self.planned_reads | self.planned_writes}
+        self.planned_folders = {(a, s, "") for a, s in self.planned_shares}
+        for account, share, path in self.planned_reads | self.planned_writes:
+            parts = path.split("/")[:-1]
+            self.planned_folders |= {(account, share, "/".join(parts[:n + 1])) for n in range(len(parts))}
         self.logons, self.shares, self.reads, self.writes, self.unscheduled = set(), set(), set(), set(), set()
         self.refused = 0
         for event in events:
             account = event["account"].lower()
-            if account.endswith("$"):
-                continue
             if event["id"] == 4624:
                 if event["logon_type"] in INTERACTIVE and not WINDOWS_SESSIONS.fullmatch(account):
                     self.logons.add(account)
@@ -125,8 +128,11 @@ class FileActivity:
     def file_access(self, event, key):
         account, share, path = key
         read, change, remove = (bool(event["access"] & mask) for mask in (READ_DATA, CHANGE_DATA, REMOVE))
-        if event["kind"] == "folder" and not (change or remove) and (account, share) in self.planned_shares:
+        permissions = bool(event["access"] & CHANGE_PERMISSIONS)
+        if event["kind"] == "folder" and not (change or remove or permissions) and (account, share, path.strip("/")) in self.planned_folders:
             return
+        if permissions:
+            self.unscheduled.add(f"{account}: asked to change permissions on {share}/{path}")
         if remove:
             self.unscheduled.add(f"{account}: asked to delete {share}/{path}")
         if change and key not in self.planned_writes:

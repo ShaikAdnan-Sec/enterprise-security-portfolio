@@ -39,7 +39,7 @@ The schedule is deterministic: the same date always gives the same day, so every
 | Aspect | How it is modelled |
 |---|---|
 | Who works | People employed on that date. Leavers and contractors past their end date do nothing, so any sign of them is worth investigating |
-| Hours | Offices, Sendera branches and service centres keep their own hours; customer support, fraud operations and IT infrastructure work three shifts, seven days a week, with at least 11 hours rostered between shifts |
+| Hours | Offices, Sendera branches and service centres keep their own hours; customer support, fraud operations and IT infrastructure work three shifts, seven days a week, with at least 11 hours rostered between shifts. Someone who worked late on Sunday drops an early Monday shift, so Monday mornings are more thinly covered |
 | Time off | Five days a week at most, 6% absence, and fixed-date public holidays for Malaysia, Singapore and the Netherlands, with Gawai and Sarawak Day for Sendera. Holidays that move each year are not modelled |
 | Time zones | Kuala Lumpur, Singapore and Amsterdam, with daylight saving |
 | Files | Documents of the person's own department, through the shares their directory groups allow. In one day a person writes to some documents and only reads others, so the two can be told apart in the log |
@@ -54,7 +54,7 @@ The [reference day](SUMMARY.md) shows the result: how many people are signed in 
 
 | Agent | Runs as | What it does |
 |---|---|---|
-| [Invoke-ActivityPlan.ps1](agents/windows/Invoke-ActivityPlan.ps1) and [Start-PlannedSession.ps1](agents/windows/Start-PlannedSession.ps1) | Each scheduled person, with their own logon | Reads and writes documents on the file server over SMB. Runs in compressed time, or in real time, where each operation waits for its scheduled moment and anything more than five minutes late is recorded as skipped |
+| [Invoke-ActivityPlan.ps1](agents/windows/Invoke-ActivityPlan.ps1) and [Start-PlannedSession.ps1](agents/windows/Start-PlannedSession.ps1) | Each scheduled person, with their own logon | Reads and writes documents on the file server over SMB. Runs any number of people in compressed time, or one person per computer in real time, where each operation waits for its scheduled moment and anything more than five minutes late is recorded as skipped and fails the run |
 | [Browser agent](agents/browser/run.ts) | Each scheduled person, with their own password and, in the back office, an authenticator code | Works through the [loan system](../applications/loan-system/README.md) and the [OrvessaPay back office](../applications/orvessapay/README.md) in Chromium, then signs out |
 
 The agents refuse to run outside the lab. The Windows agent needs a marker file that names the computer and belongs to the administrators, so an ordinary user cannot create it; the browser agent accepts only the two lab host names.
@@ -65,11 +65,11 @@ The agents refuse to run outside the lab. The Windows agent needs a marker file 
 
 | System | Evidence used | The run fails if |
 |---|---|---|
-| Windows file server | Security log: 4624 logons, 5140 share access, 5145 access to each file over the share | A scheduled logon, share, read or write is missing or was refused, or anyone logged on, opened a share, or read, wrote or tried to delete anything outside their schedule |
-| Loan system | Its sign-in log and SQL Server audit trail | Any count per person and event differs, a step failed or was left out, a sign-in or action was refused, or an unscheduled person appears |
-| Back office | Its structured log | The same |
+| Windows file server | Security log: 4624 logons, 5140 share access, 5145 access to each file over the share | A scheduled logon, share, read or write is missing or never succeeded, or anyone logged on interactively, opened a share, or read, wrote, or tried to delete or change permissions on anything outside their schedule |
+| Loan system | Its sign-in log and SQL Server audit trail | Any count per person and event differs, a step failed or was left out, the application refused a sign-in or an action, or an unscheduled person appears |
+| Back office | Its structured log | The same, except that wrong passwords are refused by Keycloak before they reach the back office and are not compared |
 
-Each run keeps the plan, the raw events and the comparison as downloadable artifacts, and shows the comparison on the run's summary page. Two limits apply: opening a scheduled document more often than planned is not noticed, because Windows writes several events for one operation, and the loan system does not log page views.
+Each run keeps the plan, the raw events and the comparison as downloadable artifacts, and shows the comparison on the run's summary page. Three limits apply: network logons by unscheduled accounts are exported but not judged unless they open a share, opening a scheduled document more often than planned is not noticed, because Windows writes several events for one operation, and the loan system does not log page views.
 
 ## Not simulated yet
 
@@ -101,5 +101,6 @@ On Windows the schedule also needs `pip install tzdata`. The first `plan` comman
 | Access | Every file is reached through a share the person's groups allow; former-department access is rare and read-only |
 | Roles | Roles match the mapping in both applications' loaders |
 | Sample | A sample covers every application role |
-| Reconciliation | On small examples, removing any scheduled record fails the comparison, and so does a refused access, a failed or missing agent step, or an unscheduled person, share, file, write, deletion or sign-in |
-| Real time | In CI, one person's operations happen within 20 seconds after their scheduled moment, and a late one is recorded as skipped |
+| Reconciliation | On small examples, removing any scheduled record fails the comparison, and so does a refused access, a failed or missing agent step, or an unscheduled person, share, folder, file, write, deletion, permission change or sign-in |
+| Real time | In CI, one person's operations happen within 20 seconds after their scheduled moment, and a late one is recorded as skipped and fails the run |
+| Published result | The figures under Latest result match the sample the workflow runs |

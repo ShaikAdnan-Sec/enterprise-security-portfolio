@@ -15,20 +15,28 @@ $marker = Join-Path $lab 'lab-host.txt'
 if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker -TotalCount 1) -ne $env:COMPUTERNAME) {
     throw 'This computer is not marked as a lab host.'
 }
-foreach ($path in $lab, $marker) {
+if (-not (Test-Path -LiteralPath $WorkFolder)) {
+    $null = New-Item -ItemType Directory -Path $WorkFolder
+    $acl = Get-Acl -LiteralPath $WorkFolder
+    $acl.SetOwner([System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+    Set-Acl -LiteralPath $WorkFolder -AclObject $acl
+}
+foreach ($path in $lab, $marker, $WorkFolder) {
     $owner = (Get-Acl -LiteralPath $path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
     if ($owner -notin 'S-1-5-32-544', 'S-1-5-18') { throw "$path must belong to the administrators." }
 }
 
 $results = Join-Path $WorkFolder 'results'
-$null = New-Item -ItemType Directory -Force -Path $WorkFolder, $results
+$null = New-Item -ItemType Directory -Force -Path $results
 $agent = Join-Path $WorkFolder 'Start-PlannedSession.ps1'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Start-PlannedSession.ps1') -Destination $agent -Force
 $credentials = Import-Clixml -LiteralPath $LogonStore
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $failures = 0
+$lines = @(Get-Content -LiteralPath $PlanFile -Encoding UTF8)
+if ($RealTime -and $lines.Count -ne 1) { throw 'Real time follows one person on each computer.' }
 
-foreach ($line in Get-Content -LiteralPath $PlanFile -Encoding UTF8) {
+foreach ($line in $lines) {
     $session = $line | ConvertFrom-Json
     $sessionFile = Join-Path $WorkFolder "$($session.id).json"
     $resultFile = Join-Path $results "$($session.id).jsonl"

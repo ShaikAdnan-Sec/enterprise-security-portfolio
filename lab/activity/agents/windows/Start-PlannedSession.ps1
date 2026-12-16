@@ -36,6 +36,7 @@ function Add-Result {
 }
 
 $failed = 0
+$late = 0
 $number = 0
 foreach ($item in $session.files) {
     $number++
@@ -46,6 +47,7 @@ foreach ($item in $session.files) {
         $wait = [DateTimeOffset]::Parse($item.at, [cultureinfo]::InvariantCulture) - [DateTimeOffset]::Now
         if ($wait.TotalSeconds -lt -300) {
             Add-Result $ResultFile $item 'skipped: late'
+            $late++
             continue
         }
         if ($wait.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$wait.TotalMilliseconds) }
@@ -67,4 +69,6 @@ foreach ($item in $session.files) {
     Add-Result $ResultFile $item $outcome
 }
 
-exit ([int]($failed -gt 0))
+if ($failed) { exit 1 }
+if ($late) { exit 2 }
+exit 0

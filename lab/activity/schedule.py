@@ -90,12 +90,12 @@ class Schedule:
         if shift is None or rng.random() < self.model["absence_rate"]:
             return None
         pattern, start, end = shift
-        if not self.employed(employee, end.date()):
-            return None
         spread = pattern["spread_minutes"] * 60
         logon = start + dt.timedelta(seconds=rng.randint(-spread, spread))
         overtime = rng.randint(60, 180) if rng.random() < self.model["late_worker_rate"] else rng.randint(0, 20)
         logoff = end + dt.timedelta(minutes=overtime)
+        if not self.employed(employee, logoff.date()):
+            return None
         account = self.accounts[employee["employee_id"]]
         duty = self.duty(employee)
         return {
