@@ -79,14 +79,15 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | [Market scan](market/README.md) grown from 20 to at least 100 postings | Done: 120 postings on 2026-12-15, every requested skill covered |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |
 | [Blind seeding](lab/seeding/README.md) with a published seed hash | Built and tested in CI; the first draw is sealed before the first zone is built |
-| Zones A to D, directory population, activity simulation | Planned |
+| [User activity simulation](lab/activity/README.md) | Built: Windows file access, loan system and back office work checked in CI against the systems' own logs; domain logons and email follow with the zones and Microsoft 365 |
+| Zones A to D, directory population | Planned |
 
 **Next up:**
 
 | Order | Work | State | Waiting on |
 |---|---|---|---|
 | 1 | [Blind seeding](lab/seeding/README.md) | Built; the first draw is sealed just before the first zone is built | Owner's approval of the `aws-apply` job at that point |
-| 2 | Activity simulation: a daily schedule for the whole workforce, acted out on Windows and in the loan system and back office, with the resulting telemetry checked against the schedule | In progress | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
+| 2 | [Activity simulation](lab/activity/README.md) | Built and green in CI; separate review under way | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
 | 3 | Zone D on Azure: Terraform, settlement service and SC-72 to SC-76 | Code to be written; nothing is created yet | Owner's approval of the monthly cost, estimated at US$38 to 55 |
 | 4 | Zones A to C | Blocked | AWS account-limit increase |
 
