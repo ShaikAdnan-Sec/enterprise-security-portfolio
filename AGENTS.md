@@ -32,6 +32,8 @@ A security portfolio built around a fictional company, Orvessa Financial Group. 
 - Documentation is concrete: no filler, no placeholders, no generic advice. Follow `docs/documentation-standard.md`.
 - Use current stable versions (see `docs/technology-baseline.md`) and check the latest release before pinning anything new. Renovate proposes updates every Monday; merge those whose checks pass.
 - `main` is protected by a ruleset that blocks force-pushes and deletion.
+- Use the proper tool for the job. If a tool the work needs is missing, install the official release, in the version the workflows pin, rather than skipping a check or working around it. Run every check in the table below locally before pushing; CI confirms the result, it is not the first test.
+- Build what a security professional would build and prove it the way they would: on running systems, with evidence a reader can open. If something cannot be tested yet, say so in the README and name what it waits for.
 
 ## Seeded conditions
 
