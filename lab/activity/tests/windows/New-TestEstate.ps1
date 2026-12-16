@@ -45,12 +45,14 @@ foreach ($share in $sessions.files.share | Sort-Object -Unique) {
     }
     $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new("$env:COMPUTERNAME\$group", 'Modify', $inherit, $none, 'Allow'))
     $acl.AddAuditRule([System.Security.AccessControl.FileSystemAuditRule]::new($everyone, 'ReadData, WriteData, AppendData', $inherit, $none, 'Success, Failure'))
-    Set-Acl -LiteralPath $folder -AclObject $acl
-    if (@((Get-Acl -LiteralPath $folder -Audit).Audit).Count -eq 0) { throw "Auditing was not applied to $folder." }
+    [System.IO.FileSystemAclExtensions]::SetAccessControl([System.IO.DirectoryInfo]::new($folder), $acl)
     foreach ($path in $sessions.files | Where-Object { $_.share -eq $share } | ForEach-Object { $_.path } | Sort-Object -Unique) {
         $file = Join-Path $folder $path.Replace('/', '\')
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file)
         Set-Content -LiteralPath $file -Value 'time,account,entry' -Encoding UTF8
+        $rules = (Get-Acl -LiteralPath $file -Audit).GetAuditRules($true, $true, [System.Security.Principal.SecurityIdentifier])
+        Write-Output "$($rules.Count) audit rules on $file"
+        if ($rules.Count -eq 0) { throw "Auditing does not reach $file." }
     }
     $null = New-SmbShare -Name $share -Path $folder -ChangeAccess "$env:COMPUTERNAME\$group" -FullAccess 'Administrators'
 }
@@ -66,3 +68,13 @@ foreach ($subcategory in $subcategories) {
     auditpol.exe /set "/subcategory:$subcategory" /success:enable /failure:enable
     if ($LASTEXITCODE -ne 0) { throw "Auditing could not be enabled for $subcategory." }
 }
+
+$probeStart = (Get-Date).AddSeconds(-1)
+$share = $sessions[0].files[0].share
+$path = $sessions[0].files[0].path.Replace('/', '\')
+$null = Get-Content -LiteralPath (Join-Path $Root "$share\$path")
+$null = Get-Content -LiteralPath "\\$env:COMPUTERNAME\$share\$path"
+Start-Sleep -Seconds 3
+$probe = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4656, 4663, 5140, 5145; StartTime = $probeStart } | Where-Object { $_.Message -match [regex]::Escape($share) }
+$probe | ForEach-Object { Write-Output ($_.Message -replace '\s+', ' ') }
+Write-Output "$(@($probe).Count) probe events"
