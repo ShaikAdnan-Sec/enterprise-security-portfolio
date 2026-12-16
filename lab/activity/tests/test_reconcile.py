@@ -12,8 +12,8 @@ LOAN_PLAN = [{"id": "d-1", "account": "jlim", "upn": "jlim@sendera.local", "file
     {"action": "draft_application"}, {"action": "view_loans"}, {"action": "record_contact"}]}]
 LOAN_DONE = [{"session": "d-1", "action": a, "outcome": "done"}
              for a in ("sign_in", "draft_application", "view_loans", "record_contact", "sign_out")]
-LOAN_AUDIT = ["jlim,borrower.created", "jlim,loan.created", "jlim,collection.action_added", "jlim,auth.logout", "svc-lms-job,data.migrated"]
-LOAN_LOG = ["info: lms.auth.login_succeeded user=jlim ip=10.0.0.1"]
+LOAN_AUDIT = ["jlim,auth.login", "jlim,borrower.created", "jlim,loan.created", "jlim,collection.action_added", "jlim,auth.logout", "svc-lms-job,data.migrated"]
+LOAN_LOG = ['{"Message":"lms.auth.login_succeeded user=jlim ip=10.0.0.1","{OriginalFormat}":"lms.auth.login_succeeded user={User} ip={Ip}"}']
 OFFICE_USER = "mei.tan@orvessa.example"
 OFFICE_PLAN = [{"id": "d-2", "account": "mei.tan", "upn": OFFICE_USER, "files": [], "actions": [
     {"action": "search_customer"}, {"action": "view_customer"}]}]
@@ -26,7 +26,6 @@ FILE_PLAN = [{"id": "d-3", "account": "Mei.Tan", "files": [
     {"share": "FS-ORV-FIN", "path": "Payables/Invoice Register 2026-12.csv", "operation": "write"}]}]
 FILE_EVENTS = [
     {"id": 4624, "account": "mei.tan", "logon_type": 2},
-    {"id": 4624, "account": "mei.tan", "logon_type": 3},
     {"id": 5140, "account": "mei.tan", "share": "FS-ORV-FIN"},
     {"id": 4663, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Month End\\Accruals 2026-12.csv", "access": 1},
     {"id": 4663, "account": "mei.tan", "share": "FS-ORV-FIN", "path": "Payables\\Invoice Register 2026-12.csv", "access": 4},
@@ -75,13 +74,17 @@ def test_matching_telemetry_passes(loan, office, files):
     assert files() == 0
 
 
-@pytest.mark.parametrize("index", range(4))
-def test_a_missing_record_fails(loan, office, index):
+@pytest.mark.parametrize("index", range(5))
+def test_a_missing_loan_system_record_fails(loan, index):
     assert loan(audit=without(LOAN_AUDIT, index)) == 1
+
+
+@pytest.mark.parametrize("index", range(4))
+def test_a_missing_back_office_record_fails(office, index):
     assert office(log=without(OFFICE_LOG, index)) == 1
 
 
-@pytest.mark.parametrize("index", range(5))
+@pytest.mark.parametrize("index", range(4))
 def test_a_missing_windows_event_fails(files, index):
     assert files(events=without(FILE_EVENTS, index)) == 1
 

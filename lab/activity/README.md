@@ -63,7 +63,7 @@ Each run keeps the plan, the raw events and the comparison as downloadable artif
 
 | Activity | Waiting for |
 |---|---|
-| Kerberos logons, Group Policy and domain controller events | The domains in Zones A and B. Until then the Windows agent is tested with local accounts on a disposable GitHub runner, which log NTLM logons |
+| Kerberos logons, Group Policy and domain controller events | The domains in Zones A and B. Until then the Windows agent is tested with local accounts on a disposable GitHub runner, on the same machine as the file server, so there are no separate network logons (4624 type 3) |
 | Email, Teams and SharePoint | Microsoft 365 |
 | Web browsing and administration of servers | The zone networks and servers |
 

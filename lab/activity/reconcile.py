@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-SIGN_IN = re.compile(r"lms\.auth\.login_succeeded user=(\S+)")
+SIGN_IN = re.compile(r"lms\.auth\.login_succeeded user=([^\s{\"]+)")
 LOAN_SYSTEM_EVENTS = {
     "draft_application": ["borrower.created", "loan.created"],
     "record_contact": ["collection.action_added"],
@@ -53,12 +53,13 @@ def back_office_telemetry(log):
     return seen
 
 
-def application_expectation(sessions, performed, events, identity):
+def application_expectation(sessions, performed, events, identity, at_sign_in=("sign_in",)):
     skipped = collections.Counter((p["session"], p["action"]) for p in performed if p["outcome"] == "nothing to do")
     expected = collections.Counter()
     for session in sessions:
         account = session[identity]
-        expected[account, "sign_in"] += 1
+        for event in at_sign_in:
+            expected[account, event] += 1
         expected[account, "sign_out"] += 1
         for action in session["actions"]:
             key = (session["id"], action["action"])
@@ -99,7 +100,6 @@ def compare_files(sessions, events):
     planned_reads, planned_writes = planned_files(sessions, "read"), planned_files(sessions, "write")
     planned = planned_reads | planned_writes
     problems = [f"{a}: no interactive logon (4624 type 2)" for a in people if (a, 2) not in logons]
-    problems += [f"{a}: no network logon to the file server (4624 type 3)" for a in people if (a, 3) not in logons]
     problems += [f"{a}: no share access (5140) for {s}" for a, s in {(a, s) for a, s, _ in planned} - shares]
     problems += [f"{a}: no read of {s}/{p} (4663)" for a, s, p in planned_reads - reads]
     problems += [f"{a}: no write to {s}/{p} (4663)" for a, s, p in planned_writes - writes]
@@ -141,6 +141,9 @@ def files_report(sessions, events):
     rows = [("People with an interactive logon (4624 type 2)", len(people), len(interactive)),
             ("Files read, per person (4663)", len(planned_reads), len(reads & planned_reads)),
             ("Files written, per person (4663)", len(planned_writes), len(writes & planned_writes))]
+    planned = {(a, s) for a, s, _ in planned_reads | planned_writes}
+    shares = {(e["account"].lower(), e["share"]) for e in mine if e["id"] == 5140}
+    rows.insert(1, ("Shares opened, per person (5140)", len(planned), len(shares & planned)))
     count = collections.Counter(e["id"] for e in mine)
     return table("Windows file server", rows) + (
         f"\nRaw events from these people: {count[4624]:,} logons (4624), {count[5140]:,} share accesses (5140) and "
@@ -173,7 +176,7 @@ def main(argv=None):
         performed = read_lines(args.performed)
         if args.channel == "loan-system":
             seen = loan_system_telemetry(args.audit, args.log)
-            expected = application_expectation(sessions, performed, LOAN_SYSTEM_EVENTS, "account")
+            expected = application_expectation(sessions, performed, LOAN_SYSTEM_EVENTS, "account", ("sign_in", "auth.login"))
         else:
             seen = back_office_telemetry(args.log)
             expected = application_expectation(sessions, performed, BACK_OFFICE_EVENTS, "upn")

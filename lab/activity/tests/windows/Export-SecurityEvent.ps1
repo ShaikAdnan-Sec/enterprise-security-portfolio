@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
+$marker = '\{0}\' -f (Split-Path -Leaf $Root)
+$other = [System.Collections.Generic.List[string]]::new()
 $entries = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 4663, 5140; StartTime = $Since } -Oldest | ForEach-Object {
     $data = @{}
     foreach ($node in ([xml]$_.ToXml()).Event.EventData.Data) { $data[$node.Name] = $node.InnerText }
@@ -22,8 +24,13 @@ $entries = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 466
         $entry.share = $data.ShareName.Split('\')[-1]
         $entry
     }
-    elseif ($data.ObjectName.StartsWith("$Root\", [StringComparison]::OrdinalIgnoreCase)) {
-        $parts = $data.ObjectName.Substring($Root.Length + 1).Split('\', 2)
+    else {
+        $position = $data.ObjectName.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase)
+        if ($position -lt 0) {
+            $other.Add($data.ObjectName)
+            return
+        }
+        $parts = $data.ObjectName.Substring($position + $marker.Length).Split('\', 2)
         if ($parts.Count -eq 2) {
             $entry.account = $data.SubjectUserName
             $entry.share = $parts[0]
@@ -34,3 +41,6 @@ $entries = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624, 466
     }
 }
 $entries | ForEach-Object { $_ | ConvertTo-Json -Compress } | Set-Content -LiteralPath $OutFile -Encoding utf8NoBOM
+$entries | Group-Object { $_.id } | ForEach-Object { Write-Output "Event $($_.Name): $($_.Count) kept" }
+Write-Output "File access events outside ${Root}: $($other.Count)"
+$other | Select-Object -First 5

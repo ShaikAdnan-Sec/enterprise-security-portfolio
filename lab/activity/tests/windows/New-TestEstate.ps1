@@ -46,6 +46,7 @@ foreach ($share in $sessions.files.share | Sort-Object -Unique) {
     $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new("$env:COMPUTERNAME\$group", 'Modify', $inherit, $none, 'Allow'))
     $acl.AddAuditRule([System.Security.AccessControl.FileSystemAuditRule]::new($everyone, 'ReadData, WriteData, AppendData', $inherit, $none, 'Success, Failure'))
     Set-Acl -LiteralPath $folder -AclObject $acl
+    if (@((Get-Acl -LiteralPath $folder -Audit).Audit).Count -eq 0) { throw "Auditing was not applied to $folder." }
     foreach ($path in $sessions.files | Where-Object { $_.share -eq $share } | ForEach-Object { $_.path } | Sort-Object -Unique) {
         $file = Join-Path $folder $path.Replace('/', '\')
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file)
