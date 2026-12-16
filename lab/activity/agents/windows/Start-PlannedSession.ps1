@@ -16,8 +16,9 @@ if (-not (Test-Path -LiteralPath $marker) -or (Get-Content -LiteralPath $marker 
 }
 
 $session = Get-Content -LiteralPath $SessionFile -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($env:USERNAME -ne $session.account) {
-    throw "The session belongs to $($session.account), not $env:USERNAME."
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name.Split('\')[-1]
+if ($identity -ne $session.account) {
+    throw "The session belongs to $($session.account), not $identity."
 }
 
 $failed = 0

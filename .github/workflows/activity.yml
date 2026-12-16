@@ -65,7 +65,8 @@ jobs:
         run: |
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
           Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
-          $findings = Invoke-ScriptAnalyzer -Path lab/activity -Recurse -Severity Error, Warning
+          $scripts = Get-ChildItem lab/activity -Recurse -Filter *.ps1 | Where-Object FullName -NotMatch 'node_modules'
+          $findings = $scripts | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error, Warning }
           $findings | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message
           if ($findings) { exit 1 }
 
@@ -85,11 +86,11 @@ jobs:
           name: activity-plans
           path: plans
       - name: Create the scheduled people, their shares and auditing
-        run: ./lab/activity/tests/windows/New-TestEstate.ps1 -PlanFile plans/files.jsonl -CredentialFile "$env:RUNNER_TEMP/credentials.xml"
+        run: ./lab/activity/tests/windows/New-TestEstate.ps1 -PlanFile plans/files.jsonl -LogonStore "$env:RUNNER_TEMP/credentials.xml"
       - name: Each person logs on and works on the file server
         run: |
           (Get-Date).AddSeconds(-1).ToString('o') | Set-Content "$env:RUNNER_TEMP/since.txt"
-          ./lab/activity/agents/windows/Invoke-ActivityPlan.ps1 -PlanFile plans/files.jsonl -CredentialFile "$env:RUNNER_TEMP/credentials.xml" -FileServer $env:COMPUTERNAME
+          ./lab/activity/agents/windows/Invoke-ActivityPlan.ps1 -PlanFile plans/files.jsonl -LogonStore "$env:RUNNER_TEMP/credentials.xml" -FileServer $env:COMPUTERNAME
       - name: What each session recorded
         if: always()
         run: Get-Content "$env:ProgramData/Orvessa/activity/results/*.jsonl" | Select-String '"outcome":"failed' | Select-Object -First 20
@@ -114,6 +115,7 @@ jobs:
           if-no-files-found: ignore
 
   applications:
+    name: ${{ matrix.application }}
     needs: schedule
     runs-on: ubuntu-latest
     strategy:
@@ -150,7 +152,7 @@ jobs:
       - name: The scheduled staff sign in and work
         run: |
           mkdir -p out && chmod 777 out
-          docker run --rm --init --ipc=host --network "${{ matrix.network }}" \
+          docker run --rm --init --ipc=host --user 10001 -e HOME=/tmp --network "${{ matrix.network }}" \
             -v "${{ matrix.secrets }}:/secrets:ro" \
             -v "$PWD/plans/${{ matrix.application }}.jsonl:/plan/plan.jsonl:ro" \
             -v "$PWD/out:/out" \

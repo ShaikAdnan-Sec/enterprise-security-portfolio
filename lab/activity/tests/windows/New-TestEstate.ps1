@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PlanFile,
-    [Parameter(Mandatory)][string]$CredentialFile,
+    [Parameter(Mandatory)][string]$LogonStore,
     [string]$Root = 'C:\LabShares'
 )
 
@@ -23,7 +23,7 @@ foreach ($session in $sessions) {
     Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $session.account
     $credentials[$session.account] = [pscredential]::new("$env:COMPUTERNAME\$($session.account)", $password)
 }
-$credentials | Export-Clixml -LiteralPath $CredentialFile
+$credentials | Export-Clixml -LiteralPath $LogonStore
 
 $system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $administrators = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
