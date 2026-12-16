@@ -111,6 +111,6 @@ def test_sc96_a_settlement_dated_in_the_past_rebates_interest_already_earned(pic
     amount = principal + first_interest
     response = loan_action(finance, loan, "Repayment", {"PaymentAmount": str(amount), "ReceivedOn": backdated.isoformat(), "Channel": "Cash"})
     assert "fully settled" in flash(finance.follow(response))
-    status, rebate = query("SELECT l.status, r.rebate FROM lms.loans l JOIN lms.repayments r ON r.loan_id = l.id WHERE l.id = %s AND r.received_on = %s",
+    status, rebate = query("SELECT l.status, r.rebate FROM lms.loans l JOIN lms.repayments r ON r.loan_id = l.id WHERE l.id = %s AND r.received_on = %s ORDER BY r.id DESC",
                            (loan, backdated))[0]
     assert status == "Settled" and rebate >= overdue_interest

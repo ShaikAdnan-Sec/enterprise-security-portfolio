@@ -78,3 +78,5 @@ Independent pieces of work, such as research across many sources or a review, ca
 ## Sessions
 
 Start a new session for each component or program rather than continuing a long one; this file, `ROADMAP.md` and `lab/README.md` carry the state between sessions. Record a decision that is not obvious from the code in the README of the component it concerns, with the reason.
+
+To continue in a new session, open this folder and say: "Read AGENTS.md and continue from Next up in ROADMAP.md." Before a session ends, or when a stage finishes, update Next up, commit and push, so nothing depends on the conversation.
