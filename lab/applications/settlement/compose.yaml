@@ -171,6 +171,7 @@ services:
     environment:
       <<: *ops-env
       SETTLEMENT_DB_PASSWORD: ""
+      BANK_STORAGE_CONNECTION: ${BANK_STORAGE_CONNECTION:?run scripts/new-env.py --force}
       SETTLEMENT_PUBLIC_KEY: /pki/settlement-signing.pub
       SETTLEMENT_BANK_SIGNING_KEY: /bank/bank-signing.key
       BANK_INTERVAL_SECONDS: "2"
@@ -280,6 +281,7 @@ services:
       SETTLEMENT_OWNER_PASSWORD: ${SETTLEMENT_OWNER_PASSWORD}
       SETTLEMENT_APP_PASSWORD: ${SETTLEMENT_APP_PASSWORD}
       SETTLEMENT_STORAGE_SAS_URL: ${STORAGE_SAS_URL}
+      BANK_STORAGE_ACCOUNT: stbankeuropestl
       CA_FILE: /pki/ca.crt
       SECRETS_DIR: /secrets
     volumes:

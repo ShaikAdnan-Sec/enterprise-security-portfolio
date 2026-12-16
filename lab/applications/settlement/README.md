@@ -13,9 +13,9 @@ Tourists from Malaysia and Singapore pay European shops with OrvessaPay. Orvessa
 |---|---|---|---|
 | [settlement](src/Orvessa.Settlement.Web/) | ASP.NET Core 10 Razor Pages | The service itself | Imports, rates, batches, approvals, merchants, holds, account changes, audit trail |
 | [domain](src/Orvessa.Settlement.Domain/) | C# class library | | Netting, IBAN checks, capture and ISO 20022 files, signatures, business days |
-| [operations](src/Orvessa.Settlement.Ops/) | C# console application | The installer, and the bank | Creates the schema and its users, loads the history through the service's own code, and in a separate process executes payment files as the bank would |
+| [operations](src/Orvessa.Settlement.Ops/) | C# console application | The installer, and the bank | Creates the schema and its users, loads the history through the service's own code, and in a separate process executes payment files as the bank would, with its own record of what it has executed in storage only it can open |
 | SQL Server 2025 CU11 | Developer edition on Linux | Azure SQL Database | The `stl` schema |
-| Azurite 3.38 | Microsoft's storage emulator, over TLS | The Azure storage account | Four containers: `captures`, `payments`, `bank-status`, `onboarding` |
+| Azurite 3.38 | Microsoft's storage emulator, over TLS | Two Azure storage accounts | The service's four containers, `captures`, `payments`, `bank-status` and `onboarding`, and in a separate account the bank's `ledger` |
 | Keycloak 26.8 | | Entra ID | Staff sign-in with the same four application roles |
 | [gateway](gateway/Caddyfile) | Caddy 2.11 | The App Service front end | TLS 1.2 or 1.3 and the client address |
 | [tools](tools/settlement_tools/) | Python | OrvessaPay's nightly export, and IT's certificate authority | Synthetic merchants, captures and rates; per-build certificates and signing keys |
@@ -45,7 +45,8 @@ sequenceDiagram
 | Conversion | Each merchant's total per currency, at the day's rate, rounded half to even to the cent | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
 | Fees | A percentage of sales, a fixed amount per sale, and EUR 15 per chargeback | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
 | Payout | From EUR 10; smaller balances are carried | [Netting.cs](src/Orvessa.Settlement.Domain/Netting.cs) |
-| Order | One batch waits for approval at a time, and the earliest imported day is settled first | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
+| Order | One batch waits for approval at a time. A day cannot be prepared while an earlier one is unsettled or its file still waits in storage; a file that arrives late is settled late | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
+| Rates | Entered by operations; entering a day again replaces its rates until a batch uses them, every version is kept, and finance sees the rates and who entered them before approving | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
 | Approval | By someone other than the preparer. A hold, account or balance changed since preparation stops it | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs), [schema](src/Orvessa.Settlement.Data/Migrations/001_schema.sql) |
 | Account changes | Requested by operations with the confirmation given, approved by finance | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
 | Holds | Compliance stops a merchant's payouts; the money stays on the merchant's balance | [SettlementService.cs](src/Orvessa.Settlement.Data/SettlementService.cs) |
@@ -82,7 +83,7 @@ One merchant, EU00137, has closed its account: the bank rejects every payout to 
 |---|---|---|---|
 | SC-72 | `SETTLEMENT_STORAGE_SAS_URL` in the [compose file](compose.yaml) and in [Azure](../../infrastructure/azure/zone-d/running.tf) | The service reaches storage with a token written into its configuration: account-wide, with read, write, list and delete rights, for five years. Its holder can read every merchant's bank account in past payment files, and can plant a capture file that settlement imports, because capture files carry totals but no signature | [end-to-end](e2e/test_4_seeded_conditions.py), [Terraform](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/azure/zone-d/tests/zone_d.tftest.hcl) |
 
-The token does not let its holder redirect a payment: the bank refuses a file whose signature does not match, and the same test proves it. The installer and the bank reach storage with their own identities.
+The token does not let its holder redirect a payment or have one paid twice. The bank refuses a file whose signature does not match or whose name is not its message number, and keeps its own record of executed messages out of the token's reach, so deleting its report only brings the same report back. Tests prove each of these. The token's holder can still delete files and delay a day. The installer and the bank reach storage with their own identities.
 
 ## What is correct on purpose
 
@@ -91,8 +92,8 @@ The token does not let its holder redirect a payment: the bank refuses a file wh
 | Sign-in | Authorization code with PKCE, sent to the directory directly rather than through the browser when the directory supports it, as Keycloak does and Entra ID does not; only people with an assigned role enter; disabled accounts do not | [security tests](e2e/test_3_security.py) |
 | Sessions | The cookie is a random reference, host-bound, Secure and HttpOnly; sessions end after 30 idle minutes or 8 hours, and signing out ends a copied cookie too | [security tests](e2e/test_3_security.py) |
 | Four eyes | Checked by the service and again by database constraints, so not even the schema owner can record one person as both preparer and approver | [settlement tests](e2e/test_2_settlement.py), [unit tests](tests/Orvessa.Settlement.Tests/) |
-| Database rights | The service's user can add records and change only status columns, a merchant's account and hold. It cannot delete, change the audit trail, balances, amounts or rates, register merchants or alter the schema | [security tests](e2e/test_3_security.py) |
-| Payment files | Signed with PS256 over the exact bytes; the bank verifies before it pays, and the service verifies the bank's report before it records it. Files are written once and never replaced | [unit tests](tests/Orvessa.Settlement.Tests/PaymentFileTests.cs), [seeded-condition tests](e2e/test_4_seeded_conditions.py), [settlement tests](e2e/test_2_settlement.py) |
+| Database rights | The service's user can add records and change only status columns, a merchant's account and hold. It cannot delete, change an existing audit, balance, amount or rate record, register merchants or alter the schema. It can add balance entries, because settling a batch is done by adding them | [security tests](e2e/test_3_security.py) |
+| Payment files | Signed with PS256 over the exact bytes; the bank verifies before it pays, and the service verifies the bank's report before it records it. The service writes a payment file once and never replaces it | [unit tests](tests/Orvessa.Settlement.Tests/PaymentFileTests.cs), [seeded-condition tests](e2e/test_4_seeded_conditions.py), [settlement tests](e2e/test_2_settlement.py) |
 | Requests | Anti-forgery tokens, a content policy of `default-src 'none'` with no script, encoded output, parameterised queries, masked accounts in lists | [security tests](e2e/test_3_security.py), [browser tests](browser/tests/settlement.spec.ts) |
 | Transport | TLS 1.2 or 1.3 at the gateway and TLS to storage, the directory and the database, with certificates from the per-build CA; only the gateway's hop to the service is plain, as it is inside App Service. The service uses TDS 8 strict encryption to SQL Server | [security tests](e2e/test_3_security.py) |
 | Containers | Non-root, all capabilities dropped, no privilege escalation; the service and operations images have no shell | [workflow](../../../.github/workflows/settlement.yml) |
@@ -116,7 +117,7 @@ The token does not let its holder redirect a payment: the bank refuses a file wh
 |---|---|
 | Unit (xUnit v3, 55 tests) | Capture files and their totals, netting to the cent, chargebacks, negative days, rounding, the fingerprint, payment files and status reports, refused document types, signatures, IBANs, TARGET days, four eyes, and the Azure database settings |
 | Tools (pytest, 12 tests) | IBAN check digits, the single closed account, balanced files for registered merchants, open days, staff roles from departments, the sign-in realm, repeatable data, closing days |
-| End to end (pytest, 53 tests) | The loaded ledger reconciled to the cent against balances, rates and the files in storage; a day from import to bank report with a hold, an account change and a refused file; sign-in, sessions, headers, roles and database rights; SC-72; and a forged bank report refused while the bank is stopped |
+| End to end (pytest, 57 tests) | The loaded ledger reconciled to the cent against balances, rates and the files in storage; a day from import to bank report with a hold, an account change, a corrected rate, a late day and a refused file; sign-in, sessions, headers, roles and database rights; SC-72 and its limits, with forged, copied and deleted bank files; and a forged bank report refused while the bank is stopped |
 | Browser (Playwright, 4 runs) | Two people settle a day with no console or policy error, sign-out, and the overview on a phone |
 | Workflow | All of the above, after a load that is deliberately killed and continued, plus container, key and log checks, in [settlement.yml](../../../.github/workflows/settlement.yml) |
 

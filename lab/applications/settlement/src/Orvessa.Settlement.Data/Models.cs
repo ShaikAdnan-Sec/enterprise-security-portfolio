@@ -36,6 +36,7 @@ public sealed class RateRow
     public string Currency { get; init; } = "";
     public decimal EurPerUnit { get; init; }
     public string EnteredBy { get; init; } = "";
+    public int Revision { get; init; }
 }
 
 public sealed class CaptureFileRow

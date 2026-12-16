@@ -33,8 +33,14 @@ CREATE TABLE stl.rates (
     eur_per_unit decimal(12, 6) NOT NULL CONSTRAINT ck_rates_range CHECK (eur_per_unit > 0 AND eur_per_unit < 2),
     entered_by nvarchar(128) NOT NULL,
     entered_at datetime2(0) NOT NULL,
-    CONSTRAINT pk_rates PRIMARY KEY (business_date, currency)
+    revision int NOT NULL CONSTRAINT ck_rates_revision CHECK (revision > 0),
+    CONSTRAINT pk_rates PRIMARY KEY (business_date, currency, revision)
 );
+GO
+CREATE VIEW stl.current_rates AS
+    SELECT r.business_date, r.currency, r.eur_per_unit, r.entered_by, r.revision FROM stl.rates r
+    WHERE r.revision = (SELECT MAX(n.revision) FROM stl.rates n WHERE n.business_date = r.business_date);
+GO
 CREATE TABLE stl.capture_files (
     business_date date NOT NULL CONSTRAINT pk_capture_files PRIMARY KEY,
     sha256 char(64) NOT NULL,

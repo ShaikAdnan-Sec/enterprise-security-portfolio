@@ -164,6 +164,15 @@ run "sc75_activity_logs_reach_sentinel" {
   }
 }
 
+run "the_banks_record_is_out_of_reach_of_the_token" {
+  command = apply
+
+  assert {
+    condition     = !azurerm_storage_account.bank.shared_access_key_enabled && azurerm_storage_account.bank.network_rules[0].default_action == "Deny" && length(coalesce(azurerm_storage_account.bank.network_rules[0].ip_rules, [])) == 0
+    error_message = "Only the bank's own identity, from the application subnet, may reach its record."
+  }
+}
+
 run "nothing_is_open_to_the_internet" {
   command = apply
 

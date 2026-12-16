@@ -16,9 +16,12 @@ public sealed class FileStore(BlobServiceClient service)
 
     public static FileStore FromIdentity(string url, TokenCredential credential) => new(new BlobServiceClient(new Uri(url), credential));
 
-    public async Task EnsureContainersAsync(CancellationToken ct = default)
+    public Task EnsureContainersAsync(CancellationToken ct = default) => EnsureContainersAsync(Containers, ct);
+
+    public async Task EnsureContainersAsync(IEnumerable<string> names, CancellationToken ct = default)
     {
-        foreach (var name in Containers)
+        ArgumentNullException.ThrowIfNull(names);
+        foreach (var name in names)
             await service.GetBlobContainerClient(name).CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: ct);
     }
 
@@ -58,6 +61,9 @@ public sealed class FileStore(BlobServiceClient service)
             if (existing is null || !existing.AsSpan().SequenceEqual(content)) throw new SettlementException($"{path} already exists with different content");
         }
     }
+
+    public Task ReplaceAsync(string path, byte[] content, CancellationToken ct = default) =>
+        Blob(path).UploadAsync(BinaryData.FromBytes(content), overwrite: true, ct);
 
     private BlobClient Blob(string path)
     {

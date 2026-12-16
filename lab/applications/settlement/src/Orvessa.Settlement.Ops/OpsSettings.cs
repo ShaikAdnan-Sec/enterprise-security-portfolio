@@ -21,6 +21,10 @@ public static class OpsSettings
         ? FileStore.FromIdentity(Require("SETTLEMENT_STORAGE_URL"), Identity())
         : FileStore.FromConnectionString(Require("SETTLEMENT_STORAGE_CONNECTION"));
 
+    public static FileStore BankLedger() => InAzure
+        ? FileStore.FromIdentity(Require("BANK_STORAGE_URL"), Identity())
+        : FileStore.FromConnectionString(Require("BANK_STORAGE_CONNECTION"));
+
     public static IFileSigner Signer(string key) => IsVault(Require(key)) ? new KeyVaultKeyPair(new Uri(Require(key)), Identity()) : new PemSigner(Require(key));
 
     public static IFileVerifier Verifier(string key) => IsVault(Require(key)) ? new KeyVaultKeyPair(new Uri(Require(key)), Identity()) : new PemVerifier(Require(key));

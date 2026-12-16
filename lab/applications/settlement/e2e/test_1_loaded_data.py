@@ -34,7 +34,7 @@ def test_sales_convert_at_the_days_rate():
     gap = query("""
         SELECT MAX(ABS(t.eur - i.sales_eur)) FROM stl.batch_items i JOIN stl.batches b ON b.id = i.batch_id
         JOIN (SELECT c.merchant_code, c.business_date, SUM(c.amount * r.eur_per_unit) AS eur FROM stl.captures c
-              JOIN stl.rates r ON r.business_date = c.business_date AND r.currency = c.currency WHERE c.kind = 'Sale' GROUP BY c.merchant_code, c.business_date) t
+              JOIN stl.current_rates r ON r.business_date = c.business_date AND r.currency = c.currency WHERE c.kind = 'Sale' GROUP BY c.merchant_code, c.business_date) t
           ON t.merchant_code = i.merchant_code AND t.business_date = b.business_date
         """)[0][0]
     assert float(gap) <= 0.01

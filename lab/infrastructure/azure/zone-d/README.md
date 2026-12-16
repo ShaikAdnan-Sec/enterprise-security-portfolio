@@ -3,7 +3,7 @@
 !!! abstract "What this demonstrates"
     - **Skills:** Azure platform design in Terraform, private networking for PaaS, managed identities instead of secrets, constrained role delegation, Microsoft Sentinel collection, environments that exist only while they are used, building a sealed random draw without revealing it
     - **Standards:** MITRE ATT&CK T1552.001, T1078.004, T1199 and T1133, CIS Controls v8.1 safeguards 3.10, 4.4, 5.4 and 8.9, SLSA build provenance, DORA Article 9
-    - **Evidence:** [platform](main.tf), [network](network.tf), [what runs](running.tf), [identities](../europe-identity/main.tf), [on/off script](switch.py), [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/azure/zone-d/tests/zone_d.tftest.hcl), [script and workflow tests](../../test_zone_d.py), [live tests](live/check_open.py), [workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d.yml)
+    - **Evidence:** [platform](main.tf), [network](network.tf), [what runs](running.tf), [identities](../europe-identity/main.tf), [on/off script](switch.py), [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/azure/zone-d/tests/zone_d.tftest.hcl), [script and workflow tests](../../test_zone_d.py), [live tests](live/check_open.py), workflows for [on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d.yml) and [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d-off.yml)
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
@@ -24,7 +24,8 @@ flowchart LR
     subgraph platform["rg-orvessa-europe-platform: kept"]
         sql[(Azure SQL)]
         kv[Key Vault]
-        st[(Storage account)]
+        st[(Settlement files)]
+        bk[(The bank's record)]
         law[Sentinel workspace]
     end
     bastion --> vm
@@ -32,26 +33,27 @@ flowchart LR
     pe --> sql
     pe --> kv
     app -->|service endpoint| st
+    app -->|service endpoint| bk
     platform --> law
     app --> law
 ```
 
 | Resource group | Holds | While off |
 |---|---|---|
-| `rg-orvessa-europe-platform` | Network and security groups, storage account, Key Vault with three RSA keys, Azure SQL serverless database, Log Analytics workspace with Sentinel | Kept: data, keys and 90 days of logs survive |
+| `rg-orvessa-europe-platform` | Network and security groups, storage accounts for the settlement files and for the simulated bank, Key Vault with three RSA keys, Azure SQL serverless database, Log Analytics workspace with Sentinel | Kept: data, keys and 90 days of logs survive |
 | `rg-orvessa-europe-running` | App Service plan and three applications, Bastion, management server with its disk, two public addresses, two private endpoints and their DNS zones | Empty |
 
 ## Switching on and off
 
-The [Zone D workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d.yml) has two actions. **On** runs in the `azure-apply` environment, which requires a reviewer. **Off** runs on request, after a failed or cancelled build, and every night at 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended.
+Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which requires a reviewer. **Zone D off** runs on request, after a failed or cancelled build, and every night at 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended. They are separate so that a build nobody approved can never hold up the nightly switch-off; off waits only for a build that is really running.
 
 | Step of on | What it ensures |
 |---|---|
-| Approval | The environment has a required reviewer, a draw is sealed and the accounts are configured |
+| Approval | The environment has a required reviewer, the switch-off environment accepts `main` only, a draw is sealed and the accounts are configured |
 | Images | Both are public, resolved to a digest, and carry an attestation from the settlement workflow on `main` |
 | Draw | The [sealed draw](../../../seeding/README.md) is read through the reader role and turned into a variables file outside the repository |
-| Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the headline and address of each error |
-| Load | The runner's own address is let in, 30 days of synthetic captures are published once, and the installer creates the schema and settles the first 25 days |
+| Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state that could not be saved is saved again |
+| Load | The runner's own address is let in, 30 days of synthetic captures are published once and marked complete last, and the installer creates the schema and settles the first 25 days. On later builds it finds the work done |
 | Live tests | [check_open.py](live/check_open.py) while the runner is let in, then its access is removed and [check_closed.py](live/check_closed.py) must be refused |
 
 **Off** deletes every resource in the running group in an order Azure accepts, repeats until the group is empty, and fails if anything is left after 45 minutes or is of a type it does not know. Its identity can read and delete inside that one resource group and do nothing else, so a stolen token can end a lab session but not change or read the data behind it.
@@ -70,12 +72,12 @@ List prices for Sweden Central from the Azure retail price list on 2026-12-16, i
 | Management server disk, 64 GB Standard SSD, and two private DNS zones | 0.009 |
 | **Total** | **0.51** |
 
-Logs add US$5.59 a gigabyte, capped at 0.1 GB a day, so at most US$0.56 on any day. An evening of four hours costs about US$2 to US$2.60.
+Logs add US$5.59 a gigabyte with a daily cap of 0.1 GB, so about US$0.56 on a busy day; Azure can pass the cap slightly before it stops, and bills what it took in. An evening of four hours costs about US$2 to US$2.60.
 
 | While off | Per month |
 |---|---|
 | Azure SQL, serverless under the free offer: 100,000 vCore-seconds and 32 GB a month, and it pauses instead of charging when they run out | 0.00 |
-| Storage account, well under 1 GB | under 0.05 |
+| Two storage accounts, well under 1 GB | under 0.05 |
 | Key Vault, charged per 10,000 operations | under 0.05 |
 | Log Analytics and Sentinel: 90 days of retention are included and activity logs are free | under 0.50 |
 | **Total** | **under 1** |
@@ -87,7 +89,7 @@ Logs add US$5.59 a gigabyte, capped at 0.1 GB a day, so at most US$0.56 on any d
 | SC-72 | [main.tf](main.tf), [running.tf](running.tf) | The storage account accepts shared keys, and the settlement service's configuration carries an account-wide token with read, write, list and delete rights that lasts five years. Whoever reads the configuration can read every merchant's bank account and plant sales | Terraform test, [live test](live/check_open.py), [settlement tests](../../../applications/settlement/README.md#seeded-conditions) |
 | SC-73 | [europe-identity](../europe-identity/main.tf) | A contractor's guest account is a permanent Owner of the whole subscription, with no expiry, approval or review | [Terraform test](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/azure/europe-identity/tests/identity.tftest.hcl) |
 | SC-74 | [network.tf](network.tf) | A variant. Whether it is in the build is decided by the sealed draw and is not stated before the reveal; both outcomes are tested | Terraform test of both outcomes |
-| SC-75 | [main.tf](main.tf) | Sentinel receives the subscription's activity logs, but nothing sends it Entra sign-in or audit logs, so a guest signing in from a new country leaves no trace there | Terraform test, [a test that no stack exports them](../../test_zone_d.py) |
+| SC-75 | [main.tf](main.tf) | Sentinel receives the subscription's activity logs, but nothing sends it Entra ID sign-in or audit logs, so a guest signing in from a new country leaves no trace there | Terraform test, [a test that no stack exports them](../../test_zone_d.py) |
 
 SC-76, the incomplete DORA register, is a document: see the [register](../../../dora-register/README.md).
 
@@ -99,15 +101,15 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 | Secrets | The service signs in to Entra ID, SQL, the vault and the registry without a stored secret. The one token in its configuration is SC-72 |
 | Guests | Both contractors are accounts in a second lab-owned tenant. Their sign-in is blocked except while the owner opens it for an exercise |
 | Delegation | The pipeline may grant only three data roles, only to service principals and only on the platform group. It cannot create an Owner |
-| The draw | The state that records it can be read by one AWS role, usable only from the reviewed environment; the plan role is denied it. Anyone signed in to the subscription, the owner included, could still look at the network rules, so not looking before the reveal is a discipline, not a control |
+| The draw | The state that records it is denied to the plan role and read by a role usable only from the reviewed environment. The AWS apply role and the owner's administrator could also read it, and the owner and Azure's plan identity could list the network rules. No workflow does, and not looking before the reveal is a discipline, not a control |
 
 ## First build, for the owner
 
 1. `deploy.py aws-bootstrap` again, which adds the role that holds this stack's state.
 2. `deploy.py azure-foundation` again, which moves the region to Sweden Central and adds the running group and the switch-off identity.
 3. `deploy.py azure-europe-identity`, with two accounts from the second tenant.
-4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, and both container packages set to public.
-5. Seal the first draw with the Seeding workflow, then run Zone D with **on**.
+4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, and the `azure-off` environment limited to the `main` branch.
+5. Seal the first draw with the Seeding workflow, then run **Zone D on**.
 
 ## Not proven yet
 
@@ -115,10 +117,21 @@ Each of these is built from the vendor's documentation and first proven by the l
 
 - Signing payment files with a Key Vault key, and wrapping the data protection keys with another
 - Signing in to Azure SQL with a managed identity, the server administrator being one identified by its client ID
-- Staff sign-in with the managed identity as the application's credential
+- Staff sign-in with the managed identity as the application's credential and its permissions granted in advance. The live tests reach only the sign-in page; a member of staff completes the first sign-in by hand
+- Creating the vault's keys through Azure Resource Manager while the vault refuses public traffic
+- Starting the Windows image on a D2as v7 server, a size that accepts only NVMe disks
 - The client address App Service passes to the service, which the audit trail records
 - Entra sign-in to the management server, and the logs arriving in Sentinel
 - That the switch-off identity's rights are enough to remove every resource; the first run is watched
+
+## If a build is interrupted
+
+| Situation | Action |
+|---|---|
+| The runner was lost or the run was cancelled | The off workflow follows by itself. Run **Zone D on** again; it removes the old lock |
+| Terraform reports that a resource already exists, which means it was created in the moments before the state was lost | Add an `import` block for it in a reviewed commit, run **Zone D on**, then remove the block |
+| A runner's address was left in the storage firewall | The next build restores the list to the allowlist; to do it sooner, remove it in the portal |
+| The nightly run did not start | GitHub stops schedules in a repository with no activity for 60 days. Enable the workflow again before switching Zone D on after a long pause |
 
 ## Decisions
 
@@ -127,6 +140,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 | Resources are deleted one by one rather than with `terraform destroy` or an empty template in Complete mode | Destroying would need the state, and with it the draw, in an unattended job. Microsoft no longer recommends Complete mode and is retiring it, and it would need the right to create deployments |
 | The management server's computer name carries the run number | Entra ID refuses to join a server under a name it already knows, and the old name outlives the server |
 | The bank and the installer run beside the service | Only the bank is a simulation, because a real one cannot be sent invented payments. The installer runs inside the network because the database has no public address |
+| The bank keeps its record in its own storage account | A real bank's records are not in its customer's storage. If they were, the SC-72 token could erase them and have a file paid twice |
 | The load happens once | Later builds continue with the same merchants, balances and audit trail. Five captured days are left open for exercises |
 | P0v3 rather than a Basic plan | Three containers need its 4 GB of memory |
 | A Windows Server Azure Edition image with hotpatching | Security updates apply without restarts during short sessions |

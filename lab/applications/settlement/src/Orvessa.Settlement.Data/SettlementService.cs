@@ -40,8 +40,6 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
         {
             if (await CountAsync(conn, tx, "stl.capture_files WHERE business_date = @date", new { date }) > 0)
                 throw new SettlementException("That business date is already imported");
-            if (await CountAsync(conn, tx, "stl.batches WHERE status <> 'Refused' AND business_date > @date", new { date }) > 0)
-                throw new SettlementException("A later business date is already settled");
             var known = (await conn.QueryAsync<string>("SELECT code FROM stl.merchants", transaction: tx)).ToHashSet(StringComparer.Ordinal);
             if (file.Lines.FirstOrDefault(l => !known.Contains(l.MerchantCode)) is { } stranger)
                 throw new SettlementException($"Merchant {stranger.MerchantCode} is not registered");
@@ -63,17 +61,26 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
 
     public Task<int> EnterRatesAsync(DateOnly date, decimal myr, decimal sgd, Actor actor) => db.ExclusiveAsync(async (conn, tx) =>
     {
+        myr = decimal.Round(myr, 6);
+        sgd = decimal.Round(sgd, 6);
         if (myr is <= 0 or >= 1 || sgd is <= 0 or >= 2)
             throw new SettlementException("Enter each rate as euro for one unit, for example 0.2105 for MYR and 0.6690 for SGD");
-        if (await CountAsync(conn, tx, "stl.rates WHERE business_date = @date", new { date }) > 0)
-            throw new SettlementException("The rates for that date are already entered");
-        await conn.ExecuteAsync("INSERT INTO stl.rates (business_date, currency, eur_per_unit, entered_by, entered_at) VALUES (@date, 'MYR', @myr, @by, @now), (@date, 'SGD', @sgd, @by, @now)",
-            new { date, myr = decimal.Round(myr, 6), sgd = decimal.Round(sgd, 6), by = actor.Name, now = Now }, tx);
-        await AuditAsync(conn, tx, actor, "rates.entered", $"rates/{date:yyyy-MM-dd}", new { myr, sgd });
-        return 2;
+        if (await CountAsync(conn, tx, "stl.batches WHERE business_date = @date AND status <> 'Refused'", new { date }) > 0)
+            throw new SettlementException("A batch already uses the rates for that date; finance must refuse it before they can be replaced");
+        var revision = 1 + await conn.ExecuteScalarAsync<int>("SELECT COALESCE(MAX(revision), 0) FROM stl.rates WHERE business_date = @date", new { date }, tx);
+        await conn.ExecuteAsync("INSERT INTO stl.rates (business_date, currency, eur_per_unit, entered_by, entered_at, revision) VALUES (@date, 'MYR', @myr, @by, @now, @revision), (@date, 'SGD', @sgd, @by, @now, @revision)",
+            new { date, myr, sgd, by = actor.Name, now = Now, revision }, tx);
+        await AuditAsync(conn, tx, actor, revision == 1 ? "rates.entered" : "rates.replaced", $"rates/{date:yyyy-MM-dd}", new { myr, sgd, revision });
+        return revision;
     });
 
-    public Task<int> PrepareAsync(DateOnly date, Actor actor) => db.ExclusiveAsync(async (conn, tx) =>
+    public async Task<int> PrepareAsync(DateOnly date, Actor actor)
+    {
+        var waiting = await WaitingCapturesAsync();
+        return await db.ExclusiveAsync((conn, tx) => PrepareAsync(conn, tx, date, waiting, actor));
+    }
+
+    private async Task<int> PrepareAsync(SqlConnection conn, SqlTransaction tx, DateOnly date, IReadOnlyList<DateOnly> waiting, Actor actor)
     {
         if (await CountAsync(conn, tx, "stl.capture_files WHERE business_date = @date", new { date }) == 0)
             throw new SettlementException("Import the capture file first");
@@ -86,6 +93,7 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
             AND NOT EXISTS (SELECT 1 FROM stl.batches b WHERE b.business_date = f.business_date AND b.status <> 'Refused')
             """, new { date }) > 0)
             throw new SettlementException("Settle the earlier business dates first");
+        if (waiting.Any(w => w < date)) throw new SettlementException("Import the earlier capture files first");
 
         var items = await ComputeAsync(conn, tx, date);
         var total = items.Sum(i => i.PayoutEur);
@@ -102,7 +110,7 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
         }), tx);
         await AuditAsync(conn, tx, actor, "batch.prepared", $"batch/{id}", new { date, total });
         return id;
-    });
+    }
 
     public Task<int> RefuseAsync(int id, string? note, Actor actor) => db.ExclusiveAsync(async (conn, tx) =>
     {
@@ -265,7 +273,7 @@ public sealed class SettlementService(Db db, FileStore files, IFileSigner signer
 
     private static async Task<IReadOnlyList<SettlementItem>> ComputeAsync(SqlConnection conn, SqlTransaction tx, DateOnly date)
     {
-        var rates = (await conn.QueryAsync<RateRow>("SELECT currency, eur_per_unit FROM stl.rates WHERE business_date = @date", new { date }, tx))
+        var rates = (await conn.QueryAsync<RateRow>("SELECT currency, eur_per_unit FROM stl.current_rates WHERE business_date = @date", new { date }, tx))
             .ToDictionary(r => r.Currency, r => r.EurPerUnit, StringComparer.Ordinal);
         if (rates.Count < CaptureFiles.Currencies.Count) throw new SettlementException("Enter the exchange rates for that date first");
         var lines = (await conn.QueryAsync<(string Reference, string Merchant, string Kind, string Currency, decimal Amount)>(

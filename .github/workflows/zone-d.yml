@@ -1,17 +1,7 @@
-name: Zone D
+name: Zone D on
 
 on:
-  schedule:
-    - cron: "7 15 * * *"
   workflow_dispatch:
-    inputs:
-      action:
-        description: "Switch Orvessa Europe on, or off"
-        type: choice
-        default: "off"
-        options:
-          - "off"
-          - "on"
 
 permissions:
   contents: read
@@ -21,11 +11,11 @@ defaults:
     shell: bash
 
 concurrency:
-  group: zone-d
+  group: zone-d-on
 
 jobs:
   approval:
-    if: github.event_name == 'workflow_dispatch' && inputs.action == 'on' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -40,6 +30,15 @@ jobs:
             --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
           if [ "$count" -eq 0 ]; then
             echo "Add a required reviewer to the azure-apply environment before switching Zone D on"
+            exit 1
+          fi
+      - name: The switch-off environment accepts main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/azure-off/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+          if [ "$branches" != main ]; then
+            echo "Limit the azure-off environment to the main branch before switching Zone D on"
             exit 1
           fi
       - name: A draw is sealed
@@ -64,6 +63,7 @@ jobs:
       contents: read
       id-token: write
       attestations: read
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       ARM_USE_OIDC: "true"
@@ -86,6 +86,14 @@ jobs:
         with:
           terraform_version: "1.17.3"
           terraform_wrapper: false
+      - name: Wait for a switch-off that is under way
+        run: |
+          for _ in $(seq 60); do
+            busy="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/zone-d-off.yml/runs?status=in_progress" --jq .total_count)"
+            if [ "$busy" -eq 0 ]; then exit 0; fi
+            sleep 60
+          done
+          exit 1
       - name: The images are public, pinned and were built by this repository
         run: |
           owner="${GITHUB_REPOSITORY,,}"
@@ -109,6 +117,7 @@ jobs:
           LAB_ALLOWLIST: ${{ secrets.LAB_ALLOWLIST }}
         run: |
           umask 077
+          for one in ${LAB_ALLOWLIST//,/ }; do echo "::add-mask::$one"; echo "::add-mask::${one%/32}"; done
           python lab/seeding/seed.py select --zone D --out "$RUNNER_TEMP/selection.json"
           python lab/infrastructure/azure/zone-d/switch.py variables --selection "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/zone-d.tfvars.json"
           rm "$RUNNER_TEMP/selection.json"
@@ -123,6 +132,12 @@ jobs:
         run: |
           python lab/population/generate.py --out "$RUNNER_TEMP/workforce" --summary "$RUNNER_TEMP/workforce.md"
           python -m settlement_tools.data --workforce "$RUNNER_TEMP/workforce" --out "$RUNNER_TEMP/settlement" --seed "$GITHUB_RUN_NUMBER"
+      - name: Sign in again, because the build can outlast the first token
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Let this runner in
         run: |
           address="$(curl -fsS --retry 5 https://api.ipify.org)"
@@ -133,6 +148,13 @@ jobs:
         run: python lab/infrastructure/azure/zone-d/switch.py load --data "$RUNNER_TEMP/settlement"
       - name: Live tests
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/azure/zone-d/live/check_open.py
+      - name: Sign in again, because the load can outlast the second
+        if: always()
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_APPLY_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Take the runner's access away
         if: always()
         run: |
@@ -143,26 +165,13 @@ jobs:
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/azure/zone-d/live/check_closed.py
       - name: Say what is running
-        run: echo "Zone D is on. It goes off at 23:07 Malaysia time, or earlier with this workflow." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Zone D is on. It goes off at 23:07 Malaysia time, or earlier with the Zone D off workflow." >> "$GITHUB_STEP_SUMMARY"
 
   off:
     needs: "on"
-    if: >-
-      always() && vars.AZURE_OFF_CLIENT_ID != '' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' || inputs.action == 'off' || needs.on.result == 'failure' || needs.on.result == 'cancelled')
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    environment: azure-off
+    if: always() && (needs.on.result == 'failure' || needs.on.result == 'cancelled')
     permissions:
+      actions: read
       contents: read
       id-token: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_OFF_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Remove everything that is charged by the hour
-        run: python3 lab/infrastructure/azure/zone-d/switch.py off
-      - run: echo "Zone D is off." >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/zone-d-off.yml

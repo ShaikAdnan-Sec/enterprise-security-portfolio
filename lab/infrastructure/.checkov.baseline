@@ -48,6 +48,17 @@
             "file": "/azure/zone-d/main.tf",
             "findings": [
                 {
+                    "resource": "azurerm_storage_account.bank",
+                    "check_ids": [
+                        "CKV2_AZURE_1",
+                        "CKV2_AZURE_33",
+                        "CKV_AZURE_206",
+                        "CKV_AZURE_33",
+                        "CKV_AZURE_36",
+                        "CKV_AZURE_59"
+                    ]
+                },
+                {
                     "resource": "azurerm_storage_account.settlement",
                     "check_ids": [
                         "CKV2_AZURE_1",
@@ -79,6 +90,12 @@
                 },
                 {
                     "resource": "azurerm_storage_container.settlement[\"payments\"]",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                },
+                {
+                    "resource": "azurerm_storage_container.ledger",
                     "check_ids": [
                         "CKV2_AZURE_21"
                     ]

@@ -15,8 +15,9 @@ public sealed class IndexModel : SettlementPage
     public Task<IActionResult> OnPostAsync(DateOnly date, string? myr, string? sgd) => DoAsync(Roles.Prepare, "/Rates", async actor =>
     {
         if (date == default) throw new SettlementException("Choose the business date");
-        await Service.EnterRatesAsync(date, Parse(myr), Parse(sgd), actor);
-        return $"Rates entered for {Show.Day(date)}.";
+        return await Service.EnterRatesAsync(date, Parse(myr), Parse(sgd), actor) == 1
+            ? $"Rates entered for {Show.Day(date)}."
+            : $"Rates replaced for {Show.Day(date)}.";
     });
 
     private static decimal Parse(string? value) =>

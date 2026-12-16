@@ -107,7 +107,7 @@ jobs:
           sleep 5
           docker kill first-load
           docker logs first-load
-          ! docker logs first-load 2>&1 | grep 'past business days'
+          if docker logs first-load 2>&1 | grep 'past business days'; then exit 1; fi
           docker rm first-load
       - name: The next load finishes the work
         run: docker compose run --rm loader | tee load.log && grep -q 'of 25 past business days' load.log
@@ -135,8 +135,8 @@ jobs:
           for event in auth.signed_in auth.signed_out authz.denied; do grep -q "settlement.$event" settlement.log; done
           docker run --rm -v settlement_staff-secrets:/s:ro alpine cut -d, -f2 /s/staff-credentials.csv | tail -n +2 > passwords.txt
           test "$(wc -l < passwords.txt)" -gt 20
-          ! grep -q -F -f passwords.txt settlement.log
-          ! grep -q -i -E 'sig=|AccountKey=|Password=' settlement.log
+          if grep -q -F -f passwords.txt settlement.log; then exit 1; fi
+          if grep -q -i -E 'sig=|AccountKey=|Password=' settlement.log; then exit 1; fi
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --no-color --tail 150
@@ -148,6 +148,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [application, tools, browser-types, end-to-end]
     runs-on: ubuntu-latest
+    concurrency:
+      group: settlement-images-${{ matrix.image }}
     permissions:
       contents: read
       packages: write
@@ -161,8 +163,20 @@ jobs:
           - { image: operations, target: ops }
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}" >> "$GITHUB_OUTPUT"
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.image }}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          git fetch --quiet origin main
+          newer="$(git log --format=%h "$GITHUB_SHA..origin/main" -- lab/applications/settlement lab/population .github/workflows/settlement.yml)"
+          {
+            echo "tags<<END"
+            echo "$image:$GITHUB_SHA"
+            if [ -z "$newer" ]; then echo "$image:main"; fi
+            echo "END"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -179,9 +193,7 @@ jobs:
           push: true
           sbom: true
           provenance: mode=max
-          tags: |
-            ${{ steps.name.outputs.image }}:main
-            ${{ steps.name.outputs.image }}:${{ github.sha }}
+          tags: ${{ steps.name.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

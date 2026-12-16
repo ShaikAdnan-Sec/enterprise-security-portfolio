@@ -27,10 +27,10 @@ public sealed class SettlementQueries(Db db)
         "SELECT id, merchant_code, old_iban, new_iban, reason, status, requested_by, requested_by_id, requested_at FROM stl.bank_changes WHERE status = 'Pending' ORDER BY id");
 
     public Task<IReadOnlyList<RateRow>> RatesAsync() => ListAsync<RateRow>(
-        "SELECT TOP 40 business_date, currency, eur_per_unit, entered_by FROM stl.rates ORDER BY business_date DESC, currency");
+        "SELECT TOP 40 business_date, currency, eur_per_unit, entered_by, revision FROM stl.current_rates ORDER BY business_date DESC, currency");
 
     public Task<IReadOnlyList<RateRow>> RatesForAsync(DateOnly date) => ListAsync<RateRow>(
-        "SELECT business_date, currency, eur_per_unit, entered_by FROM stl.rates WHERE business_date = @date ORDER BY currency", new { date });
+        "SELECT business_date, currency, eur_per_unit, entered_by, revision FROM stl.current_rates WHERE business_date = @date ORDER BY currency", new { date });
 
     public Task<IReadOnlyList<CaptureFileRow>> CaptureFilesAsync() => ListAsync<CaptureFileRow>("""
         SELECT TOP 60 f.business_date, f.sha256, f.lines, f.imported_by, f.imported_at,

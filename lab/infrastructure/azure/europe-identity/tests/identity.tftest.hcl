@@ -16,6 +16,10 @@ mock_provider "azuread" {
     defaults = { object_id = "33333333-3333-3333-3333-333333333333" }
   }
 
+  mock_data "azuread_service_principal" {
+    defaults = { object_id = "44444444-4444-4444-4444-444444444444" }
+  }
+
   mock_data "azuread_domains" {
     defaults = { domains = [{ domain_name = "example.onmicrosoft.com" }] }
   }
@@ -52,6 +56,15 @@ run "sc73_the_guests_cannot_sign_in_between_exercises" {
   assert {
     condition     = !var.contractors_may_sign_in && length(terraform_data.contractor_sign_in) == 2
     error_message = "Guest sign-in must be blocked unless an exercise opens it."
+  }
+}
+
+run "staff_are_not_asked_for_an_administrators_consent" {
+  command = plan
+
+  assert {
+    condition     = azuread_service_principal_delegated_permission_grant.sign_in.claim_values == toset(["openid", "profile"])
+    error_message = "An application that requires assignment needs its sign-in permissions granted in advance, and no others."
   }
 }
 

@@ -2,7 +2,7 @@ using Orvessa.Settlement.Data;
 using Orvessa.Settlement.Ops;
 
 Db.Configure();
-Bank CreateBank() => new(OpsSettings.Files(), OpsSettings.Signer("SETTLEMENT_BANK_SIGNING_KEY"), OpsSettings.Verifier("SETTLEMENT_PUBLIC_KEY"));
+Bank CreateBank() => new(OpsSettings.Files(), OpsSettings.BankLedger(), OpsSettings.Signer("SETTLEMENT_BANK_SIGNING_KEY"), OpsSettings.Verifier("SETTLEMENT_PUBLIC_KEY"));
 
 switch (args)
 {
@@ -29,17 +29,20 @@ switch (args)
         return await Probe.ServeAsync(async (progress, ct) =>
         {
             var bank = CreateBank();
+            var opened = false;
             while (!ct.IsCancellationRequested)
             {
                 try
                 {
+                    if (!opened) await OpsSettings.BankLedger().EnsureContainersAsync(["ledger"], ct);
+                    opened = true;
                     await bank.ProcessAsync(DateTime.UtcNow, ct);
                     progress("ready");
                 }
-                catch (Azure.RequestFailedException e)
+                catch (Exception e) when (e is not OperationCanceledException)
                 {
                     progress("retrying");
-                    Console.Error.WriteLine($"bank could not reach storage or the vault: {e.Status} {e.ErrorCode}");
+                    await Console.Error.WriteLineAsync($"bank could not reach storage or the vault: {e.GetType().Name} {e.Message}");
                 }
 
                 await Task.Delay(TimeSpan.FromSeconds(int.Parse(OpsSettings.Get("BANK_INTERVAL_SECONDS") ?? "15", System.Globalization.CultureInfo.InvariantCulture)), ct);

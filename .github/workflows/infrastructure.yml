@@ -7,11 +7,13 @@ on:
       - "lab/infrastructure/**"
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-d.yml"
+      - ".github/workflows/zone-d-off.yml"
   pull_request:
     paths:
       - "lab/infrastructure/**"
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-d.yml"
+      - ".github/workflows/zone-d-off.yml"
   workflow_dispatch:
 
 permissions:

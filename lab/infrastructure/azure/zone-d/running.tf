@@ -42,6 +42,7 @@ locals {
     bank = merge(local.container_settings, {
       AZURE_CLIENT_ID             = data.azurerm_user_assigned_identity.workload["bank"].client_id
       BANK_INTERVAL_SECONDS       = "5"
+      BANK_STORAGE_URL            = azurerm_storage_account.bank.primary_blob_endpoint
       SETTLEMENT_PUBLIC_KEY       = local.key_urls["settlement-signing"]
       SETTLEMENT_BANK_SIGNING_KEY = local.key_urls["bank-signing"]
       SETTLEMENT_STORAGE_URL      = azurerm_storage_account.settlement.primary_blob_endpoint
@@ -184,6 +185,7 @@ resource "azurerm_linux_web_app" "europe" {
     azurerm_private_endpoint.service,
     azurerm_private_dns_zone_virtual_network_link.service,
     azurerm_role_assignment.key,
+    azurerm_role_assignment.ledger,
     azurerm_role_assignment.storage,
   ]
 }
@@ -266,6 +268,7 @@ resource "azurerm_windows_virtual_machine" "management" {
   resource_group_name   = data.azurerm_resource_group.running.name
   location              = var.location
   size                  = "Standard_D2as_v7"
+  disk_controller_type  = "NVMe"
   admin_username        = "oeuadmin"
   admin_password        = random_password.management.result
   network_interface_ids = [azurerm_network_interface.management.id]

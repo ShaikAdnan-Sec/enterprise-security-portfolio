@@ -1,6 +1,7 @@
 import datetime as dt
 import re
 import time
+from decimal import Decimal
 
 import pytest
 
@@ -48,8 +49,9 @@ def day() -> dt.date:
 def test_a_later_day_cannot_jump_the_queue(signed_in, day):
     operator = signed_in(PREPARE)
     later = open_days()[1]
-    assert "Imported" in operator.act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
     assert "Imported" in operator.act("/Captures?handler=Import", {"date": later.isoformat()}, "/Captures")
+    assert "Import the earlier capture files first" in operator.act("/Captures?handler=Prepare", {"date": later.isoformat()}, "/Captures")
+    assert "Imported" in operator.act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
     assert "earlier business dates first" in operator.act("/Captures?handler=Prepare", {"date": later.isoformat()}, "/Captures")
     assert "already imported" in operator.act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
 
@@ -109,11 +111,12 @@ def test_an_account_change_needs_a_second_person_and_reaches_the_payment_file(si
     wait_for_bank(operator, batch)
 
 
-def test_rates_are_checked_and_cannot_be_changed(signed_in):
+def test_rates_are_checked_and_fixed_once_a_batch_uses_them(signed_in):
     operator = signed_in(PREPARE)
-    used = query("SELECT MAX(business_date) FROM stl.rates")[0][0].isoformat()
-    assert "already entered" in operator.act("/Rates", {"date": used, "myr": "0.2", "sgd": "0.6"})
-    assert "euro for one unit" in operator.act("/Rates", {"date": "2020-01-02", "myr": "4.75", "sgd": "0.6"})
+    used = query("SELECT MAX(business_date) FROM stl.batches WHERE status = 'Completed'")[0][0].isoformat()
+    assert "already uses the rates" in operator.act("/Rates", {"date": used, "myr": "0.2", "sgd": "0.6"})
+    for myr in ("4.75", "0", "0.0000001", "-0.2", "x"):
+        assert "euro for one unit" in operator.act("/Rates", {"date": "2020-01-02", "myr": myr, "sgd": "0.6"})
 
 
 def test_a_batch_waits_for_its_rates(signed_in):
@@ -122,8 +125,15 @@ def test_a_batch_waits_for_its_rates(signed_in):
     assert "Imported" in operator.act("/Captures?handler=Import", {"date": day.isoformat()}, "/Captures")
     query("DELETE FROM stl.rates WHERE business_date = %s", (day,))
     assert "exchange rates" in operator.act("/Captures?handler=Prepare", {"date": day.isoformat()}, "/Captures")
-    assert "Rates entered" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2101", "sgd": "0.6702"})
+    assert "Rates entered" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2901", "sgd": "0.6702"})
     batch = prepare(operator, day)
+    assert "finance must refuse it" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2101", "sgd": "0.6702"})
+    assert "Refused" in controller.act(f"/Batches/{batch}?handler=Refuse", {"note": "Ringgit rate mistyped"}, f"/Batches/{batch}")
+    wrong = query("SELECT SUM(sales_eur) FROM stl.batch_items WHERE batch_id = %s", (batch,))[0][0]
+    assert "Rates replaced" in operator.act("/Rates", {"date": day.isoformat(), "myr": "0.2101", "sgd": "0.6702"})
+    assert query("SELECT revision, eur_per_unit FROM stl.rates WHERE business_date = %s AND currency = 'MYR' ORDER BY revision", (day,)) == [(1, Decimal("0.290100")), (2, Decimal("0.210100"))]
+    batch = prepare(operator, day)
+    assert query("SELECT SUM(sales_eur) FROM stl.batch_items WHERE batch_id = %s", (batch,))[0][0] < wrong
     assert "signed payment file" in controller.act(f"/Batches/{batch}?handler=Approve", {"fingerprint": fingerprint(controller, batch)}, f"/Batches/{batch}")
     wait_for_bank(operator, batch)
 
@@ -141,6 +151,8 @@ def test_bad_capture_files_are_refused_and_recorded(signed_in):
 @pytest.mark.bankdown
 def test_an_approved_batch_stays_open_until_the_bank_reports(signed_in):
     operator, controller = signed_in(PREPARE), signed_in(APPROVE)
+    for waiting in open_days():
+        operator.act("/Captures?handler=Import", {"date": waiting.isoformat()}, "/Captures")
     day = query("""SELECT MIN(f.business_date) FROM stl.capture_files f
                    WHERE NOT EXISTS (SELECT 1 FROM stl.batches b WHERE b.business_date = f.business_date AND b.status <> 'Refused')""")[0][0]
     if not query("SELECT 1 FROM stl.rates WHERE business_date = %s", (day,)):

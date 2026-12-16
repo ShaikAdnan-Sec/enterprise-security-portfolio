@@ -19,8 +19,14 @@ RUNNING_GROUP = "rg-orvessa-europe-running"
 RUNNER_RULE = "github-runner"
 LOAD_MINUTES = 45
 BACKEND_REGION = "ap-southeast-5"
+STATE = "azure/zone-d.tfstate"
+PUBLISHED = "published"
 MANAGEMENT = "https://management.azure.com"
-REPORTED = re.compile(r"^[\s│╷╵]*(Error: .+|with [\w.\[\]\"-]+,)")
+HEADLINE = re.compile(r"^[\s│╷╵]*Error: (.+)")
+LOCATION = re.compile(r"^[\s│╷╵]*with ([a-z_]+)\.[\w.\[\]\"-]+,")
+REASON = re.compile(r"unexpected status (\d{3})|StatusCode[=:] ?(\d{3})|Code[=:] ?\"([A-Za-z]{3,60})\"|with error: ([A-Za-z]{3,60}):")
+TERRAFORMS_OWN = {"Invalid value for variable", "No value for required variable", "Error acquiring the state lock", "Failed to query available provider packages",
+                  "Failed to install provider", "Backend initialization required", "Provider produced inconsistent result after apply", "Instance cannot be destroyed"}
 OFF_MINUTES = 45
 DIAGNOSTICS = "providers/Microsoft.Insights/diagnosticSettings/logs-to-sentinel?api-version=2021-05-01-preview"
 ORDER = [
@@ -78,7 +84,15 @@ def write_variables(selection, out, allowlist):
 
 
 def explain(output):
-    return list(dict.fromkeys(match[1].strip() for match in map(REPORTED.match, output.splitlines()) if match))
+    found = []
+    for line in output.splitlines():
+        if match := HEADLINE.match(line):
+            reasons = [next(filter(None, groups)) for groups in REASON.findall(match[1])]
+            known = match[1].strip() if match[1].strip() in TERRAFORMS_OWN else " ".join(dict.fromkeys(reasons))
+            found.append(known or "no known reason")
+        elif (match := LOCATION.match(line)) and found:
+            found[-1] += f", in a resource of type {match[1]}"
+    return list(dict.fromkeys(f"failed: {item}" for item in found))
 
 
 def quiet_terraform(arguments, what):
@@ -86,7 +100,7 @@ def quiet_terraform(arguments, what):
     if result.returncode != 0:
         for line in explain(result.stdout + "\n" + result.stderr):
             print(line, file=sys.stderr)
-        raise SwitchError(f"{what} failed; only the headline of each error is shown, because the rest could reveal the sealed draw")
+        raise SwitchError(f"{what} failed; only error codes and resource types are shown, because the rest could reveal the sealed draw")
 
 
 def aws(arguments):
@@ -96,16 +110,32 @@ def aws(arguments):
     return result.stdout.strip()
 
 
+def clear_stale_lock(bucket):
+    listed = aws(["s3api", "list-objects-v2", "--bucket", bucket, "--prefix", f"{STATE}.tflock", "--region", BACKEND_REGION, "--query", "length(Contents || `[]`)"])
+    if listed != "0":
+        lock = json.loads(aws(["s3", "cp", f"s3://{bucket}/{STATE}.tflock", "-", "--region", BACKEND_REGION]))
+        quiet_terraform(["force-unlock", "-force", lock["ID"]], "Removing the lock of an interrupted build")
+        print("Removed the lock an interrupted build left behind")
+
+
 def init():
     account = aws(["sts", "get-caller-identity", "--query", "Account"])
     key = aws(["kms", "describe-key", "--key-id", "alias/orvessa-lab-tfstate", "--region", BACKEND_REGION, "--query", "KeyMetadata.Arn"])
     quiet_terraform(["init", "-input=false", "-no-color", f"-backend-config=bucket=orvessa-lab-tfstate-{account}", f"-backend-config=region={BACKEND_REGION}",
                      "-backend-config=encrypt=true", f"-backend-config=kms_key_id={key}", "-backend-config=use_lockfile=true"], "Terraform init")
+    clear_stale_lock(f"orvessa-lab-tfstate-{account}")
 
 
 def apply(variables):
     init()
-    quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
+    unsaved = HERE / "errored.tfstate"
+    try:
+        quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
+    finally:
+        if unsaved.exists():
+            quiet_terraform(["state", "push", str(unsaved)], "Saving the state after a failed save")
+            unsaved.unlink()
+            print("The state was saved on the second attempt")
     print("Zone D is built")
 
 
@@ -164,8 +194,12 @@ def names(subscription):
     return {"storage": f"storvessaeu{ending}"} | {app: f"app-orvessa-{app}-{ending}" for app in ("settlement", "installer", "bank")}
 
 
+def listed(arguments):
+    return set(json.loads(azure([*arguments, "--output", "json"])))
+
+
 def existing(arguments):
-    return set(json.loads(azure([*arguments, "--query", "[].name", "--output", "json"])))
+    return listed([*arguments, "--query", "[].name"])
 
 
 def targets(subscription):
@@ -194,8 +228,9 @@ def close_access(subscription, address):
     for app in apps:
         call(["az", "webapp", "config", "access-restriction", "remove", "--resource-group", RUNNING_GROUP, "--name", app, "--rule-name", RUNNER_RULE])
     left = [account for account in storage
-            if host in azure(["storage", "account", "network-rule", "list", "--resource-group", PLATFORM_GROUP, "--account-name", account, "--query", "ipRules"])]
-    left += [app for app in apps if RUNNER_RULE in azure(["webapp", "config", "access-restriction", "show", "--resource-group", RUNNING_GROUP, "--name", app])]
+            if host in listed(["storage", "account", "network-rule", "list", "--resource-group", PLATFORM_GROUP, "--account-name", account, "--query", "ipRules[].ipAddressOrRange"])]
+    left += [app for app in apps
+             if RUNNER_RULE in listed(["webapp", "config", "access-restriction", "show", "--resource-group", RUNNING_GROUP, "--name", app, "--query", "ipSecurityRestrictions[].name"])]
     if left:
         raise SwitchError("The runner can still reach " + ", ".join(left))
     print("The runner's access is removed")
@@ -213,12 +248,16 @@ def retried(action, attempts=12, wait=15):
 
 def publish(account, data):
     access = ["--account-name", account, "--auth-mode", "key"]
-    found = retried(lambda: json.loads(azure(["storage", "blob", "exists", *access, "--container-name", "onboarding", "--name", "rates.csv"])))
+    found = retried(lambda: json.loads(azure(["storage", "blob", "exists", *access, "--container-name", "onboarding", "--name", PUBLISHED])))
     if found["exists"]:
         print("The settlement history is already in storage")
         return
+    marker = Path(data) / PUBLISHED
+    marker.write_text("complete\n", encoding="utf-8")
     for container in ("captures", "onboarding"):
+        azure(["storage", "blob", "delete-batch", *access, "--source", container, "--output", "none"])
         azure(["storage", "blob", "upload-batch", *access, "--destination", container, "--source", str(Path(data) / container), "--overwrite", "true", "--output", "none"])
+    azure(["storage", "blob", "upload", *access, "--container-name", "onboarding", "--name", PUBLISHED, "--file", str(marker), "--output", "none"])
     print("The settlement history is in storage")
 
 
@@ -235,6 +274,7 @@ def stage(url):
 def load(subscription, data, minutes=LOAD_MINUTES, wait=20):
     named = names(subscription)
     publish(named["storage"], data)
+    azure(["webapp", "start", "--resource-group", RUNNING_GROUP, "--name", named["installer"]])
     deadline = time.monotonic() + minutes * 60
     shown, restarted = "", False
     while time.monotonic() < deadline:

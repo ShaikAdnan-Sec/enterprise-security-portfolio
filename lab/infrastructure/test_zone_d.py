@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[1]
 ZONE_D = HERE / "azure" / "zone-d"
 WORKFLOW = REPOSITORY / ".github" / "workflows" / "zone-d.yml"
+OFF_WORKFLOW = WORKFLOW.with_name("zone-d-off.yml")
 
 spec = importlib.util.spec_from_file_location("zone_d_switch", ZONE_D / "switch.py")
 switch = importlib.util.module_from_spec(spec)
@@ -65,7 +66,7 @@ FAILED_APPLY = """\x1b[31m
 azurerm_network_security_rule.remote_desktop: Modifying...
   ~ source_address_prefixes = ["10.40.0.0/26"] -> ["8.8.8.8/32"]
 ╷
-│ Error: creating Network Security Rule
+│ Error: creating Security Rule (Subscription: "s" Network Security Group Name: "nsg-orvessa-europe-management" Security Rule Name: "remote-desktop-in"): performing CreateOrUpdate: unexpected status 400 (400 Bad Request) with error: SecurityRuleInvalidAddressPrefix: Security rule has invalid Address prefix. Value provided: 8.8.8.8/32
 │
 │   with azurerm_network_security_rule.remote_desktop,
 │   on network.tf line 1, in resource "azurerm_network_security_rule" "remote_desktop":
@@ -81,9 +82,43 @@ def test_a_failed_build_shows_headlines_only(monkeypatch, capsys):
     assert switch.main(["apply", "--variables", "x.json"]) == 1
     shown = capsys.readouterr()
     assert shown.out == ""
-    assert "Error: creating Network Security Rule" in shown.err and "with azurerm_network_security_rule.remote_desktop," in shown.err
-    for hidden in ("8.8.8.8", "SC-74", "10.40.0.0", "source_address_prefixes", "Modifying"):
+    assert "failed: 400 SecurityRuleInvalidAddressPrefix, in a resource of type azurerm_network_security_rule" in shown.err
+    for hidden in ("remote", "management", "Subscription", "8.8.8.8", "SC-74", "10.40.0.0", "source_address_prefixes", "Modifying"):
         assert hidden not in shown.err
+
+
+def test_an_unknown_error_is_counted_but_not_repeated():
+    assert switch.explain("Error: something about 8.8.8.8\nError: Invalid value for variable") == ["failed: no known reason", "failed: Invalid value for variable"]
+
+
+def test_a_state_that_could_not_be_saved_is_pushed_again(monkeypatch, tmp_path):
+    commands = []
+    monkeypatch.setattr(switch, "HERE", tmp_path)
+    monkeypatch.setattr(switch, "init", lambda: None)
+    (tmp_path / "errored.tfstate").write_text("{}")
+
+    def terraform(command, cwd=None):
+        commands.append(command[1:3])
+        return answer(1 if command[1] == "apply" else 0)
+
+    monkeypatch.setattr(switch, "call", terraform)
+    assert switch.main(["apply", "--variables", "x.json"]) == 1
+    assert commands[-1] == ["state", "push"] and not (tmp_path / "errored.tfstate").exists()
+
+
+@pytest.mark.parametrize("present", [False, True])
+def test_the_lock_of_an_interrupted_build_is_removed(monkeypatch, present):
+    commands = []
+
+    def cloud(command, cwd=None):
+        commands.append(command)
+        if "list-objects-v2" in command:
+            return answer(out="1\n" if present else "0\n")
+        return answer(out='{"ID": "abc"}')
+
+    monkeypatch.setattr(switch, "call", cloud)
+    switch.clear_stale_lock("bucket")
+    assert (["terraform", "force-unlock", "-force", "abc"] in commands) == present
 
 
 def test_a_successful_build_shows_nothing_of_the_plan(monkeypatch, capsys):
@@ -204,6 +239,15 @@ class Access:
         return answer(out=json.dumps(sorted(self.rules[name])))
 
 
+def test_a_similar_address_in_the_allowlist_is_not_mistaken_for_the_runner(monkeypatch):
+    cloud = Access()
+    cloud.rules[cloud.named["storage"]].add("8.8.8.88")
+    monkeypatch.setattr(switch, "call", cloud)
+    switch.open_access(SUBSCRIPTION, "8.8.8.8")
+    switch.close_access(SUBSCRIPTION, "8.8.8.8")
+    assert "8.8.8.88" in cloud.rules[cloud.named["storage"]]
+
+
 def test_the_runner_gets_in_and_is_taken_out_again(monkeypatch):
     cloud = Access()
     before = {name: set(rules) for name, rules in cloud.rules.items()}
@@ -238,25 +282,28 @@ def installer(monkeypatch, clock):
     return play
 
 
-def test_loading_publishes_captures_before_the_files_the_installer_waits_for(installer):
+def test_loading_marks_the_history_complete_last(installer, tmp_path):
     calls = installer(["no answer", "waiting for the onboarding files", "loading", "ready"])
-    switch.load(SUBSCRIPTION, "data")
-    uploads = [line for line in calls if "upload-batch" in line]
-    assert ["--destination captures" in uploads[0], "--destination onboarding" in uploads[1]] == [True, True]
+    switch.load(SUBSCRIPTION, tmp_path)
+    changes = [line for line in calls if "blob upload" in line or "delete-batch" in line]
+    assert ["delete-batch" in line for line in changes] == [True, False, True, False, False]
+    assert "--name published" in changes[-1]
+    assert calls.index(next(line for line in calls if "webapp start" in line)) > calls.index(changes[-1])
     assert "webapp stop" in calls[-1]
 
 
 def test_a_second_build_keeps_the_history_it_has(installer):
     calls = installer(["ready"], exists=True)
     switch.load(SUBSCRIPTION, "data")
-    assert not any("upload-batch" in line for line in calls)
+    assert not any("upload" in line or "delete" in line for line in calls)
+    assert any("webapp start" in line for line in calls)
 
 
 def test_a_failed_installer_is_restarted_once(installer):
-    calls = installer(["failed", "loading", "ready"])
+    calls = installer(["failed", "loading", "ready"], exists=True)
     switch.load(SUBSCRIPTION, "data")
     assert sum("webapp restart" in line for line in calls) == 1
-    installer(["failed", "failed"])
+    installer(["failed", "failed"], exists=True)
     with pytest.raises(switch.SwitchError, match="failed twice"):
         switch.load(SUBSCRIPTION, "data")
 
@@ -320,8 +367,8 @@ def test_sc75_no_stack_sends_entra_logs_to_sentinel():
         assert "azurerm_monitor_aad_diagnostic_setting" not in text and "microsoft.aadiam" not in text.lower(), path
 
 
-def workflow():
-    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+def workflow(path=WORKFLOW):
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
 def steps(job):
@@ -341,18 +388,33 @@ def test_the_workflow_builds_only_through_the_switch_and_never_prints_the_draw()
 
 
 def test_switching_on_needs_a_reviewer_and_switching_off_does_not():
-    jobs = workflow()["jobs"]
-    assert jobs["on"]["environment"] == "azure-apply" and "approval" in jobs["on"]["needs"]
-    assert jobs["off"]["environment"] == "azure-off"
-    assert "AZURE_OFF_CLIENT_ID" in json.dumps(jobs["off"]) and "AZURE_APPLY_CLIENT_ID" not in json.dumps(jobs["off"])
+    on, off = workflow()["jobs"], workflow(OFF_WORKFLOW)["jobs"]
+    assert on["on"]["environment"] == "azure-apply" and "approval" in on["on"]["needs"]
+    assert off["off"]["environment"] == "azure-off"
+    assert "AZURE_OFF_CLIENT_ID" in json.dumps(off) and "AZURE_APPLY_CLIENT_ID" not in json.dumps(off)
 
 
-def test_zone_d_goes_off_every_night():
-    triggers = workflow()["on"]
-    assert len(triggers["schedule"]) == 1
-    assert "schedule" in workflow()["jobs"]["off"]["if"]
+def test_zone_d_goes_off_every_night_whatever_waits_for_approval():
+    on, off = workflow(), workflow(OFF_WORKFLOW)
+    assert len(off["on"]["schedule"]) == 1 and "workflow_call" in off["on"]
+    assert off["concurrency"]["group"] != on["concurrency"]["group"]
+    patience = next(step["run"] for step in off["jobs"]["off"]["steps"] if "zone-d.yml" in step.get("run", ""))
+    assert '.name == "on" and .status == "in_progress"' in patience
 
 
-def test_the_runner_loses_its_access_whatever_happens():
-    closing = [step for step in steps("on") if "access close" in step.get("run", "")]
-    assert len(closing) == 1 and closing[0]["if"] == "always()"
+def test_a_failed_or_cancelled_build_is_switched_off():
+    job = workflow()["jobs"]["off"]
+    assert job["uses"] == "./.github/workflows/zone-d-off.yml" and job["needs"] == "on"
+    assert all(word in job["if"] for word in ("always()", "failure", "cancelled"))
+
+
+def test_the_runner_signs_in_again_before_its_access_is_removed():
+    closing = [i for i, step in enumerate(steps("on")) if "access close" in step.get("run", "")]
+    assert len(closing) == 1 and steps("on")[closing[0]]["if"] == "always()"
+    before = steps("on")[closing[0] - 1]
+    assert before["uses"].startswith("azure/login@") and before["if"] == "always()"
+
+
+def test_every_allowlisted_address_is_masked_before_anything_uses_it():
+    run = "\n".join(step.get("run", "") for step in steps("on"))
+    assert run.index("::add-mask::$one") < run.index("switch.py variables") < run.index("switch.py apply")

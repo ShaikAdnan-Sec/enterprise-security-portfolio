@@ -33,13 +33,13 @@ public static class Loader
     }
 
     private static readonly TimeSpan BankPatience = TimeSpan.FromMinutes(10);
-    private static readonly string[] Needed = ["onboarding/merchants.csv", "onboarding/staff.csv", "onboarding/rates.csv"];
+    private const string Published = "onboarding/published";
 
     public static async Task WaitForFilesAsync(TimeSpan patience, CancellationToken ct)
     {
         var files = OpsSettings.Files();
         var deadline = DateTime.UtcNow + patience;
-        while (!Needed.All((await files.ListAsync("onboarding", ct)).Contains))
+        while (await files.ReadAsync(Published, ct) is null)
         {
             if (DateTime.UtcNow > deadline) throw new InvalidOperationException("The onboarding files did not reach storage in time");
             await Task.Delay(TimeSpan.FromSeconds(10), ct);

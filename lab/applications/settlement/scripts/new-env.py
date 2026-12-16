@@ -12,6 +12,7 @@ from pathlib import Path
 
 TARGET = Path(__file__).resolve().parent.parent / ".env"
 ACCOUNT = "storvessaeuropestl"
+BANK_ACCOUNT = "stbankeuropestl"
 SAS_VERSION = "2024-11-04"
 SAS_YEARS = 5
 
@@ -41,7 +42,7 @@ def main() -> int:
     if TARGET.exists() and not args.force:
         print(f"{TARGET} already exists; keep it, or run with --force after 'docker compose down -v'")
         return 1
-    key = base64.b64encode(secrets.token_bytes(64)).decode()
+    key, bank_key = (base64.b64encode(secrets.token_bytes(64)).decode() for _ in range(2))
     endpoint = f"https://azurite:10000/{ACCOUNT}"
     lines = [
         f"MSSQL_SA_PASSWORD={sql_password()}",
@@ -49,8 +50,9 @@ def main() -> int:
         f"SETTLEMENT_APP_PASSWORD={sql_password()}",
         f"OIDC_CLIENT_SECRET={secrets.token_urlsafe(32)}",
         f"KEYCLOAK_ADMIN_PASSWORD={secrets.token_urlsafe(24)}",
-        f"AZURITE_ACCOUNTS={ACCOUNT}:{key}",
+        f"AZURITE_ACCOUNTS={ACCOUNT}:{key};{BANK_ACCOUNT}:{bank_key}",
         f"STORAGE_CONNECTION='DefaultEndpointsProtocol=https;AccountName={ACCOUNT};AccountKey={key};BlobEndpoint={endpoint};'",
+        f"BANK_STORAGE_CONNECTION='DefaultEndpointsProtocol=https;AccountName={BANK_ACCOUNT};AccountKey={bank_key};BlobEndpoint=https://azurite:10000/{BANK_ACCOUNT};'",
         f"STORAGE_SAS_URL='{endpoint}?{account_sas(key, dt.datetime.now(dt.UTC))}'",
         f"DATA_SEED={secrets.randbelow(2**31 - 1) + 1}",
         f"DATA_SCALE={args.scale}",

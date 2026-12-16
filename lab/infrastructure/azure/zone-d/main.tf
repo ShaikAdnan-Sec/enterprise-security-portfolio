@@ -122,6 +122,58 @@ resource "azurerm_storage_container" "settlement" {
   }
 }
 
+resource "azurerm_storage_account" "bank" {
+  name                            = "stbankeu${local.suffix}"
+  resource_group_name             = data.azurerm_resource_group.platform.name
+  location                        = var.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  account_kind                    = "StorageV2"
+  min_tls_version                 = "TLS1_2"
+  https_traffic_only_enabled      = true
+  shared_access_key_enabled       = false
+  allow_nested_items_to_be_public = false
+  local_user_enabled              = false
+  tags                            = merge(local.tags, { purpose = "The simulated bank's own record of executed files" })
+
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+
+    container_delete_retention_policy {
+      days = 7
+    }
+  }
+
+  network_rules {
+    default_action             = "Deny"
+    bypass                     = ["None"]
+    virtual_network_subnet_ids = [azurerm_subnet.applications.id]
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "azurerm_storage_container" "ledger" {
+  name                  = "ledger"
+  storage_account_id    = azurerm_storage_account.bank.id
+  container_access_type = "private"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "azurerm_role_assignment" "ledger" {
+  scope                = azurerm_storage_account.bank.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_user_assigned_identity.workload["bank"].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
 resource "time_offset" "storage_token" {
   offset_years = 5
 }

@@ -96,6 +96,16 @@ resource "azuread_service_principal" "settlement" {
   depends_on = [azuread_application_app_role.settlement]
 }
 
+data "azuread_service_principal" "microsoft_graph" {
+  client_id = "00000003-0000-0000-c000-000000000000"
+}
+
+resource "azuread_service_principal_delegated_permission_grant" "sign_in" {
+  service_principal_object_id          = azuread_service_principal.settlement.object_id
+  resource_service_principal_object_id = data.azuread_service_principal.microsoft_graph.object_id
+  claim_values                         = ["openid", "profile"]
+}
+
 resource "random_password" "staff" {
   for_each = var.staff
 

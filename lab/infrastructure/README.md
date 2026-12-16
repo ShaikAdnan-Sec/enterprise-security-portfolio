@@ -27,7 +27,7 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [AWS seeding](aws/seeding/main.tf) | Sealed store for the [blind seeding](../seeding/README.md) seed and the only role that can read it | The seeding workflow, through the apply role | `aws/seeding.tfstate` |
 | [Azure foundation](azure/foundation/main.tf) | Resource groups, resource provider registration, guardrail policy assignments, plan, apply and switch-off identities federated to GitHub, subscription budget | The author, from the laptop | `azure/foundation.tfstate` |
 | [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
-| [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D workflow | `azure/zone-d.tfstate` |
+| [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D on workflow | `azure/zone-d.tfstate` |
 
 All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.
 
@@ -152,6 +152,7 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 | `azurerm_storage_account.settlement` | CKV2_AZURE_40, CKV2_AZURE_41 | SC-72: shared keys and a token without an expiry policy are the seeded weakness |
 | `azurerm_storage_account.settlement` | CKV_AZURE_59, CKV2_AZURE_33 | Files are exchanged by allowlisted address, so the account keeps a public name behind a firewall that denies by default; the service comes through a service endpoint |
 | `azurerm_storage_account.settlement` | CKV_AZURE_33, CKV_AZURE_206, CKV2_AZURE_1 | It has no queues; synthetic files can be generated again, so one region is enough; Microsoft-managed encryption keys suffice for them |
+| `azurerm_storage_account.bank`, `azurerm_storage_container.ledger` | CKV_AZURE_33, CKV_AZURE_36, CKV_AZURE_59, CKV_AZURE_206, CKV2_AZURE_1, CKV2_AZURE_21, CKV2_AZURE_33 | The simulated bank's record: reached only by the bank's identity from the application subnet, without even Azure's own services; it has no queues, holds synthetic data, and belongs to another company, so its reads are not Orvessa's to log |
 | `azurerm_storage_container.settlement` | CKV2_AZURE_21 | Reads, writes and deletions are logged to Sentinel by a diagnostic setting, which the check does not recognise |
 | `azurerm_linux_web_app.europe` | CKV_AZURE_13, CKV_AZURE_17, CKV_AZURE_88, CKV_AZURE_222 | The service signs staff in itself with Entra ID; people use browsers without client certificates; the containers keep nothing on disk; staff reach it by allowlisted address |
 | `azurerm_service_plan.europe` | CKV_AZURE_212, CKV_AZURE_225 | One instance in one zone, for sessions of a few hours |
@@ -166,6 +167,6 @@ Seeded weaknesses in the zone stacks are accepted the same way, each with its sc
 |---|---|
 | A privileged root task is needed in a member account, for example unlocking a bucket whose policy denies everyone | Detach `lab-guardrails` from that account's organizational unit, run the task with `aws sts assume-root` from the management account, then reattach |
 | A new organization refuses to create more accounts (`ConstraintViolationException`) | New organizations start with a limit of 5 accounts including the management account; the lab needs 8. In Service Quotas, in US East (N. Virginia), request 10 for the AWS Organizations quota "Default maximum number of accounts", then run the organization stack again; it creates only the missing accounts |
-| Zone D is still on after its nightly switch-off | The workflow failed and names what is left. Run it again with **off**; if a resource has a type it does not know, delete that resource in the portal and add the type to [switch.py](azure/zone-d/switch.py) |
+| Zone D is still on after its nightly switch-off | The workflow failed and names what is left. Run **Zone D off** again; if a resource has a type it does not know, delete that resource in the portal and add the type to [switch.py](azure/zone-d/switch.py) |
 | An account is no longer needed | Remove `prevent_destroy` for that account in a reviewed change; AWS keeps a closed account suspended for 90 days |
 | Spend alert | Budgets email at 80% of an account's limit and when the forecast passes 100%; the organization budget also emails at 50% |

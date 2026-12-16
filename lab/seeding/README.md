@@ -45,8 +45,9 @@ Core conditions can be added at any time.
 
 | Identity | Read | Write |
 |---|---|---|
-| `lab-seed-reader`, assumed only by the apply role | Yes | No |
+| `lab-seed-reader`, assumed only by the apply role and the Zone D role | Yes | No |
 | `lab-github-terraform-apply`, from the `aws-apply` environment | Only through the reader role | Yes |
+| `lab-github-zone-d`, from the `azure-apply` environment | Only through the reader role | No |
 | The author's administrator identity and every other identity | Denied by the secret's policy | Denied by the secret's policy |
 
 ### What this does not prove

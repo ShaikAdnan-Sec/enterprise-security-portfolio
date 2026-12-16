@@ -1,0 +1,50 @@
+name: Zone D off
+
+on:
+  schedule:
+    - cron: "7 15 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-d-off
+
+jobs:
+  off:
+    if: vars.AZURE_OFF_CLIENT_ID != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment: azure-off
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Let a build that is under way finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 125); do
+            busy=""
+            for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/zone-d.yml/runs?per_page=20" --jq '.workflow_runs[] | select(.status != "completed") | .id'); do
+              busy+="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "on" and .status == "in_progress") | .id')"
+            done
+            if [ -z "$busy" ]; then exit 0; fi
+            sleep 60
+          done
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_OFF_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Remove everything that is charged by the hour
+        run: python3 lab/infrastructure/azure/zone-d/switch.py off
+      - run: echo "Zone D is off." >> "$GITHUB_STEP_SUMMARY"
