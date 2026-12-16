@@ -7,6 +7,16 @@
 
 Detection work needs ordinary activity to hide in. A log that contains only attacks proves nothing, and neither does a file of invented log lines. Here the [synthetic workforce](../population/README.md) gets a working day, agents carry that day out on real systems, and the logs are written by Windows and by the applications themselves.
 
+## Latest result
+
+A sample of the reference day, carried out on real systems and compared with what those systems logged. The schedule is fixed, so every [run](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/workflows/activity.yml) repeats the same work and its summary page shows the same comparison.
+
+| System | People | Recorded by the system, all as scheduled | Not scheduled |
+|---|---|---|---|
+| Windows file server | 12 | 16 documents read and 11 written, through 12 shares | 0 |
+| Sendera loan system | 18 | 2 borrowers and loans created, 15 collections contacts, 6 payment files downloaded | 0 |
+| OrvessaPay back office | 15 | 34 customer searches, 56 customer records opened | 0 |
+
 ## How it works
 
 ```mermaid

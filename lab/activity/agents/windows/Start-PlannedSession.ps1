@@ -27,12 +27,12 @@ if ($identity -ne $session.account) {
 }
 
 function Add-Result {
-    param($Item, [string]$Outcome)
+    param([string]$File, $Item, [string]$Outcome)
     $line = [ordered]@{
         session = $session.id; share = $Item.share; path = $Item.path; operation = $Item.operation
         scheduled = $Item.at; outcome = $Outcome; at = [DateTimeOffset]::UtcNow.ToString('o')
     } | ConvertTo-Json -Compress
-    Add-Content -LiteralPath $ResultFile -Value $line -Encoding UTF8
+    Add-Content -LiteralPath $File -Value $line -Encoding UTF8
 }
 
 $failed = 0
@@ -45,7 +45,7 @@ foreach ($item in $session.files) {
     else {
         $wait = [DateTimeOffset]::Parse($item.at, [cultureinfo]::InvariantCulture) - [DateTimeOffset]::Now
         if ($wait.TotalSeconds -lt -300) {
-            Add-Result $item 'skipped: late'
+            Add-Result $ResultFile $item 'skipped: late'
             continue
         }
         if ($wait.TotalMilliseconds -gt 0) { Start-Sleep -Milliseconds ([int]$wait.TotalMilliseconds) }
@@ -64,7 +64,7 @@ foreach ($item in $session.files) {
         $outcome = 'failed: ' + $_.Exception.Message
         $failed++
     }
-    Add-Result $item $outcome
+    Add-Result $ResultFile $item $outcome
 }
 
 exit ([int]($failed -gt 0))

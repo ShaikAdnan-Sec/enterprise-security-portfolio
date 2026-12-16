@@ -87,7 +87,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | Order | Work | State | Waiting on |
 |---|---|---|---|
 | 1 | [Blind seeding](lab/seeding/README.md) | Built; the first draw is sealed just before the first zone is built | Owner's approval of the `aws-apply` job at that point |
-| 2 | [Activity simulation](lab/activity/README.md) | Built and green in CI; separate review under way | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
+| 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
 | 3 | Zone D on Azure: Terraform, settlement service and SC-72 to SC-76 | Code to be written; nothing is created yet | Owner's approval of the monthly cost, estimated at US$38 to 55 |
 | 4 | Zones A to C | Blocked | AWS account-limit increase |
 
