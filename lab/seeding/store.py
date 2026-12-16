@@ -42,11 +42,29 @@ class SecretStore:
                     raise
                 time.sleep(ROLE_WAIT_SECONDS)
 
-    def get(self, draw):
+    def reader(self, draw):
         credentials = self.reader_credentials(draw)
-        reader = boto3.client(
+        return boto3.client(
             "secretsmanager", region_name=REGION,
             aws_access_key_id=credentials["AccessKeyId"],
             aws_secret_access_key=credentials["SecretAccessKey"],
             aws_session_token=credentials["SessionToken"])
-        return reader.get_secret_value(SecretId=SECRET_ID, VersionStage=stage_name(draw))["SecretString"]
+
+    def read(self, draw, retry_on):
+        for attempt in range(1, ROLE_ATTEMPTS + 1):
+            try:
+                return self.reader(draw).get_secret_value(SecretId=SECRET_ID, VersionStage=stage_name(draw))["SecretString"]
+            except ClientError as error:
+                if error.response["Error"]["Code"] not in retry_on or attempt == ROLE_ATTEMPTS:
+                    raise
+                time.sleep(ROLE_WAIT_SECONDS)
+
+    def wait_until_readable(self):
+        try:
+            self.read(0, {"AccessDeniedException"})
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "ResourceNotFoundException":
+                raise
+
+    def get(self, draw):
+        return self.read(draw, {"AccessDeniedException", "ResourceNotFoundException"})

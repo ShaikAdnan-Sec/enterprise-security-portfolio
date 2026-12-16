@@ -43,6 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -82,6 +84,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+          fetch-depth: 0
+      - name: The commit that was tested is the one being sealed
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -97,6 +102,19 @@ jobs:
       - name: Sealed store exists
         if: inputs.action == 'draw'
         run: python lab/infrastructure/deploy.py aws-seeding --auto-approve
+      - name: The apply role itself cannot read the seed
+        if: inputs.action == 'draw'
+        run: |
+          for attempt in $(seq 1 12); do
+            output=$(aws secretsmanager get-secret-value --secret-id orvessa-lab/variant-seed --query ARN --output text 2>&1) || true
+            if echo "$output" | grep -q AccessDeniedException; then
+              echo "Direct read refused"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The apply role was not refused"
+          exit 1
       - name: Seal a new draw
         if: inputs.action == 'draw'
         run: >-
@@ -126,3 +144,8 @@ jobs:
           fi
           git pull --rebase origin main
           git push origin HEAD:main
+      - name: Show the published result
+        if: inputs.action == 'reveal'
+        env:
+          DRAW: ${{ inputs.draw }}
+        run: cat "lab/seeding/reveals/$(printf 'draw-%03d.json' "$DRAW")" >> "$GITHUB_STEP_SUMMARY"

@@ -40,7 +40,7 @@ A component carries a few seeded conditions, chosen for the story a program can 
 1. Add the entry to `catalog/scenarios.yaml`. The next free ID is one above the highest in the file.
 2. Run `python tools/build_catalog.py`. It rewrites `lab/scenario-catalogue.md`, the program READMEs and the counts in `README.md`; never edit those generated parts by hand.
 3. `python tools/build_catalog.py --check` must pass.
-4. While a draw is sealed, variant conditions and `lab/seeding/selection.py` are frozen; core conditions can still be added. Never write that a variant is present or absent before the reveal, and never print a selection in a workflow.
+4. Once a draw is sealed, `lab/seeding/selection.py` never changes, and variant conditions stay as they are until the reveal; core conditions can still be added. Never edit or delete a file in `lab/seeding/records/` or `lab/seeding/reveals/`. Never write that a variant is present or absent before the reveal, and never print a selection in a workflow.
 
 ## Building a component
 

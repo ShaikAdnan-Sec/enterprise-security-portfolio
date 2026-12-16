@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 from pathlib import Path
 
@@ -85,12 +86,13 @@ class Seeding:
         lost = sorted(set(records) - stored)
         if lost:
             raise SeedingError(f"Recorded draws {lost} have no stored seed")
-        if records:
-            self.check()
+        self.check(pool_frozen=False)
+        self.check_history()
         declared = {number for record in records.values() for number in record["abandoned_draws"]}
         abandoned = sorted(stored - set(records) - declared)
         number = max(stored | {0}) + 1
         pool = self.pool()
+        self.store.wait_until_readable()
         seed = secrets.token_hex(32)
         self.store.put(number, seed)
         if self.store.get(number) != seed:
@@ -129,6 +131,8 @@ class Seeding:
             json.dump({"draw": record["draw"], "zone": zone, "enabled": enabled}, f)
 
     def reveal(self, draw, report):
+        self.check()
+        self.check_history()
         record = self.record(draw)
         path = (self.root / report).resolve()
         reports = (self.root / "programs" / "00-initial-assessment" / "reports").resolve()
@@ -141,12 +145,28 @@ class Seeding:
             "seed": seed,
             "selected": selection.select(seed, record["pool"]),
             "report": path.relative_to(self.root.resolve()).as_posix(),
-            "report_sha256": text_hash(path),
+            "report_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
         write_json(self.reveals_dir / f"draw-{record['draw']:03d}.json", value)
         return value
 
-    def check(self):
+    def git(self, *args):
+        result = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
+        if result.returncode != 0:
+            raise SeedingError(f"git {args[0]} failed: {result.stderr.strip()}")
+        return result.stdout.strip()
+
+    def check_history(self):
+        folders = [path.relative_to(self.root).as_posix() for path in (self.records_dir, self.reveals_dir)]
+        if self.git("rev-parse", "--is-shallow-repository") == "true":
+            raise SeedingError("The full git history is needed to show that no record was changed")
+        changed = self.git("log", "--no-renames", "--diff-filter=MDT", "--format=%h", "HEAD", "--", *folders).split()
+        if changed:
+            raise SeedingError(f"Published records were changed or deleted in {', '.join(changed)}")
+        if self.git("diff", "--no-renames", "--diff-filter=MDT", "--name-only", "HEAD", "--", *folders):
+            raise SeedingError("Published records are changed or deleted in the working folder")
+
+    def check(self, pool_frozen=True):
         records = self.records()
         reveals = self.reveals()
         errors = []
@@ -165,7 +185,10 @@ class Seeding:
                     errors.append(f"draw {number}: the revealed seed does not match the published hash")
                 elif selection.select(reveal["seed"], record["pool"]) != reveal["selected"]:
                     errors.append(f"draw {number}: the revealed selection does not follow from the seed")
-            elif number == max(records):
+                report = self.root / reveal["report"]
+                if not report.is_file() or hashlib.sha256(report.read_bytes()).hexdigest() != reveal["report_sha256"]:
+                    errors.append(f"draw {number}: the report changed after the reveal")
+            elif pool_frozen and number == max(records):
                 pool = self.pool()
                 if selection.pool_hash(pool) != record["pool_sha256"] or [c["id"] for c in pool] != record["pool"]:
                     errors.append(f"draw {number}: the variant pool changed while the draw is sealed")
@@ -199,6 +222,7 @@ def main(argv=None, root=ROOT, store=None):
     try:
         if args.command == "check":
             recorded, revealed = seeding.check()
+            seeding.check_history()
             print(f"{recorded} draws recorded, {revealed} revealed, all consistent")
         elif args.command == "draw":
             record = seeding.draw(args.commit, args.run_url)
@@ -208,7 +232,7 @@ def main(argv=None, root=ROOT, store=None):
             print(f"Selection for Zone {args.zone} written")
         else:
             value = seeding.reveal(args.draw, args.report)
-            print(f"Draw {value['draw']} revealed: {', '.join(value['selected']) or 'no variants'}")
+            print(f"Draw {value['draw']} revealed; the result is in its reveal record")
     except SeedingError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

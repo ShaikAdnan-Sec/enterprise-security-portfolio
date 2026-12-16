@@ -12,10 +12,10 @@ The author designs Orvessa and later assesses it. To keep that assessment honest
 | Step | What happens |
 |---|---|
 | Draw | The seeding workflow generates a 256-bit seed from the operating system's secure random source |
-| Seal | The seed is stored in AWS Secrets Manager as a version labelled with the draw number, then read back through the reader role to confirm it |
+| Seal | The seed is stored in AWS Secrets Manager as a version labelled with the draw number, then read back to confirm it. The workflow first waits until the reader role can read and confirms that the apply role itself cannot |
 | Publish | The workflow commits a draw record holding the SHA-256 hash of the seed, never the seed or the result |
 | Build | A zone build reads the seed through the reader role, checks it against the published hash, and writes the variants for its own zone to a file outside the repository |
-| Reveal | Once the assessment report exists, the workflow commits the seed, the selection and the hash of that report |
+| Reveal | Once the assessment report exists, the workflow commits the seed, the selection and the hash of that report. The result is shown only after that commit is on `main` |
 
 A variant is selected when the first byte of `HMAC-SHA-256(seed, "orvessa-variant-selection-1:" + ID)` is below 128. Every variant therefore has an even chance, independent of the others, and the number selected is as unknown as the names.
 
@@ -31,7 +31,15 @@ Records are kept in `records/` and reveals in `reveals/`, one `draw-NNN.json` fi
 | `commit`, `run_url`, `drawn_at` | Ties the draw to the workflow run on GitHub, whose timestamps the author does not control |
 | `abandoned_draws` | Lists seeds that were stored but whose record never reached `main`, so a discarded draw is visible |
 
-Draw numbers never repeat and the checks fail on an unexplained gap, so drawing again until a convenient result appears would leave a trail. While the latest draw is sealed, the checks also fail if a variant condition or the selection code changes. Core conditions can still be added.
+Draw numbers never repeat, and drawing again until a convenient result appears would leave a trail. The proof is the git history of this repository, whose `main` branch refuses force-pushes: the checks read all of it and fail if any record or reveal was ever changed or deleted, or if a draw number is missing without being declared abandoned.
+
+| Frozen | Until |
+|---|---|
+| The variant conditions | The latest draw is revealed. Correcting one earlier needs a new draw, which supersedes the sealed one in public |
+| `selection.py` | Always, from the first draw, so that every past result can be recomputed. A different rule would be added as a new scheme beside it |
+| The assessment report | Always, from the reveal that records its hash |
+
+Core conditions can be added at any time.
 
 ## Who can read the seed
 
@@ -91,8 +99,8 @@ The first command must print the `seed_sha256` of `records/draw-001.json`. The s
 | Even chance | Over 4,000 seeds each tested variant is selected about half the time, independently of another |
 | No leak | Neither the draw's output nor its record contains the seed, the output names no condition, and the selection step prints none either |
 | Outside the repository | A selection cannot be written inside the repository |
-| Frozen while sealed | Changing a variant or the selection code fails the check; adding a core condition does not |
+| Frozen parts | Changing a variant while sealed, the selection code after a draw or the report after a reveal fails the check; adding a core condition does not, and a corrected variant is accepted with a new draw |
 | Replaced seed | A stored seed that does not match the published hash is refused for builds and reveals |
-| Draw history | Records are never overwritten, a missing record is noticed, and an unpublished draw is declared by the next one |
-| Reveal | It needs a report in the reports folder, and an altered seed or selection fails the check |
-| Store | Each draw is written under its own label and read only with the reader role's credentials |
+| Draw history | Records are never overwritten; a changed or deleted record is found, committed or not, and blocks the next draw; a shallow history is refused; an unpublished draw is declared by the next one |
+| Reveal | It needs a report in the reports folder, prints neither the seed nor the result, and an altered seed or selection fails the check |
+| Store | Each draw is written under its own label and read only with the reader role's credentials, and a seed is stored only once that role can read, with delays in new permissions waited out |

@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -23,11 +24,16 @@ KNOWN_SEED = "00" * 31 + "01"
 class FakeStore:
     def __init__(self):
         self.seeds = {}
+        self.waited = False
 
     def stored_draws(self):
         return sorted(self.seeds)
 
+    def wait_until_readable(self):
+        self.waited = True
+
     def put(self, draw, value):
+        assert self.waited
         self.seeds[draw] = value
 
     def get(self, draw):
@@ -43,8 +49,20 @@ def lab(tmp_path):
     shutil.copy(seed.HERE / "selection.py", root / "lab" / "seeding")
     report = root / REPORT
     report.parent.mkdir(parents=True)
-    report.write_text("Final report\n", encoding="utf-8")
+    report.write_bytes(b"Final report\r\n")
+    git(root, "init", "-q")
+    commit(root)
     return root, FakeStore()
+
+
+def git(root, *args):
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.autocrlf=false"]
+    subprocess.run(["git", "-C", str(root), *identity, *args], check=True, capture_output=True)
+
+
+def commit(root):
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "--allow-empty", "-m", "Change")
 
 
 def run(lab, *args):
@@ -179,9 +197,43 @@ def test_selection_code_is_frozen_after_a_draw(lab, capsys):
 
 def test_unpublished_draw_is_declared_by_the_next_one(lab):
     assert run(lab, "draw", *RUN) == 0
-    lab[1].put(2, "22" * 32)
+    lab[1].seeds[2] = "22" * 32
     assert run(lab, "draw", *RUN) == 0
     assert json.loads(record_path(lab, 3).read_text(encoding="utf-8"))["abandoned_draws"] == [2]
+    assert run(lab, "check") == 0
+
+
+@pytest.mark.parametrize("committed", [True, False])
+@pytest.mark.parametrize("tamper", [
+    lambda path: path.unlink(),
+    lambda path: path.write_text(path.read_text(encoding="utf-8").replace('"draw": 1,', '"draw": 1 ,'), encoding="utf-8"),
+])
+def test_changed_or_deleted_latest_record_is_noticed_from_history(lab, capsys, tamper, committed):
+    assert run(lab, "draw", *RUN) == 0
+    commit(lab[0])
+    assert run(lab, "check") == 0
+    tamper(record_path(lab))
+    if committed:
+        commit(lab[0])
+    assert run(lab, "check") == 1
+    assert "changed or deleted" in capsys.readouterr().err
+    assert run(lab, "draw", *RUN) == 1
+    assert list(lab[1].seeds) == [1]
+
+
+def test_shallow_history_is_not_accepted(lab, tmp_path, capsys):
+    commit(lab[0])
+    copy = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", lab[0].as_uri(), str(copy)], check=True, capture_output=True)
+    assert seed.main(["check"], root=copy, store=lab[1]) == 1
+    assert "full git history" in capsys.readouterr().err
+
+
+def test_a_corrected_variant_needs_a_new_draw(lab):
+    assert run(lab, "draw", *RUN) == 0
+    edit_catalog(lab, lambda s: next(c for c in s if c["mode"] == "variant").update(condition="Corrected"))
+    assert run(lab, "check") == 1
+    assert run(lab, "draw", *RUN) == 0
     assert run(lab, "check") == 0
 
 
@@ -206,13 +258,24 @@ def test_reveal_needs_the_finished_report(lab):
     assert not (lab[0] / "lab" / "seeding" / "reveals").exists()
 
 
+def test_reveal_does_not_print_the_result_and_binds_the_report(lab, capfd):
+    assert run(lab, "draw", *RUN) == 0
+    assert run(lab, "reveal", "--draw", "1", "--report", REPORT) == 0
+    captured = capfd.readouterr()
+    assert "SC-" not in captured.out + captured.err
+    assert lab[1].seeds[1] not in captured.out + captured.err
+    (lab[0] / REPORT).write_bytes(b"Edited report\n")
+    assert run(lab, "check") == 1
+    assert "report changed" in capfd.readouterr().err
+
+
 def test_reveal_can_be_verified_and_not_altered(lab, capsys):
     assert run(lab, "draw", *RUN) == 0
     assert run(lab, "reveal", "--draw", "1", "--report", REPORT) == 0
     path = lab[0] / "lab" / "seeding" / "reveals" / "draw-001.json"
     original = json.loads(path.read_text(encoding="utf-8"))
     assert original["seed"] == lab[1].seeds[1]
-    assert original["report_sha256"] == hashlib.sha256(b"Final report\n").hexdigest()
+    assert original["report_sha256"] == hashlib.sha256(b"Final report\r\n").hexdigest()
     edit_catalog(lab, lambda s: next(c for c in s if c["mode"] == "variant").update(condition="Fixed"))
     assert run(lab, "check") == 0
     path.write_text(json.dumps({**original, "seed": "33" * 32}), encoding="utf-8")
@@ -233,7 +296,8 @@ class FakeSession:
     def __init__(self):
         self.calls = []
 
-    def client(self, service, **_):
+    def client(self, service, **options):
+        self.options = options
         return FakeClient(service, self.calls)
 
 
@@ -268,6 +332,8 @@ def test_store_labels_each_draw_and_reads_only_through_the_reader_role(monkeypat
     assume = next(kwargs for _, name, kwargs in session.calls if name == "assume_role")
     assert assume["RoleArn"] == "arn:aws:iam::111122223333:role/lab-seed-reader"
     assert reader.calls[0][2]["VersionStage"] == "draw-013"
+    used = [reader.options[k] for k in ("aws_access_key_id", "aws_secret_access_key", "aws_session_token")]
+    assert used == ["a", "b", "c"]
 
 
 def denied(attempts):
@@ -295,3 +361,35 @@ def test_new_reader_role_is_given_time_to_become_usable(monkeypatch):
     sts, vault = denied(secret_store.ROLE_ATTEMPTS)
     with pytest.raises(ClientError):
         vault.reader_credentials(1)
+
+
+class LaggingReader:
+    def __init__(self, *codes):
+        self.codes = list(codes)
+
+    def get_secret_value(self, **_):
+        if self.codes:
+            raise ClientError({"Error": {"Code": self.codes.pop(0), "Message": "not yet"}}, "GetSecretValue")
+        return {"SecretString": KNOWN_SEED}
+
+
+def lagging_store(monkeypatch, *codes):
+    monkeypatch.setattr(secret_store.time, "sleep", lambda seconds: None)
+    vault = secret_store.SecretStore(FakeSession())
+    reader = LaggingReader(*codes)
+    monkeypatch.setattr(vault, "reader", lambda draw: reader)
+    return vault, reader
+
+
+def test_seed_is_stored_only_once_the_reader_role_can_read(monkeypatch):
+    vault, reader = lagging_store(monkeypatch, "AccessDeniedException", "AccessDeniedException", "ResourceNotFoundException")
+    vault.wait_until_readable()
+    assert reader.codes == []
+    vault, _ = lagging_store(monkeypatch, *["AccessDeniedException"] * secret_store.ROLE_ATTEMPTS)
+    with pytest.raises(ClientError):
+        vault.wait_until_readable()
+
+
+def test_stored_seed_is_read_back_despite_a_delay(monkeypatch):
+    vault, _ = lagging_store(monkeypatch, "ResourceNotFoundException", "AccessDeniedException")
+    assert vault.get(1) == KNOWN_SEED
