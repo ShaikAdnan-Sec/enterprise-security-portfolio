@@ -35,7 +35,7 @@
 | Kuching | Sendera Microlend head office and branch network |
 | 14 service centres | Merchant onboarding and terminal support across Malaysia |
 | AWS Asia Pacific (Malaysia) | OrvessaPay platform, data analytics, customer-facing APIs |
-| Microsoft Azure West Europe | Orvessa Europe B.V. settlement platform |
+| Microsoft Azure Sweden Central | Orvessa Europe B.V. settlement platform |
 
 ## 3. Crown jewels
 

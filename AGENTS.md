@@ -34,6 +34,9 @@ A security portfolio built around a fictional company, Orvessa Financial Group. 
 - `main` is protected by a ruleset that blocks force-pushes and deletion.
 - Use the proper tool for the job. If a tool the work needs is missing, install the official release, in the version the workflows pin, rather than skipping a check or working around it. Run every check in the table below locally before pushing; CI confirms the result, it is not the first test.
 - Build what a security professional would build and prove it the way they would: on running systems, with evidence a reader can open. If something cannot be tested yet, say so in the README and name what it waits for.
+- Plan the strongest version current technology allows, and recommend anything that would improve it. Before a plan is sent, check that quotas, regions, licences and service limits allow it, so the owner never approves something that cannot be built.
+- Use the real system. Simulate something only when the real one is impossible, unlawful or unsafe to use, such as a payment network or ransomware, and state the reason beside it.
+- Cloud resources run only while they are being used. Every zone has a workflow that switches it on and one that switches it off, rebuilt from code each time, with a scheduled check that switches off anything left running. Costs are stated per hour of use and while off.
 
 ## Seeded conditions
 

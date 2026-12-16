@@ -70,7 +70,7 @@ The Group runs four environments at very different maturity levels. Together the
 
 | Area | Stated state |
 |---|---|
-| Hosting | Azure subscription in West Europe under the Group Entra ID tenant |
+| Hosting | Azure subscription in Sweden Central, inside the EU, under the Group Entra ID tenant |
 | Platform | Settlement service on Azure App Service, Azure SQL Database, Azure Key Vault, Storage accounts for settlement files |
 | Identity | Group Entra ID tenant; European staff and two external contractors as guest users |
 | Security tooling | Microsoft Defender for Cloud (foundational posture), Microsoft Sentinel workspace run by the European IT lead |
