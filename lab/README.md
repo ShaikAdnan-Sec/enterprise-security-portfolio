@@ -26,7 +26,7 @@ How Orvessa Financial Group is built. Design documents describe what the lab is;
 | Zone A | Group data centre: directory, PKI, file services, CDE segmentation, and the switch deployed on APP01 and DB01 | Planned |
 | Zone B | Sendera: directory, the loan system deployed on LMS01, remote access gateway | Planned |
 | Zone C | OrvessaPay: EKS services, data stores, customer identity, support assistant | Planned |
-| [Zone D](infrastructure/azure/zone-d/README.md) | Orvessa Europe: Azure platform, Sentinel, contractor guests, and a workflow that switches it on and off | Written and tested without Azure; the first build waits for the owner's approval of the cost and the first sealed draw |
+| [Zone D](infrastructure/azure/zone-d/README.md) | Orvessa Europe: Azure platform, Sentinel, contractor guests, and a workflow that switches it on and off | Written and tested without Azure; the first build waits for the owner's set-up steps and the first sealed draw |
 | Directory provisioning | Builds the directory plan into Active Directory and Entra ID | Planned |
 | [Activity simulation](activity/README.md) | A working day for every employee, acted out on a Windows file server, the loan system and the back office so telemetry looks like a working company | Built; every run in CI checks the systems' own logs against the schedule. Domain logons wait for Zones A and B, email for Microsoft 365 |
 | [Blind seeding](seeding/README.md) | Draws the variant conditions from a sealed seed whose hash is published before the assessment | Built and tested in CI; no draw sealed yet |
