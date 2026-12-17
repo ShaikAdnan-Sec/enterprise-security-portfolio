@@ -8,12 +8,14 @@ on:
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-d.yml"
       - ".github/workflows/zone-d-off.yml"
+      - ".github/workflows/zone-d-session.yml"
   pull_request:
     paths:
       - "lab/infrastructure/**"
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-d.yml"
       - ".github/workflows/zone-d-off.yml"
+      - ".github/workflows/zone-d-session.yml"
   workflow_dispatch:
 
 permissions:

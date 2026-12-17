@@ -41,6 +41,16 @@ jobs:
             echo "Limit the azure-off environment to the main branch before switching Zone D on"
             exit 1
           fi
+      - name: The session limit is in place
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          minutes=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-d-session" \
+            --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | max // 0')
+          if [ "$minutes" -lt 30 ] || [ "$minutes" -gt 360 ]; then
+            echo "Give the zone-d-session environment a wait timer of 30 to 360 minutes before switching Zone D on"
+            exit 1
+          fi
       - name: A draw is sealed
         run: |
           if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
@@ -168,7 +178,7 @@ jobs:
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/azure/zone-d/live/check_closed.py
       - name: Say what is running
-        run: echo "Zone D is on. It goes off at 23:07 Malaysia time, or earlier with the Zone D off workflow." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Zone D is on. It goes off five hours from now or in the night, whichever comes first, or earlier with the Zone D off workflow. Switching it on again starts the five hours afresh." >> "$GITHUB_STEP_SUMMARY"
 
   started:
     needs: "on"

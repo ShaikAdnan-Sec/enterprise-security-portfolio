@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** written and tested without Azure. The cost is approved, and the first three of the [set-up steps](#first-build-for-the-owner) are done: the foundations are updated and the identities exist, with both contractors blocked from signing in. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
+**Status:** written and tested without Azure. The cost is approved, and the first four of the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, and both contractors are blocked from signing in. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
 
 ## What is built
 
@@ -45,11 +45,11 @@ flowchart LR
 
 ## Switching on and off
 
-Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which requires a reviewer. **Zone D off** runs on request, after a failed or cancelled build, and every night at 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended. They are separate so that a build nobody approved can never hold up the nightly switch-off; off waits only for a build that is really running, at most two hours, and on waits only for a switch-off that has begun deleting, so they cannot wait for each other. Rejecting a build before it begins leaves a running zone alone.
+Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which requires a reviewer. **Zone D off** runs on request, after a failed or cancelled build, five hours after every switch-on, and twice every night from 23:07 Malaysia time, in the `azure-off` environment, which has no reviewer so that it can run unattended. The five hours are a wait timer on the `zone-d-session` environment, started afresh by every switch-on. They do not depend on GitHub's schedule, whose first nightly run started more than seven hours late. The workflows are separate so that a build nobody approved can never hold up the nightly switch-off; off waits only for a build that is really running, at most two hours, and on waits only for a switch-off that has begun deleting, so they cannot wait for each other. Rejecting a build before it begins leaves a running zone alone.
 
 | Step of on | What it ensures |
 |---|---|
-| Approval | The environment has a required reviewer, the switch-off environment accepts `main` only, a draw is sealed and the accounts are configured |
+| Approval | The environment has a required reviewer, the session limit is set, the switch-off environment accepts `main` only, a draw is sealed and the accounts are configured |
 | Images | Both are public, resolved to a digest, and carry an attestation from the settlement workflow on `main` |
 | Draw | The [sealed draw](../../../seeding/README.md) is read through the reader role and turned into a variables file outside the repository |
 | Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state Terraform could not save is saved afterwards with fresh credentials |
@@ -108,7 +108,7 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 1. `deploy.py aws-bootstrap` again, which adds the role that holds this stack's state.
 2. `deploy.py azure-foundation` again, which moves the region to Sweden Central and adds the running group and the switch-off identity.
 3. `deploy.py azure-europe-identity`, with two outside addresses for the contractors. Entra ID refuses addresses with a plus sign; Gmail ignores dots, so one Gmail mailbox gives several valid addresses.
-4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, and the `azure-off` environment limited to the `main` branch.
+4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, the `azure-off` environment limited to the `main` branch, and a `zone-d-session` environment with a wait timer of 300 minutes, limited to `main` as well.
 5. Seal the first draw with the Seeding workflow, then run **Zone D on**.
 
 ## Not proven yet
@@ -132,7 +132,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 | The runner was lost or the run was cancelled | The off workflow follows by itself. Run **Zone D on** again; it removes the old lock |
 | Terraform reports that a resource already exists, which means it was created in the moments before the state was lost | Add an `import` block for it in a reviewed commit, run **Zone D on**, then remove the block |
 | A runner's address was left in the storage firewall | The next build restores the list to the allowlist; to do it sooner, remove it in the portal |
-| The nightly run did not start | GitHub stops schedules in a repository with no activity for 60 days. Enable the workflow again before switching Zone D on after a long pause |
+| The nightly run started late or not at all | The five-hour limit has already switched the zone off. GitHub can start schedules hours late, and stops them in a repository with no activity for 60 days; then enable the workflow again before switching Zone D on after a long pause |
 
 ## Decisions
 

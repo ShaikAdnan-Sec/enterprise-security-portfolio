@@ -3,6 +3,7 @@ name: Zone D off
 on:
   schedule:
     - cron: "7 15 * * *"
+    - cron: "37 18 * * *"
   workflow_dispatch:
   workflow_call:
 

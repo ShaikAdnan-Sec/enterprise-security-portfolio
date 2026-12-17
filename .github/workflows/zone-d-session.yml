@@ -1,0 +1,29 @@
+name: Zone D session
+
+on:
+  workflow_run:
+    workflows: ["Zone D on"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zone-d-session
+  cancel-in-progress: true
+
+jobs:
+  time-is-up:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    environment: zone-d-session
+    steps:
+      - run: echo "The session limit is reached; Zone D is switched off now." >> "$GITHUB_STEP_SUMMARY"
+
+  off:
+    needs: time-is-up
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zone-d-off.yml

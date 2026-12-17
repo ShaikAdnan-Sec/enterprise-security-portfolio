@@ -12,6 +12,7 @@ REPOSITORY = HERE.parents[1]
 ZONE_D = HERE / "azure" / "zone-d"
 WORKFLOW = REPOSITORY / ".github" / "workflows" / "zone-d.yml"
 OFF_WORKFLOW = WORKFLOW.with_name("zone-d-off.yml")
+SESSION_WORKFLOW = WORKFLOW.with_name("zone-d-session.yml")
 
 spec = importlib.util.spec_from_file_location("zone_d_switch", ZONE_D / "switch.py")
 switch = importlib.util.module_from_spec(spec)
@@ -447,11 +448,21 @@ def test_switching_on_needs_a_reviewer_and_switching_off_does_not():
 
 def test_zone_d_goes_off_every_night_whatever_waits_for_approval():
     on, off = workflow(), workflow(OFF_WORKFLOW)
-    assert len(off["on"]["schedule"]) == 1 and "workflow_call" in off["on"]
+    assert len(off["on"]["schedule"]) == 2 and "workflow_call" in off["on"]
     assert off["concurrency"]["group"] != on["concurrency"]["group"]
     names = [step.get("name") for step in off["jobs"]["off"]["steps"]]
     assert switch.WAITING_STEP in names
     assert "switch.py wait off" in off["jobs"]["off"]["steps"][names.index(switch.WAITING_STEP)]["run"]
+
+
+def test_every_session_ends_by_itself_even_when_the_nightly_run_is_late():
+    session = workflow(SESSION_WORKFLOW)
+    assert session["on"]["workflow_run"] == {"workflows": [workflow()["name"]], "types": ["completed"]}
+    assert session["concurrency"] == {"group": "zone-d-session", "cancel-in-progress": "true"}
+    timer, off = session["jobs"]["time-is-up"], session["jobs"]["off"]
+    assert timer["environment"] == "zone-d-session" and "conclusion == 'success'" in timer["if"]
+    assert off["needs"] == "time-is-up" and off["uses"] == "./.github/workflows/zone-d-off.yml" and "if" not in off
+    assert any("environments/zone-d-session" in step.get("run", "") for step in steps("approval"))
 
 
 def test_a_failed_or_cancelled_build_is_switched_off():
