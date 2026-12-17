@@ -78,7 +78,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-70 | C | Assistant system prompt contains an internal API address and key | Exposure | Core | LLM07:2025 | 19 | 19 |
 | SC-71 | C | Assistant retrieval index ingests unvetted documents | Exposure | Variant | LLM08:2025 | 19 | 19 |
 | SC-72 | D | Storage account with shared key access and a long-lived SAS token in app configuration — *Safe build: Storage refuses every address outside the lab allowlist, so the token is useless elsewhere; the files are synthetic* | Exposure | Core | T1552.001 | 00, 08 | 08 |
-| SC-73 | D | Contractor guest account holds Owner on the production subscription — *Safe build: The guests are accounts in a second lab-owned tenant; their sign-in is blocked except during an exercise* | Exposure | Core | T1078.004, T1199 | 00, 08 | 06, 08 |
+| SC-73 | D | Contractor guest account holds Owner on the production subscription — *Safe build: The guests are outside email addresses that reach the owner's lab mailbox; their sign-in is blocked except during an exercise* | Exposure | Core | T1078.004, T1199 | 00, 08 | 06, 08 |
 | SC-74 | D | Network security group allows RDP to a management VM from any address — *Safe build: Rule scoped to lab-allowlisted addresses in the build; reported as written in the scenario* | Exposure | Variant | T1133 | 00, 08 | 08 |
 | SC-75 | D | Sentinel receives Azure activity logs but no Entra sign-in or audit logs | Visibility | Core | — | 00, 13 | 13 |
 | SC-76 | D | DORA register of information for ICT third parties incomplete | Process | Core | — | 00, 03 | 03 |

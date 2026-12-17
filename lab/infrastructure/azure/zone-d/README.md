@@ -99,7 +99,7 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 |---|---|
 | Reach | Applications, their deployment endpoints, storage and Bastion refuse every address outside the allowlist; the vault and the database have no public address; remote desktop is never open to the internet, whatever the draw says. Single addresses only: ranges are refused by the variable itself |
 | Secrets | The service signs in to Entra ID, SQL, the vault and the registry without a stored secret. The one token in its configuration is SC-72 |
-| Guests | Both contractors are accounts in a second lab-owned tenant. Their sign-in is blocked except while the owner opens it for an exercise |
+| Guests | Both contractors are outside addresses that reach the owner's lab mailbox, with no account in the Group's tenant. They sign in with a one-time code sent by email. Their sign-in is blocked except while the owner opens it for an exercise |
 | Delegation | The pipeline may grant only three data roles, only to service principals and only on the platform group. It cannot create an Owner |
 | The draw | The state that records it is denied to the plan role and read by a role usable only from the reviewed environment. The AWS apply role and the owner's administrator could also read it, and the owner and Azure's plan identity could list the network rules. No workflow does, and not looking before the reveal is a discipline, not a control |
 
@@ -107,7 +107,7 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 
 1. `deploy.py aws-bootstrap` again, which adds the role that holds this stack's state.
 2. `deploy.py azure-foundation` again, which moves the region to Sweden Central and adds the running group and the switch-off identity.
-3. `deploy.py azure-europe-identity`, with two accounts from the second tenant.
+3. `deploy.py azure-europe-identity`, with two outside addresses for the contractors. Tagged addresses on one mailbox work.
 4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, and the `azure-off` environment limited to the `main` branch.
 5. Seal the first draw with the Seeding workflow, then run **Zone D on**.
 
@@ -118,6 +118,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 - Signing payment files with a Key Vault key, and wrapping the data protection keys with another
 - Signing in to Azure SQL with a managed identity, the server administrator being one identified by its client ID
 - Staff sign-in with the managed identity as the application's credential and its permissions granted in advance. The live tests reach only the sign-in page; a member of staff completes the first sign-in by hand
+- A contractor's first sign-in with an emailed code, and reaching the subscription as Owner with it
 - Creating the vault's keys through Azure Resource Manager while the vault refuses public traffic
 - Starting the Windows image on a D2as v7 server, a size that accepts only NVMe disks
 - The client address App Service passes to the service, which the audit trail records
@@ -141,6 +142,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 | The management server's computer name carries the run number | Entra ID refuses to join a server under a name it already knows, and the old name outlives the server |
 | The bank and the installer run beside the service | Only the bank is a simulation, because a real one cannot be sent invented payments. The installer runs inside the network because the database has no public address |
 | The bank keeps its record in its own storage account | A real bank's records are not in its customer's storage. If they were, the SC-72 token could erase them and have a file paid twice |
+| The contractors are guests by email address, not from a tenant of their own | Microsoft creates a second workforce tenant only for a tenant with a paid Entra ID licence, which the lab does not need before the identity phase. The weakness is the same, a real outside guest with permanent Owner, and small contractors are often given access this way. What it cannot show is trust between two tenants, such as accepting the other side's multi-factor sign-in. [Program 06](../../../../programs/06-identity-and-access-management/README.md) needs the licence anyway, and the contractor gets its own tenant then |
 | The load happens once | Later builds continue with the same merchants, balances and audit trail. Five captured days are left open for exercises |
 | P0v3 rather than a Basic plan | Three containers need its 4 GB of memory |
 | A Windows Server Azure Edition image with hotpatching | Security updates apply without restarts during short sessions |

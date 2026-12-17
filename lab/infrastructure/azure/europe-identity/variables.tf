@@ -35,7 +35,7 @@ variable "staff" {
 }
 
 variable "contractor_owner_email" {
-  description = "Account in the contractor's own tenant that is invited as a guest and holds Owner on the subscription (SC-73)."
+  description = "Outside address, not an account in the Group's tenant, that is invited as a guest and holds Owner on the subscription (SC-73)."
   type        = string
   sensitive   = true
 
@@ -46,13 +46,18 @@ variable "contractor_owner_email" {
 }
 
 variable "contractor_reader_email" {
-  description = "Second contractor account, invited as a guest with Reader."
+  description = "Second contractor address, invited as a guest with Reader."
   type        = string
   sensitive   = true
 
   validation {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.contractor_reader_email))
     error_message = "Provide the contractor account as an address."
+  }
+
+  validation {
+    condition     = lower(var.contractor_reader_email) != lower(var.contractor_owner_email)
+    error_message = "The two contractors need different addresses."
   }
 }
 

@@ -90,7 +90,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 |---|---|---|---|
 | 1 | [Blind seeding](lab/seeding/README.md) | Built; the first draw is sealed just before the first zone is built | Owner's approval of the `aws-apply` job at that point |
 | 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
-| 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#first-build-for-the-owner): first build | Code, tests and workflow ready; the AWS and Azure foundations were updated for it on 2026-12-17, and nothing that runs is created yet | The contractor tenant, the GitHub settings and the first sealed draw. The cost was approved on 2026-12-17: US$0.51 an hour while on plus about US$0.56 of logs on a busy day, and under US$1 a month while off |
+| 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#first-build-for-the-owner): first build | Code, tests and workflow ready; the AWS and Azure foundations were updated for it on 2026-12-17, and nothing that runs is created yet | The staff and contractor accounts, the GitHub settings and the first sealed draw. The cost was approved on 2026-12-17: US$0.51 an hour while on plus about US$0.56 of logs on a busy day, and under US$1 a month while off |
 | 4 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist | Zone D; a check of the EC2 and EKS quotas in those accounts |
 | 5 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
 
@@ -123,6 +123,8 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 ### Phase 6 — Identity and access
 
 **Objective:** Identity is no longer the easiest path to Tier 0.
+
+**Needs first:** an Entra ID P2 licence, listed at US$10 a user a month on a yearly term in December 2026 and approved by the owner before it is bought. With it, Polder Cloud Consulting gets its own tenant and its two people move from email guests to guests from another company, so trust between tenants can be assessed and fixed.
 
 **Exit criteria:** every Phase 2 identity attack path is closed and stays closed in scheduled BloodHound regression; CS-02 published.
 

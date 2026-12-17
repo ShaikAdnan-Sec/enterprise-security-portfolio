@@ -81,3 +81,13 @@ run "staff_hold_one_role_each_and_the_application_has_no_secret" {
     error_message = "Only assigned staff sign in, and the application proves itself with its managed identity."
   }
 }
+
+run "one_address_cannot_be_both_contractors" {
+  command = plan
+
+  variables {
+    contractor_reader_email = "Joris@contractor.example"
+  }
+
+  expect_failures = [var.contractor_reader_email]
+}

@@ -87,7 +87,7 @@ Prerequisites on the laptop: Terraform 1.10 or later (CI uses 1.17.3), AWS CLI v
 python lab/infrastructure/deploy.py aws-bootstrap --budget 250 --alert-email you@example.com
 python lab/infrastructure/deploy.py aws-organization --owner-email you@example.com --alert-email you@example.com
 python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscription-guid> --budget 100 --alert-email you@example.com
-python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner joris@second-tenant.example --contractor-reader nadia@second-tenant.example
+python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner you+joris@example.com --contractor-reader you+nadia@example.com
 ```
 
 The last command also opens the contractor guests' sign-in for an exercise with `--open-contractor-sign-in`; running it again without the option closes it. Add `--plan-only` to any command to review the plan without changing anything. Terraform asks for confirmation before every apply.
