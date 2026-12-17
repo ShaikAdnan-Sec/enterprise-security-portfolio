@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** written and tested without Azure. The cost is approved, and the first four of the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, and both contractors are blocked from signing in. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
+**Status:** written and tested without Azure. The cost is approved, and the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, both contractors are blocked from signing in, and the first draw is sealed. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
 
 ## What is built
 
