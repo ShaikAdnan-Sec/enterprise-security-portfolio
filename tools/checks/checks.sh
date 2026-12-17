@@ -6,6 +6,7 @@ mkdir -p "$TF_PLUGIN_CACHE_DIR" "$TFLINT_PLUGIN_DIR"
 git config --global --add safe.directory '*'
 work=/tmp/work
 git clone --quiet --no-hardlinks /source "$work" || exit 2
+git -C "$work" config core.fileMode false
 if [ "$SOURCE" = working ]; then
   git -C /source ls-files -z --deleted | (cd "$work" && xargs -0 -r rm -f)
   git -C /source ls-files -z --cached --others --exclude-standard --exclude=.terraform.lock.hcl | (cd /source && tar --null --ignore-failed-read -cf - -T - 2>/dev/null) | tar -xf - -C "$work"
