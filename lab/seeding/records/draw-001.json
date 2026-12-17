@@ -1,0 +1,31 @@
+{
+  "draw": 1,
+  "scheme": "orvessa-variant-selection-1",
+  "drawn_at": "2026-12-17T07:45:48Z",
+  "commit": "e92db6f9aef8738435bab43b51ccb9c53f03489a",
+  "run_url": "https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50002671362",
+  "seed_sha256": "29cb41b4b4f6e773ca4fb9b9c305de4e80d63325a1dbfa86cc22e5099274bb31",
+  "pool_sha256": "2a7057e4cbcab6bdaa5f30c905d3640c2c4fcbeaf67e47829c37cdd67790315a",
+  "selection_code_sha256": "99b9e60eec9a29584a09e378a5c859e6972fb6bad4aa2a7f79d03122aeb37e21",
+  "pool": [
+    "SC-02",
+    "SC-06",
+    "SC-09",
+    "SC-12",
+    "SC-17",
+    "SC-32",
+    "SC-33",
+    "SC-37",
+    "SC-40",
+    "SC-41",
+    "SC-54",
+    "SC-56",
+    "SC-61",
+    "SC-63",
+    "SC-65",
+    "SC-71",
+    "SC-74",
+    "SC-85"
+  ],
+  "abandoned_draws": []
+}
