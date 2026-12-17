@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** written and tested without Azure. The cost is approved, and the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, both contractors are blocked from signing in, and the first draw is sealed. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
+**Status:** written and tested without Azure. The cost is approved, and the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, both contractors are blocked from signing in, and the first draw is sealed. The first build, on 2026-12-17, stopped on three limits only Azure could show, and the zone switched itself off within ten minutes [Not proven yet](#not-proven-yet) lists what only a real build can show.
 
 ## What is built
 
@@ -52,7 +52,7 @@ Two workflows do it. **Zone D on** runs in the `azure-apply` environment, which 
 | Approval | The environment has a required reviewer, the session limit is set, the switch-off environment accepts `main` only, a draw is sealed and the accounts are configured |
 | Images | Both are public, resolved to a digest, and carry an attestation from the settlement workflow on `main` |
 | Draw | The [sealed draw](../../../seeding/README.md) is read through the reader role and turned into a variables file outside the repository |
-| Build | `switch.py apply` runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state Terraform could not save is saved afterwards with fresh credentials |
+| Build | `switch.py apply` builds the kept, free part first and starts the part charged by the hour only once that stands. It runs Terraform with all output withheld; a failure shows only the error code and the type of resource, because a provider's message can quote the address it refused. A lock left by an interrupted build is removed, and a state Terraform could not save is saved afterwards with fresh credentials |
 | Load | The runner's own address is let in, 30 days of synthetic captures are published once and marked complete last, and the installer creates the schema and settles the first 25 days. On later builds it finds the work done |
 | Live tests | [check_open.py](live/check_open.py) while the runner is let in, then its access is removed and [check_closed.py](live/check_closed.py) must be refused |
 
@@ -119,7 +119,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 - Signing in to Azure SQL with a managed identity, the server administrator being one identified by its client ID
 - Staff sign-in with the managed identity as the application's credential and its permissions granted in advance. The live tests reach only the sign-in page; a member of staff completes the first sign-in by hand
 - A contractor's first sign-in with an emailed code, and reaching the subscription as Owner with it
-- Creating the vault's keys through Azure Resource Manager while the vault refuses public traffic
+- Creating the vault's keys through Azure Resource Manager with the vault open to Azure's trusted services only; with that exception off, the first build was refused
 - Starting the Windows image on a D2as v7 server, a size that accepts only NVMe disks
 - The client address App Service passes to the service, which the audit trail records
 - Entra sign-in to the management server, and the logs arriving in Sentinel
@@ -144,6 +144,7 @@ Each of these is built from the vendor's documentation and first proven by the l
 | The bank keeps its record in its own storage account | A real bank's records are not in its customer's storage. If they were, the SC-72 token could erase them and have a file paid twice |
 | The contractors are guests by email address, not from a tenant of their own | Microsoft creates a second workforce tenant only for a tenant with a paid Entra ID licence, which the lab does not need before the identity phase. The weakness is the same, a real outside guest with permanent Owner, and small contractors are often given access this way. What it cannot show is trust between two tenants, such as accepting the other side's multi-factor sign-in. [Program 06](../../../../programs/06-identity-and-access-management/README.md) needs the licence anyway, and the contractor gets its own tenant then |
 | The load happens once | Later builds continue with the same merchants, balances and audit trail. Five captured days are left open for exercises |
+| The vault's firewall lets Azure's trusted services pass | Without it, Azure's own management service cannot create the signing keys. Every caller still has to sign in and hold a role on the key, and no public address is opened |
 | P0v3 rather than a Basic plan | Three containers need its 4 GB of memory |
 | A Windows Server Azure Edition image with hotpatching | Security updates apply without restarts during short sessions |
 | Storage is reached through a service endpoint, the vault and database through private endpoints | Files are exchanged with other parties by allowlisted address, so storage needs its public name; the other two do not |

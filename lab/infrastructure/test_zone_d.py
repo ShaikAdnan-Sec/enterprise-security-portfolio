@@ -92,6 +92,27 @@ def test_an_unknown_error_is_counted_but_not_repeated():
     assert switch.explain("Error: something about 8.8.8.8\nError: Invalid value for variable") == ["failed: no known reason", "failed: Invalid value for variable"]
 
 
+def test_nothing_is_charged_until_the_free_part_stands(monkeypatch):
+    commands = []
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: commands.append(command) or answer(1))
+    assert switch.main(["apply", "--variables", "x.json"]) == 1
+    assert len(commands) == 1
+    targets = {part.removeprefix("-target=") for part in commands[0] if part.startswith("-target=")}
+    assert {"azapi_resource.database", "azurerm_monitor_diagnostic_setting.storage", "azurerm_subnet.applications"} <= targets
+    paid = {f"{kind}.{name}" for kind, name in switch.DECLARED.findall((ZONE_D / "running.tf").read_text(encoding="utf-8"))}
+    assert paid and not paid & targets
+
+
+def test_the_error_code_under_a_headline_is_shown_without_its_text():
+    azapi = """Error: Failed to create/update resource
+  with azapi_resource.database,
+RESPONSE 202: 202 Accepted
+ERROR CODE: ProvisioningDisabled
+{"message": "Only default value is allowed from 8.8.8.8"}"""
+    assert switch.explain(azapi) == ["failed: ProvisioningDisabled, in a resource of type azapi_resource"]
+
+
 def test_a_resource_that_already_exists_is_named_as_such():
     azurerm = 'Error: a resource with the ID "/subscriptions/s/x" already exists - to be managed via Terraform this resource needs to be imported'
     assert switch.explain(f"{azurerm}\n  with azurerm_storage_account.bank,") == ["failed: already exists, in a resource of type azurerm_storage_account"]
@@ -177,7 +198,9 @@ def test_a_successful_build_shows_nothing_of_the_plan(monkeypatch, capsys):
     monkeypatch.setattr(switch, "init", lambda: None)
     monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(0, FAILED_APPLY))
     assert switch.main(["apply", "--variables", "x.json"]) == 0
-    assert capsys.readouterr().out == "Zone D is built\n"
+    shown = capsys.readouterr().out
+    assert shown.splitlines()[-1] == "Zone D is built"
+    assert not any(word in shown for word in ("8.8.8.8", "SC-74", "remote", "source_address"))
 
 
 def resource(kind, name):

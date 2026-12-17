@@ -210,6 +210,11 @@ run "everything_charged_by_the_hour_is_in_the_group_that_is_emptied" {
     condition     = azapi_resource.database.body.properties.useFreeLimit && azapi_resource.database.body.properties.freeLimitExhaustionBehavior == "AutoPause"
     error_message = "The database must pause instead of charging."
   }
+
+  assert {
+    condition     = azapi_resource.database.body.properties.autoPauseDelay == 60
+    error_message = "The free offer accepts only its own pause delay of 60 minutes."
+  }
 }
 
 run "a_rebuilt_management_server_gets_a_new_name" {

@@ -234,7 +234,7 @@ resource "azurerm_key_vault" "settlement" {
 
   network_acls {
     default_action = "Deny"
-    bypass         = "None"
+    bypass         = "AzureServices"
   }
 
   lifecycle {
@@ -311,7 +311,7 @@ resource "azapi_resource" "database" {
       capacity = 2
     }
     properties = {
-      autoPauseDelay                   = 15
+      autoPauseDelay                   = 60
       minCapacity                      = 0.5
       maxSizeBytes                     = 34359738368
       requestedBackupStorageRedundancy = "Local"

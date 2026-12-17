@@ -25,7 +25,7 @@ provider "azurerm" {
     "Microsoft.Compute",
     "Microsoft.Consumption",
     "Microsoft.CostManagement",
-    "Microsoft.Insights",
+    "microsoft.insights",
     "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
     "Microsoft.Network",

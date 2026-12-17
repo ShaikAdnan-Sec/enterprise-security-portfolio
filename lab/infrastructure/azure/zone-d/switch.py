@@ -25,7 +25,10 @@ PUBLISHED = "published"
 MANAGEMENT = "https://management.azure.com"
 HEADLINE = re.compile(r"^[\s│╷╵]*Error: (.+)")
 LOCATION = re.compile(r"^[\s│╷╵]*with ([a-z_]+)\.[\w.\[\]\"-]+,")
-REASON = re.compile(r"unexpected status (\d{3})|StatusCode[=:] ?(\d{3})|Code[=:] ?\"([A-Za-z]{3,60})\"|with error: ([A-Za-z]{3,60}):")
+REASON = re.compile(r"ERROR CODE: ([A-Za-z]{3,60})|unexpected status (\d{3})|StatusCode[=:] ?(\d{3})|Code[=:] ?\"([A-Za-z]{3,60})\"|with error: ([A-Za-z]{3,60}):")
+UNKNOWN = "no known reason"
+FREE = ("main.tf", "network.tf")
+DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 TERRAFORMS_OWN = {"Invalid value for variable", "No value for required variable", "Error acquiring the state lock", "Failed to query available provider packages",
                   "Failed to install provider", "Backend initialization required", "Provider produced inconsistent result after apply", "Instance cannot be destroyed"}
 OFF_MINUTES = 45
@@ -85,17 +88,22 @@ def write_variables(selection, out, allowlist):
 
 
 def explain(output):
-    found = []
+    found, places = [], []
     for line in output.splitlines():
         if match := HEADLINE.match(line):
             reasons = [next(filter(None, groups)) for groups in REASON.findall(match[1])]
             if "already exists" in match[1].lower():
                 reasons.append("already exists")
             known = match[1].strip() if match[1].strip() in TERRAFORMS_OWN else " ".join(dict.fromkeys(reasons))
-            found.append(known or "no known reason")
-        elif (match := LOCATION.match(line)) and found:
-            found[-1] += f", in a resource of type {match[1]}"
-    return list(dict.fromkeys(f"failed: {item}" for item in found))
+            found.append(known or UNKNOWN)
+            places.append("")
+        elif found and (match := LOCATION.match(line)):
+            places[-1] = f", in a resource of type {match[1]}"
+        elif found:
+            for reason in (next(filter(None, groups)) for groups in REASON.findall(line)):
+                if reason not in found[-1]:
+                    found[-1] = reason if found[-1] == UNKNOWN else f"{found[-1]} {reason}"
+    return list(dict.fromkeys(f"failed: {item}{place}" for item, place in zip(found, places)))
 
 
 def quiet_terraform(arguments, what):
@@ -129,9 +137,16 @@ def init():
     clear_stale_lock(f"orvessa-lab-tfstate-{account}")
 
 
+def free_resources():
+    return [f"-target={kind}.{name}" for file in FREE for kind, name in DECLARED.findall((HERE / file).read_text(encoding="utf-8"))]
+
+
 def apply(variables):
     init()
-    quiet_terraform(["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"], "Terraform apply")
+    command = ["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"]
+    quiet_terraform([*command, *free_resources()], "Building the part that is free")
+    print("The part that is kept is in place; the part charged by the hour starts now")
+    quiet_terraform(command, "Building the part charged by the hour")
     print("Zone D is built")
 
 
