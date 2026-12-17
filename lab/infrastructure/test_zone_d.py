@@ -79,6 +79,7 @@ azurerm_network_security_rule.remote_desktop: Modifying...
 
 def test_a_failed_build_shows_headlines_only(monkeypatch, capsys):
     monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "adopt_audit_setting", lambda variables: False)
     monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(1, FAILED_APPLY, ""))
     assert switch.main(["apply", "--variables", "x.json"]) == 1
     shown = capsys.readouterr()
@@ -95,6 +96,7 @@ def test_an_unknown_error_is_counted_but_not_repeated():
 def test_nothing_is_charged_until_the_free_part_stands(monkeypatch):
     commands = []
     monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "adopt_audit_setting", lambda variables: False)
     monkeypatch.setattr(switch, "call", lambda command, cwd=None: commands.append(command) or answer(1))
     assert switch.main(["apply", "--variables", "x.json"]) == 1
     assert len(commands) == 1
@@ -102,6 +104,37 @@ def test_nothing_is_charged_until_the_free_part_stands(monkeypatch):
     assert {"azapi_resource.database", "azurerm_monitor_diagnostic_setting.storage", "azurerm_subnet.applications"} <= targets
     paid = {f"{kind}.{name}" for kind, name in switch.DECLARED.findall((ZONE_D / "running.tf").read_text(encoding="utf-8"))}
     assert paid and not paid & targets
+
+
+class Audit:
+    def __init__(self, recorded, exists, build_works):
+        self.recorded, self.exists, self.build_works, self.done = recorded, exists, list(build_works), []
+
+    def __call__(self, command, cwd=None):
+        self.done.append(command[1])
+        if command[1] == "state":
+            return answer(out=switch.AUDIT_SETTING if self.recorded else "")
+        if command[0] == "az":
+            return answer(0 if self.exists else 1)
+        if command[1] == "import":
+            assert command[-1].endswith("/databases/master|audit-to-sentinel") and "-var-file" in command[4]
+            self.recorded = True
+            return answer()
+        if any(part.startswith("-target=") for part in command):
+            self.exists = True
+            return answer(0 if self.build_works.pop(0) else 1)
+        return answer()
+
+
+@pytest.mark.parametrize("recorded,exists,works,result,imports", [
+    (False, True, [True], 0, 1), (False, False, [False, True], 0, 1), (True, True, [True], 0, 0), (True, True, [False], 1, 0), (False, False, [True], 0, 0)])
+def test_an_audit_setting_azure_created_but_reported_as_failed_is_adopted(monkeypatch, recorded, exists, works, result, imports):
+    cloud = Audit(recorded, exists, works)
+    monkeypatch.setenv("TF_VAR_subscription_id", SUBSCRIPTION)
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["apply", "--variables", "x.json"]) == result
+    assert cloud.done.count("import") == imports
 
 
 def test_the_error_code_under_a_headline_is_shown_without_its_text():
@@ -196,6 +229,7 @@ def test_the_lock_of_an_interrupted_build_is_removed(monkeypatch, present):
 
 def test_a_successful_build_shows_nothing_of_the_plan(monkeypatch, capsys):
     monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "adopt_audit_setting", lambda variables: False)
     monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(0, FAILED_APPLY))
     assert switch.main(["apply", "--variables", "x.json"]) == 0
     shown = capsys.readouterr().out

@@ -27,6 +27,7 @@ HEADLINE = re.compile(r"^[\s│╷╵]*Error: (.+)")
 LOCATION = re.compile(r"^[\s│╷╵]*with ([a-z_]+)\.[\w.\[\]\"-]+,")
 REASON = re.compile(r"ERROR CODE: ([A-Za-z]{3,60})|unexpected status (\d{3})|StatusCode[=:] ?(\d{3})|Code[=:] ?\"([A-Za-z]{3,60})\"|with error: ([A-Za-z]{3,60}):")
 UNKNOWN = "no known reason"
+AUDIT_SETTING = "azurerm_monitor_diagnostic_setting.database_audit"
 FREE = ("main.tf", "network.tf")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 TERRAFORMS_OWN = {"Invalid value for variable", "No value for required variable", "Error acquiring the state lock", "Failed to query available provider packages",
@@ -141,10 +142,32 @@ def free_resources():
     return [f"-target={kind}.{name}" for file in FREE for kind, name in DECLARED.findall((HERE / file).read_text(encoding="utf-8"))]
 
 
+def adopt_audit_setting(variables):
+    recorded = call(["terraform", "state", "list", AUDIT_SETTING], cwd=HERE)
+    if AUDIT_SETTING in recorded.stdout.split():
+        return False
+    subscription = os.environ["TF_VAR_subscription_id"]
+    database = (f"/subscriptions/{subscription}/resourceGroups/{PLATFORM_GROUP}/providers/Microsoft.Sql/servers/"
+                f"sql-orvessa-europe-{suffix(subscription)}/databases/master")
+    found = call(["az", "rest", "--method", "get", "--url", f"{MANAGEMENT}{database}/providers/Microsoft.Insights/diagnosticSettings/audit-to-sentinel?api-version=2021-05-01-preview"])
+    if found.returncode != 0:
+        return False
+    quiet_terraform(["import", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}", AUDIT_SETTING, f"{database}|audit-to-sentinel"],
+                    "Adopting the audit setting Azure created")
+    print("Adopted the database's audit setting, which Azure had created and reported as failed")
+    return True
+
+
 def apply(variables):
     init()
     command = ["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"]
-    quiet_terraform([*command, *free_resources()], "Building the part that is free")
+    adopt_audit_setting(variables)
+    try:
+        quiet_terraform([*command, *free_resources()], "Building the part that is free")
+    except SwitchError:
+        if not adopt_audit_setting(variables):
+            raise
+        quiet_terraform([*command, *free_resources()], "Building the part that is free")
     print("The part that is kept is in place; the part charged by the hour starts now")
     quiet_terraform(command, "Building the part charged by the hour")
     print("Zone D is built")

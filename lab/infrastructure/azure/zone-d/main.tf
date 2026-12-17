@@ -349,7 +349,7 @@ resource "azurerm_monitor_diagnostic_setting" "database_audit" {
     category = "SQLSecurityAuditEvents"
   }
 
-  depends_on = [azapi_resource.database]
+  depends_on = [azapi_resource.database, azapi_update_resource.database_auditing]
 }
 
 resource "azurerm_monitor_diagnostic_setting" "key_vault" {
