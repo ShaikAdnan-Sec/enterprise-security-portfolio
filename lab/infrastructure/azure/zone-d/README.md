@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** written and tested without Azure. The cost is approved and the foundations are updated, the first two of the [set-up steps](#first-build-for-the-owner); nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
+**Status:** written and tested without Azure. The cost is approved, and the first three of the [set-up steps](#first-build-for-the-owner) are done: the foundations are updated and the identities exist, with both contractors blocked from signing in. Nothing in this stack has been created yet. [Not proven yet](#not-proven-yet) lists what only a real build can show.
 
 ## What is built
 
@@ -107,7 +107,7 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 
 1. `deploy.py aws-bootstrap` again, which adds the role that holds this stack's state.
 2. `deploy.py azure-foundation` again, which moves the region to Sweden Central and adds the running group and the switch-off identity.
-3. `deploy.py azure-europe-identity`, with two outside addresses for the contractors. Tagged addresses on one mailbox work.
+3. `deploy.py azure-europe-identity`, with two outside addresses for the contractors. Entra ID refuses addresses with a plus sign; Gmail ignores dots, so one Gmail mailbox gives several valid addresses.
 4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, and the `azure-off` environment limited to the `main` branch.
 5. Seal the first draw with the Seeding workflow, then run **Zone D on**.
 

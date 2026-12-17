@@ -40,8 +40,8 @@ variable "contractor_owner_email" {
   sensitive   = true
 
   validation {
-    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.contractor_owner_email))
-    error_message = "Provide the contractor account as an address."
+    condition     = can(regex("^[^@+\\s]+@[^@\\s]+\\.[^@\\s]+$", var.contractor_owner_email))
+    error_message = "Provide an address without a plus sign, which Entra ID does not accept for guests."
   }
 }
 
@@ -51,8 +51,8 @@ variable "contractor_reader_email" {
   sensitive   = true
 
   validation {
-    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.contractor_reader_email))
-    error_message = "Provide the contractor account as an address."
+    condition     = can(regex("^[^@+\\s]+@[^@\\s]+\\.[^@\\s]+$", var.contractor_reader_email))
+    error_message = "Provide an address without a plus sign, which Entra ID does not accept for guests."
   }
 
   validation {

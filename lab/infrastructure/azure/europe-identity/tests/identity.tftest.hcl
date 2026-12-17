@@ -91,3 +91,13 @@ run "one_address_cannot_be_both_contractors" {
 
   expect_failures = [var.contractor_reader_email]
 }
+
+run "an_address_entra_id_refuses_is_refused_here_first" {
+  command = plan
+
+  variables {
+    contractor_owner_email = "lab+joris@contractor.example"
+  }
+
+  expect_failures = [var.contractor_owner_email]
+}
