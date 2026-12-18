@@ -1,4 +1,9 @@
-<p align="center"><img src="docs/assets/orvessa-logo.svg" alt="Orvessa Financial Group logo" width="96"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/orvessa-logo-light.svg">
+    <img src="docs/assets/orvessa-logo.svg" alt="Orvessa Financial Group logo" width="184">
+  </picture>
+</p>
 
 # Enterprise Security Portfolio — Orvessa Financial Group
 

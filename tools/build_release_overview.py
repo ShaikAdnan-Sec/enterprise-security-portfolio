@@ -11,9 +11,9 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PRIMARY = HexColor("#0B4F6C")
-ACCENT = HexColor("#F2A541")
-HEADER_FILL = HexColor("#DCEBF2")
+PRIMARY = HexColor("#182036")
+ACCENT = HexColor("#B7945D")
+HEADER_FILL = HexColor("#EDF0F6")
 
 
 def load(name):
@@ -28,7 +28,7 @@ def styles():
         "h2": ParagraphStyle("h2", fontName="Helvetica-Bold", fontSize=12, leading=15, textColor=PRIMARY, spaceBefore=8, spaceAfter=4),
         "body": ParagraphStyle("body", fontName="Helvetica", fontSize=10, leading=13.5),
         "cell": ParagraphStyle("cell", fontName="Helvetica", fontSize=9, leading=11.5),
-        "cellb": ParagraphStyle("cellb", fontName="Helvetica-Bold", fontSize=9, leading=11.5, textColor=HexColor("#073447")),
+        "cellb": ParagraphStyle("cellb", fontName="Helvetica-Bold", fontSize=9, leading=11.5, textColor=HexColor("#182036")),
     }
 
 
@@ -37,8 +37,8 @@ def table(rows, widths, st):
     t = Table(data, colWidths=widths, repeatRows=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), HEADER_FILL),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.8, PRIMARY),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.3, HexColor("#C9D6DD")),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.8, ACCENT),
+        ("LINEBELOW", (0, 1), (-1, -1), 0.3, HexColor("#CBD1DE")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),

@@ -73,7 +73,7 @@ function SignIn() {
   return (
     <main className="signin">
       <div className="signin-card">
-        <div className="brand-mark">OB</div>
+        <span className="brand-mark" aria-hidden="true" />
         <h1>Orvessa Back Office</h1>
         <p>Customer support, KYC review and fraud operations for OrvessaPay. Sign in with your Orvessa account.</p>
         <a className="button primary" href="/auth/login">Sign in with Orvessa SSO</a>
@@ -395,7 +395,7 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand"><span className="brand-mark">OB</span><span>Orvessa Back Office</span></div>
+        <div className="brand"><span className="brand-mark" aria-hidden="true" /><span>Orvessa Back Office</span></div>
         <div className="who">
           <span>{session.user.name}</span>
           <span className="muted">{roles.filter((r) => r.includes("-")).map((r) => <span key={r} className="badge-role">{r}</span>)}</span>

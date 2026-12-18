@@ -10,7 +10,7 @@ site_dir: build/site
 theme:
   name: material
   logo: docs/assets/orvessa-logo.svg
-  favicon: docs/assets/orvessa-logo.svg
+  favicon: docs/assets/orvessa-icon.svg
   features:
     - navigation.sections
     - navigation.top

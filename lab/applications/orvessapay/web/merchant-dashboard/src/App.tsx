@@ -51,7 +51,7 @@ function SignIn() {
   return (
     <main className="signin">
       <div className="signin-card">
-        <div className="brand-mark">OP</div>
+        <span className="brand-mark" aria-hidden="true" />
         <h1>OrvessaPay for Business</h1>
         <p>Take payments, issue refunds and manage payouts for your outlet.</p>
         <a className="button primary" href="/auth/login">Sign in</a>
@@ -327,7 +327,7 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="brand"><span className="brand-mark">OP</span><span>OrvessaPay for Business</span></div>
+        <div className="brand"><span className="brand-mark" aria-hidden="true" /><span>OrvessaPay for Business</span></div>
         <div className="who">
           <span>{profile ? `${profile.name} · ${profile.merchant_id}` : ""}</span>
           <span className="muted">{session.user?.username}</span>

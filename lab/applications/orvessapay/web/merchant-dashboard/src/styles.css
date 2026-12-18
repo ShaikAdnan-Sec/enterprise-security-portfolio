@@ -4,8 +4,8 @@
   --line: #dfe5ea;
   --surface: #ffffff;
   --canvas: #f4f6f8;
-  --brand: #0f6e6e;
-  --brand-dark: #0a5252;
+  --brand: #182036;
+  --brand-dark: #101629;
   --ok: #18794e;
   --warn: #a45a00;
   --bad: #b42318;
@@ -42,6 +42,8 @@ h2 {
 
 .topbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem 1.5rem;
@@ -57,25 +59,29 @@ h2 {
 }
 
 .brand-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.5rem;
-  background: var(--brand);
-  color: #fff;
-  font-weight: 700;
-  font-size: 0.85rem;
+  display: inline-block;
+  flex: none;
+  width: 3.8rem;
+  aspect-ratio: 940 / 414;
+  background: url("../../common/orvessa-logo.svg") center / contain no-repeat;
+}
+
+.signin-card .brand-mark {
+  width: 6rem;
 }
 
 .who {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 1rem;
 }
 
 .tabs {
   display: flex;
+  overflow-x: auto;
+  white-space: nowrap;
   gap: 0.25rem;
   padding: 0 1.5rem;
   background: var(--surface);
@@ -94,7 +100,7 @@ h2 {
 
 .tab.active {
   color: var(--brand);
-  border-bottom-color: var(--brand);
+  border-bottom-color: #a58146;
   font-weight: 600;
 }
 

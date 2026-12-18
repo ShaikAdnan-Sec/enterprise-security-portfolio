@@ -1,16 +1,43 @@
-:root {
-  --md-primary-fg-color: #0B4F6C;
-  --md-primary-fg-color--light: #2E7A9A;
-  --md-primary-fg-color--dark: #073447;
-  --md-accent-fg-color: #F2A541;
+:root, [data-md-color-scheme] {
+  --md-primary-fg-color: #182036;
+  --md-primary-fg-color--light: #354366;
+  --md-primary-fg-color--dark: #101629;
+  --md-primary-bg-color: #ffffff;
+  --md-typeset-a-color: #304b78;
+  --md-accent-fg-color: #805c25;
+  --md-accent-fg-color--transparent: #b7945d20;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-typeset-a-color: #b7cdf3;
+  --md-accent-fg-color: #e4c28b;
+}
+
+.md-header__button.md-logo img,
+.md-nav__title .md-logo img {
+  width: auto;
+  height: 1.2rem;
+}
+
+.md-header {
+  border-bottom: 2px solid #b7945d;
 }
 
 .md-typeset table:not([class]) th {
-  background-color: #DCEBF2;
-  color: #073447;
+  background-color: #edf0f6;
+  color: #182036;
 }
 
 [data-md-color-scheme="slate"] .md-typeset table:not([class]) th {
-  background-color: #12394B;
-  color: #EAF4F8;
+  background-color: #28334d;
+  color: #f4f6fb;
+}
+
+[data-md-color-scheme="default"] .md-typeset picture img[alt="Orvessa Financial Group logo"] {
+  content: url("orvessa-logo.svg");
+}
+
+[data-md-color-scheme="slate"] .md-logo img,
+[data-md-color-scheme="slate"] .md-typeset picture img[alt="Orvessa Financial Group logo"] {
+  content: url("orvessa-logo-light.svg");
 }

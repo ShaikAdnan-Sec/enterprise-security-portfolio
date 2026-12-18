@@ -10,13 +10,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@(ViewData["Title"] is string t ? t + " · " : "")Orvessa Europe Settlement</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
-    <link rel="icon" href="~/img/mark.svg" type="image/svg+xml">
+    <link rel="icon" href="~/img/icon.svg" asp-append-version="true" type="image/svg+xml">
 </head>
 <body class="@(signedIn ? "app" : "bare")">
 @if (signedIn)
 {
     <header class="topbar">
-        <a class="brand" href="/"><img src="~/img/mark.svg" alt="" width="28" height="28"><span>Orvessa Europe <b>Settlement</b></span></a>
+        <a class="brand" href="/"><img src="~/img/mark.svg" alt="" width="59" height="26" asp-append-version="true"><span>Orvessa Europe <b>Settlement</b></span></a>
         <div class="who"><span class="name">@Me.DisplayName</span><span class="meta">@Roles.Display(Me.Role)</span></div>
         <form method="post" asp-page="/SignOut"><button type="submit" class="link">Sign out</button></form>
     </header>
