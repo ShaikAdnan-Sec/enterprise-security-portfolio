@@ -48,4 +48,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SESSION_OF: ${{ inputs.session_of }}
         run: python3 lab/infrastructure/azure/zone-d/switch.py off ${SESSION_OF:+--session-of "$SESSION_OF"}
-      - run: echo "Zone D is off." >> "$GITHUB_STEP_SUMMARY"

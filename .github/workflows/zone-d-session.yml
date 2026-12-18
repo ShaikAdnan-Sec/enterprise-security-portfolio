@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zone-d-session
+  group: zone-d-session-${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && 'timer' || github.run_id }}
   cancel-in-progress: true
 
 jobs:

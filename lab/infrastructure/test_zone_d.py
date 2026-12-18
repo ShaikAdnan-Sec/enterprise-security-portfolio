@@ -335,13 +335,23 @@ def later_runs(*runs):
 
 @pytest.mark.parametrize("runs,kept", [
     ([(9, "completed", "success")], False), ([(11, "completed", "failure"), (9, "completed", "success")], False),
-    ([(11, "completed", "success")], True), ([(11, "waiting", None)], True), ([(11, "in_progress", None)], True)])
-def test_a_session_ends_only_if_no_later_switch_on_began_its_own(monkeypatch, repository, runs, kept):
-    removed = []
+    ([(11, "completed", "success")], True), ([(12, "waiting", None), (11, "completed", "success")], True),
+    ([(11, "waiting", None)], False), ([(11, "queued", None)], False), ([(11, "in_progress", None)], False),
+    ([(11, "completed", "failure")], False), ([(11, "completed", "cancelled")], False)])
+def test_a_session_ends_unless_a_later_switch_on_built_the_zone_again(monkeypatch, repository, tmp_path, runs, kept):
+    removed, summary = [], tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setattr(switch, "call", later_runs(*runs))
     monkeypatch.setattr(switch, "off", lambda: removed.append(True))
     assert switch.main(["off", "--session-of", "10"]) == 0
     assert bool(removed) != kept
+    written = summary.read_text(encoding="utf-8")
+    assert ("nothing was removed" in written) == kept and ("Zone D is off." in written) != kept
+
+
+def test_the_off_workflow_reports_only_what_the_switch_did():
+    removal = workflow(WORKFLOW.parent / "zone-d-off.yml")
+    assert not any("Zone D is off" in step.get("run", "") for step in removal["jobs"]["off"]["steps"])
 
 
 def test_a_session_ends_when_github_cannot_say_whether_a_later_one_began(monkeypatch, repository):
@@ -699,7 +709,9 @@ def test_zone_d_goes_off_every_night_whatever_waits_for_approval():
 def test_every_session_ends_by_itself_even_when_the_nightly_run_is_late():
     session = workflow(SESSION_WORKFLOW)
     assert session["on"]["workflow_run"] == {"workflows": [workflow()["name"]], "types": ["completed"]}
-    assert session["concurrency"] == {"group": "zone-d-session", "cancel-in-progress": "true"}
+    group = session["concurrency"]["group"]
+    assert session["concurrency"]["cancel-in-progress"] == "true"
+    assert "workflow_run.conclusion == 'success'" in group and "head_branch == 'main'" in group and "|| github.run_id }}" in group
     timer, off = session["jobs"]["time-is-up"], session["jobs"]["off"]
     assert timer["environment"] == "zone-d-session" and "conclusion == 'success'" in timer["if"]
     assert off["needs"] == "time-is-up" and off["uses"] == "./.github/workflows/zone-d-off.yml" and "if" not in off

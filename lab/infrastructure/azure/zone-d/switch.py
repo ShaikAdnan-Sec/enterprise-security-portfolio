@@ -304,7 +304,14 @@ def superseded(run):
         later = [item for item in github("workflows/zone-d.yml/runs?per_page=20")["workflow_runs"] if item["id"] > int(run)]
     except SwitchError:
         return False
-    return any(item["status"] != "completed" or item["conclusion"] == "success" for item in later)
+    return any(item["status"] == "completed" and item["conclusion"] == "success" for item in later)
+
+
+def summarize(text):
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(text + "\n")
 
 
 def wait_for(condition, minutes, wait=60):
@@ -531,9 +538,10 @@ def main(argv=None):
         elif args.command == "load":
             load(os.environ["ARM_SUBSCRIPTION_ID"], args.data)
         elif args.session_of and superseded(args.session_of):
-            print("A later switch-on started its own session; Zone D stays on until that one ends")
+            summarize("A later switch-on built Zone D again and started its own session, so nothing was removed; Zone D stays on until that session ends.")
         else:
             off()
+            summarize("Zone D is off.")
     except SwitchError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
