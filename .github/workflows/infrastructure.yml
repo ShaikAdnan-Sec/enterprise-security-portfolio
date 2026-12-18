@@ -106,5 +106,12 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install -r lab/infrastructure/requirements-test.txt "checkov==${CHECKOV_VERSION}"
+      - name: Install Checkov apart from the tests, whose versions it would pin
+        run: |
+          python -m venv "$RUNNER_TEMP/checkov"
+          "$RUNNER_TEMP/checkov/bin/pip" install "checkov==${CHECKOV_VERSION}"
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$RUNNER_TEMP/checkov/bin/checkov" "$RUNNER_TEMP/bin/checkov"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: pip install -r lab/infrastructure/requirements-test.txt
       - run: python -m pytest -q lab/infrastructure
