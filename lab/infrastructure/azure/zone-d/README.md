@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** written and tested without Azure. The cost is approved, and the [set-up steps](#first-build-for-the-owner) are done: the foundations, identities and GitHub settings are in place, both contractors are blocked from signing in, and the first draw is sealed. The first build, on 2026-12-17, stopped on three limits only Azure could show, and the zone switched itself off within ten minutes [Not proven yet](#not-proven-yet) lists what only a real build can show.
+**Status:** built in Azure and proven by its live tests. The [fourth build](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50217371449), on 2026-12-18, passed every step: the build in 13 minutes, the settlement history load in 3, and the live tests in 21 seconds. The zone was switched off after 33 minutes and its running group was empty again; [Proven in Azure](#proven-in-azure) records what that run showed and [Not proven yet](#not-proven-yet) what it did not. The first three builds, on 2026-12-17, stopped on limits only Azure could show, each before anything was left running.
 
 ## What is built
 
@@ -117,19 +117,32 @@ The switch verifies the existing setting's name, workspace and enabled SQL audit
 4. Repository variables `AWS_ZONE_D_ROLE_ARN`, `AZURE_OFF_CLIENT_ID` and `SETTLEMENT_CLIENT_ID` from the outputs, the secret `LAB_ALLOWLIST`, both container packages set to public, the `azure-off` environment limited to the `main` branch, and a `zone-d-session` environment with a wait timer of 300 minutes, limited to `main` as well.
 5. Seal the first draw with the Seeding workflow, then run **Zone D on**.
 
+## Proven in Azure
+
+[Run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50217371449) on 2026-12-18, at commit 65d26f6, built the zone from code and ran the [live tests](live/check_open.py) against it:
+
+| What | Evidence |
+|---|---|
+| The service signs in to Azure SQL with its managed identity, the server administrator being the installer's identity named by its client ID | `/readyz` answered 200; the installer prepared the database and the settlement history loaded |
+| Payment files are signed with a Key Vault key and executed by the bank stand-in | At least 25 executed files, each with a signed payment file and bank report in storage |
+| The vault's keys were created through Azure Resource Manager with the vault open to Azure's trusted services only | The build created them; the vault and the SQL server report public network access disabled |
+| Staff are sent to the Group's directory | The service's page answered 302 to `login.microsoftonline.com` with the Group's tenant |
+| SC-72 is in place | The configuration holds a storage token that lasts for years, is wide and uses the shared key |
+| An address outside the allowlist is refused | Each application and the storage account answered 403 to the runner once its access was taken away |
+| The Windows image starts on a D2as v7 server and its Entra sign-in extension installs | The server ran and the extension reported `Succeeded` |
+| Logs reach Sentinel | Two minutes after the tests the workspace held 274 Azure activity records, 273 diagnostic records, 1,069 storage records, and 25 HTTP and 32 console records from App Service, counted since the first build on 2026-12-17 |
+| The SQL audit setting survives Azure's passing 409 | The build completed with the [retries](#when-azure-cannot-read-the-sql-audit-setting) in place |
+| Switching off removes everything | The switch removed all 19 resources in ten minutes, retrying through two passing Azure errors, and left the running group empty |
+
 ## Not proven yet
 
-Each of these is built from the vendor's documentation and first proven by the live tests:
-
-- Signing payment files with a Key Vault key, and wrapping the data protection keys with another
-- Signing in to Azure SQL with a managed identity, the server administrator being one identified by its client ID
-- Staff sign-in with the managed identity as the application's credential and its permissions granted in advance. The live tests reach only the sign-in page; a member of staff completes the first sign-in by hand
+- Wrapping the data protection keys with a Key Vault key: the service started, but no test reads a protected value back
+- A member of staff completing the first sign-in by hand
 - A contractor's first sign-in with an emailed code, and reaching the subscription as Owner with it
-- Creating the vault's keys through Azure Resource Manager with the vault open to Azure's trusted services only; with that exception off, the first build was refused
-- Starting the Windows image on a D2as v7 server, a size that accepts only NVMe disks
+- Entra sign-in to the management server through Bastion
 - The client address App Service passes to the service, which the audit trail records
-- Entra sign-in to the management server, and the logs arriving in Sentinel
-- That the switch-off identity's rights are enough to remove every resource; the first run is watched
+- Sign-in and directory audit logs in Sentinel: the tenant has no Entra ID P1 or P2 licence to export them, which phase 6 adds
+- That the switch-off identity's rights are enough on their own: run 4 was switched off from the owner's machine, so the [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d-off.yml) has not yet removed a running zone
 
 ## If a build is interrupted
 
