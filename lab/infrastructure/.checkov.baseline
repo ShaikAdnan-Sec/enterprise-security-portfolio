@@ -130,7 +130,6 @@
                 {
                     "resource": "azurerm_windows_virtual_machine.management",
                     "check_ids": [
-                        "CKV_AZURE_151",
                         "CKV_AZURE_50"
                     ]
                 }

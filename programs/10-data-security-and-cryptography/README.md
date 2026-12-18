@@ -66,8 +66,8 @@ Microsoft Purview within licensed features, Amazon Macie, AWS KMS, Azure Key Vau
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-13, SC-40, SC-41, SC-42, SC-77, SC-90, SC-91 |
-| Fixes | SC-04, SC-13, SC-31, SC-37, SC-40, SC-41, SC-42, SC-77, SC-79, SC-90, SC-91 |
+| Finds | SC-13, SC-40, SC-41, SC-42, SC-77, SC-90, SC-91, SC-97 |
+| Fixes | SC-04, SC-13, SC-31, SC-37, SC-40, SC-41, SC-42, SC-77, SC-79, SC-90, SC-91, SC-97 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 

@@ -61,6 +61,23 @@ variable "contractor_reader_email" {
   }
 }
 
+variable "running_resource_group" {
+  description = "Resource group for what Zone D runs only while it is on, created by the foundation stack."
+  type        = string
+  default     = "rg-orvessa-europe-running"
+}
+
+variable "server_administrators" {
+  description = "Staff who sign in to the management server with Entra ID through Bastion."
+  type        = set(string)
+  default     = ["bas.dejong"]
+
+  validation {
+    condition     = alltrue([for person in var.server_administrators : contains(keys(var.staff), person)])
+    error_message = "A server administrator must be one of the staff."
+  }
+}
+
 variable "contractors_may_sign_in" {
   description = "Opens the two guest accounts for an exercise. Leave false at all other times."
   type        = bool

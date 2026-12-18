@@ -72,7 +72,7 @@ subfinder, amass, httpx, naabu, nuclei, Nmap, runZero Community, BloodHound CE w
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-31, SC-32, SC-37, SC-38, SC-39, SC-48, SC-49, SC-50, SC-51, SC-52, SC-53, SC-54, SC-56, SC-57, SC-58, SC-72, SC-73, SC-74, SC-75, SC-76, SC-78, SC-81 |
+| Finds | SC-01, SC-02, SC-03, SC-04, SC-05, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-16, SC-17, SC-18, SC-19, SC-20, SC-21, SC-22, SC-23, SC-24, SC-25, SC-26, SC-27, SC-28, SC-29, SC-30, SC-31, SC-32, SC-37, SC-38, SC-39, SC-48, SC-49, SC-50, SC-51, SC-52, SC-53, SC-54, SC-56, SC-57, SC-58, SC-72, SC-73, SC-74, SC-75, SC-76, SC-78, SC-81, SC-97 |
 | Fixes | — |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).

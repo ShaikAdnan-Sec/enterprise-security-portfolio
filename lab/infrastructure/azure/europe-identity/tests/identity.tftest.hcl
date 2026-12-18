@@ -7,7 +7,7 @@ mock_provider "azurerm" {
   }
 
   mock_data "azurerm_resource_group" {
-    defaults = { location = "swedencentral" }
+    defaults = { location = "swedencentral", id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-orvessa-europe-running" }
   }
 }
 
@@ -100,4 +100,28 @@ run "an_address_entra_id_refuses_is_refused_here_first" {
   }
 
   expect_failures = [var.contractor_owner_email]
+}
+
+run "only_the_server_administrator_signs_in_to_the_management_server" {
+  command = plan
+
+  assert {
+    condition     = toset([for assignment in azurerm_role_assignment.server_sign_in : assignment.role_definition_name]) == toset(["Virtual Machine Administrator Login", "Reader"]) && length(azurerm_role_assignment.server_sign_in) == 2
+    error_message = "One member of staff signs in to the management server, with the login role and the Reader role Bastion needs."
+  }
+
+  assert {
+    condition     = alltrue([for assignment in azurerm_role_assignment.server_sign_in : assignment.principal_type == "User"])
+    error_message = "The roles go to a member of staff, never to a guest or a workload."
+  }
+}
+
+run "a_server_administrator_must_be_one_of_the_staff" {
+  command = plan
+
+  variables {
+    server_administrators = ["joris.kuiper"]
+  }
+
+  expect_failures = [var.server_administrators]
 }

@@ -124,8 +124,8 @@ jobs:
           grep -q 'lms.authz.denied' lms.log
           docker run --rm -v loan-system_lms-secrets:/s:ro alpine cut -d, -f2 /s/staff-credentials.csv | tail -n +2 > passwords.txt
           test "$(wc -l < passwords.txt)" -gt 100
-          ! grep -F -f passwords.txt lms.log
-          ! grep -i -E 'harvest-river-lantern|Password=' lms.log
+          if grep -q -F -f passwords.txt lms.log; then exit 1; fi
+          if grep -q -i -E 'harvest-river-lantern|Password=' lms.log; then exit 1; fi
       - name: Data protection keys are stored encrypted
         run: |
           docker run --rm -v loan-system_lms-keys:/k:ro alpine sh -c 'grep -q encryptedSecret /k/*.xml && ! grep -q "<masterKey" /k/*.xml'

@@ -263,23 +263,24 @@ resource "random_password" "management" {
 }
 
 resource "azurerm_windows_virtual_machine" "management" {
-  name                  = "vm-oeu-mgt01"
-  computer_name         = format("OEU-MGT-%05d", var.build_number)
-  resource_group_name   = data.azurerm_resource_group.running.name
-  location              = var.location
-  size                  = "Standard_D2as_v7"
-  disk_controller_type  = "NVMe"
-  admin_username        = "oeuadmin"
-  admin_password        = random_password.management.result
-  network_interface_ids = [azurerm_network_interface.management.id]
-  secure_boot_enabled   = true
-  vtpm_enabled          = true
-  patch_mode            = "AutomaticByPlatform"
-  patch_assessment_mode = "AutomaticByPlatform"
-  hotpatching_enabled   = true
-  reboot_setting        = "IfRequired"
-  timezone              = "W. Europe Standard Time"
-  tags                  = local.running_tags
+  name                       = "vm-oeu-mgt01"
+  computer_name              = format("OEU-MGT-%05d", var.build_number)
+  resource_group_name        = data.azurerm_resource_group.running.name
+  location                   = var.location
+  size                       = "Standard_D2as_v7"
+  disk_controller_type       = "NVMe"
+  admin_username             = "oeuadmin"
+  admin_password             = random_password.management.result
+  network_interface_ids      = [azurerm_network_interface.management.id]
+  secure_boot_enabled        = true
+  vtpm_enabled               = true
+  encryption_at_host_enabled = true
+  patch_mode                 = "AutomaticByPlatform"
+  patch_assessment_mode      = "AutomaticByPlatform"
+  hotpatching_enabled        = true
+  reboot_setting             = "IfRequired"
+  timezone                   = "W. Europe Standard Time"
+  tags                       = local.running_tags
 
   identity {
     type = "SystemAssigned"
@@ -311,4 +312,23 @@ resource "azurerm_virtual_machine_extension" "entra_sign_in" {
   type_handler_version       = "2.2"
   auto_upgrade_minor_version = true
   tags                       = local.running_tags
+}
+
+resource "azurerm_virtual_machine_extension" "monitor_agent" {
+  name                       = "AzureMonitorWindowsAgent"
+  virtual_machine_id         = azurerm_windows_virtual_machine.management.id
+  publisher                  = "Microsoft.Azure.Monitor"
+  type                       = "AzureMonitorWindowsAgent"
+  type_handler_version       = "1.0"
+  auto_upgrade_minor_version = true
+  automatic_upgrade_enabled  = true
+  tags                       = local.running_tags
+}
+
+resource "azurerm_monitor_data_collection_rule_association" "server_sign_in" {
+  name                    = "server-sign-in"
+  target_resource_id      = azurerm_windows_virtual_machine.management.id
+  data_collection_rule_id = azurerm_monitor_data_collection_rule.server_sign_in.id
+
+  depends_on = [azurerm_virtual_machine_extension.monitor_agent]
 }

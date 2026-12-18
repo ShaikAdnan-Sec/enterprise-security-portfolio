@@ -24,6 +24,14 @@ mock_provider "azurerm" {
     }
   }
 
+  mock_resource "azurerm_storage_container" {
+    defaults = { id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-orvessa-europe-platform/providers/Microsoft.Storage/storageAccounts/storvessaeu/blobServices/default/containers/payments" }
+  }
+
+  mock_resource "azurerm_monitor_data_collection_rule" {
+    defaults = { id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-orvessa-europe-platform/providers/Microsoft.Insights/dataCollectionRules/dcr" }
+  }
+
   mock_resource "azurerm_key_vault" {
     defaults = { id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg-orvessa-europe-platform/providers/Microsoft.KeyVault/vaults/kv" }
   }
@@ -254,4 +262,27 @@ run "an_unpinned_image_is_refused" {
   }
 
   expect_failures = [var.settlement_image]
+}
+
+run "the_management_server_sends_its_sign_ins_to_sentinel" {
+  command = plan
+
+  assert {
+    condition     = one(one(azurerm_monitor_data_collection_rule.server_sign_in.data_sources).windows_event_log).streams == tolist(["Microsoft-SecurityEvent"]) && length(regexall("EventID=4624 or EventID=4625", one(one(azurerm_monitor_data_collection_rule.server_sign_in.data_sources).windows_event_log).x_path_queries[0])) == 1
+    error_message = "Successful and failed sign-ins on the management server are collected as security events."
+  }
+
+  assert {
+    condition     = azurerm_virtual_machine_extension.monitor_agent.publisher == "Microsoft.Azure.Monitor" && azurerm_monitor_data_collection_rule_association.server_sign_in.data_collection_rule_id == azurerm_monitor_data_collection_rule.server_sign_in.id
+    error_message = "The Azure Monitor agent sends the server's events through the rule."
+  }
+}
+
+run "sc97_the_keys_never_expire_and_never_rotate" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for key in azapi_resource.key : !contains(keys(key.body), "rotationPolicy") && !contains(keys(key.body.properties), "attributes")])
+    error_message = "SC-97: the signing and data protection keys have no expiry date and no rotation policy."
+  }
 }

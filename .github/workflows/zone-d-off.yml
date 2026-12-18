@@ -6,6 +6,11 @@ on:
     - cron: "37 18 * * *"
   workflow_dispatch:
   workflow_call:
+    inputs:
+      session_of:
+        description: The Zone D on run whose five-hour session ends
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -39,5 +44,8 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Remove everything that is charged by the hour
-        run: python3 lab/infrastructure/azure/zone-d/switch.py off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSION_OF: ${{ inputs.session_of }}
+        run: python3 lab/infrastructure/azure/zone-d/switch.py off ${SESSION_OF:+--session-of "$SESSION_OF"}
       - run: echo "Zone D is off." >> "$GITHUB_STEP_SUMMARY"

@@ -32,15 +32,17 @@ jobs:
             echo "Add a required reviewer to the azure-apply environment before switching Zone D on"
             exit 1
           fi
-      - name: The switch-off environment accepts main only
+      - name: The build and switch-off environments accept main only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/azure-off/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
-          if [ "$branches" != main ]; then
-            echo "Limit the azure-off environment to the main branch before switching Zone D on"
-            exit 1
-          fi
+          for environment in azure-apply azure-off; do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+            if [ "$branches" != main ]; then
+              echo "Limit the $environment environment to the main branch before switching Zone D on"
+              exit 1
+            fi
+          done
       - name: The session limit is in place
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,7 +93,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - run: pip install pytest -r lab/seeding/requirements.txt -r lab/applications/settlement/tools/requirements.txt
+      - run: pip install -r lab/infrastructure/requirements-test.txt -r lab/seeding/requirements.txt -r lab/applications/settlement/tools/requirements.txt
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.17.3"
@@ -126,7 +128,9 @@ jobs:
           python lab/infrastructure/azure/zone-d/switch.py variables --selection "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/zone-d.tfvars.json"
           rm "$RUNNER_TEMP/selection.json"
       - name: Build Zone D
-        run: python lab/infrastructure/azure/zone-d/switch.py apply --variables "$RUNNER_TEMP/zone-d.tfvars.json"
+        run: |
+          echo "ZONE_D_BUILT_FROM=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          python lab/infrastructure/azure/zone-d/switch.py apply --variables "$RUNNER_TEMP/zone-d.tfvars.json"
       - name: Sign in again, because the build can outlast the first session
         if: always()
         uses: aws-actions/configure-aws-credentials@v6

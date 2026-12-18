@@ -13,3 +13,8 @@ output "staff_passwords" {
   value       = { for upn, user in azuread_user.staff : user.user_principal_name => random_password.staff[upn].result }
   sensitive   = true
 }
+
+output "contractor_ids" {
+  description = "Object IDs of the two guest accounts, used to confirm whether they may sign in."
+  value       = { for key, invitation in azuread_invitation.contractor : key => invitation.user_id }
+}

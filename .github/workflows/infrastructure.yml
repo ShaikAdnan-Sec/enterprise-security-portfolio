@@ -106,5 +106,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install pytest pyyaml "checkov==${CHECKOV_VERSION}"
+      - run: pip install -r lab/infrastructure/requirements-test.txt "checkov==${CHECKOV_VERSION}"
       - run: python -m pytest -q lab/infrastructure

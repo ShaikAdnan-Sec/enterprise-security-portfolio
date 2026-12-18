@@ -27,6 +27,8 @@ with log.open("a") as handle:
 if name == "terraform":
     if args[:2] == ["version", "-json"]:
         print(json.dumps({"terraform_version": os.environ.get("FAKE_TF_VERSION", "1.17.3")}))
+    elif args[:3] == ["output", "-json", "contractor_ids"]:
+        print(json.dumps({"owner": "guest-owner", "reader": "guest-reader"}))
     elif args[:3] == ["output", "-raw", "backend_config"]:
         sys.stdout.write('bucket       = "orvessa-lab-tfstate-111122223333"\nregion       = "ap-southeast-5"\nencrypt      = true\nkms_key_id   = "arn:aws:kms:ap-southeast-5:111122223333:key/abc"\nuse_lockfile = true\n')
     sys.exit(int(os.environ.get("FAKE_TF_EXIT", "0")) if args and args[0] == "apply" else 0)
@@ -47,6 +49,9 @@ if name == "aws":
     sys.exit(0)
 
 if name == "az":
+    if args[:3] == ["rest", "--method", "get"] and "graph.microsoft.com" in args[4]:
+        print(os.environ.get("FAKE_GUESTS_ENABLED", "false"))
+        sys.exit(0)
     print(json.dumps({"id": "00000000-0000-0000-0000-000000000000", "name": "lab", "tenantId": "tenant"}))
     sys.exit(0)
 '''
@@ -261,3 +266,21 @@ def test_github_trust_uses_the_immutable_subject():
         assert "@${var.github_owner_id}/" in line and "@${var.github_repository_id}" in line, name
         assert 'default     = "353197477"' in variables and 'default     = "1486685435"' in variables, name
 
+
+
+IDENTITY = ["azure-europe-identity", "--subscription-id", "11111111-1111-1111-1111-111111111111", "--contractor-owner", "a@example.com", "--contractor-reader", "b@example.com"]
+
+
+@pytest.mark.parametrize("opened,enabled,code", [(False, "false", 0), (False, "true", 1), (True, "true", 0), (True, "false", 1)])
+def test_entra_id_confirms_whether_the_contractors_may_sign_in(lab, monkeypatch, opened, enabled, code):
+    monkeypatch.setenv("FAKE_GUESTS_ENABLED", enabled)
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(IDENTITY + (["--open-contractor-sign-in"] if opened else [])) == code
+    shown = [entry["args"][4] for entry in lab["calls"]("az") if entry["args"][:1] == ["rest"]]
+    assert shown == [f"https://graph.microsoft.com/v1.0/users/{guest}?$select=accountEnabled" for guest in (["guest-owner", "guest-reader"] if code == 0 else ["guest-owner"])]
+
+
+def test_a_plan_does_not_ask_entra_id(lab):
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(IDENTITY + ["--plan-only"]) == 0
+    assert not [entry for entry in lab["calls"]("az") if entry["args"][:1] == ["rest"]]

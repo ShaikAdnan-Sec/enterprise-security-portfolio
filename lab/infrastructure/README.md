@@ -156,7 +156,7 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 | `azurerm_storage_container.settlement` | CKV2_AZURE_21 | Reads, writes and deletions are logged to Sentinel by a diagnostic setting, which the check does not recognise |
 | `azurerm_linux_web_app.europe` | CKV_AZURE_13, CKV_AZURE_17, CKV_AZURE_88, CKV_AZURE_222 | The service signs staff in itself with Entra ID; people use browsers without client certificates; the containers keep nothing on disk; staff reach it by allowlisted address |
 | `azurerm_service_plan.europe` | CKV_AZURE_212, CKV_AZURE_225 | One instance in one zone, for sessions of a few hours |
-| `azurerm_windows_virtual_machine.management` | CKV_AZURE_50, CKV_AZURE_151 | Entra ID sign-in is an extension; the disk is encrypted by the platform and deleted after each session |
+| `azurerm_windows_virtual_machine.management` | CKV_AZURE_50 | Entra ID sign-in and the Azure Monitor agent that sends its sign-ins to Sentinel are extensions |
 | `azurerm_network_interface.management` | CKV_AZURE_119 | The server needs a way out for updates and Entra ID without a NAT gateway; its security group refuses everything else in |
 
 Seeded weaknesses in the zone stacks are accepted the same way, each with its scenario ID, so the scanner output stays a true list of the unintended.

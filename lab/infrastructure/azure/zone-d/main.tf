@@ -212,11 +212,23 @@ data "azurerm_storage_account_sas" "settlement" {
 }
 
 resource "azurerm_role_assignment" "storage" {
-  for_each = toset(["installer", "bank"])
+  for_each = toset(["installer"])
 
   scope                = azurerm_storage_account.settlement.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_user_assigned_identity.workload[each.key].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "bank_files" {
+  for_each = {
+    payments    = "Storage Blob Data Reader"
+    bank-status = "Storage Blob Data Contributor"
+  }
+
+  scope                = azurerm_storage_container.settlement[each.key].id
+  role_definition_name = each.value
+  principal_id         = data.azurerm_user_assigned_identity.workload["bank"].principal_id
   principal_type       = "ServicePrincipal"
 }
 
@@ -350,6 +362,36 @@ resource "azurerm_monitor_diagnostic_setting" "database_audit" {
   }
 
   depends_on = [azapi_resource.database, azapi_update_resource.database_auditing]
+}
+
+resource "azurerm_monitor_data_collection_rule" "server_sign_in" {
+  name                = "dcr-orvessa-europe-server-sign-in"
+  resource_group_name = data.azurerm_resource_group.platform.name
+  location            = var.location
+  kind                = "Windows"
+  tags                = local.tags
+
+  destinations {
+    log_analytics {
+      name                  = "sentinel"
+      workspace_resource_id = azurerm_log_analytics_workspace.sentinel.id
+    }
+  }
+
+  data_flow {
+    streams      = ["Microsoft-SecurityEvent"]
+    destinations = ["sentinel"]
+  }
+
+  data_sources {
+    windows_event_log {
+      name           = "sign-in-and-privilege"
+      streams        = ["Microsoft-SecurityEvent"]
+      x_path_queries = ["Security!*[System[(EventID=4624 or EventID=4625 or EventID=4634 or EventID=4647 or EventID=4648 or EventID=4672 or EventID=4720 or EventID=4732 or EventID=4740)]]"]
+    }
+  }
+
+  depends_on = [azurerm_sentinel_log_analytics_workspace_onboarding.europe]
 }
 
 resource "azurerm_monitor_diagnostic_setting" "key_vault" {

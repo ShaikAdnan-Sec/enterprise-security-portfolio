@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import json
 import re
@@ -315,6 +316,50 @@ def test_the_two_workflows_never_wait_for_each_other(monkeypatch, repository, cl
     assert switch.main(["wait", "on"]) == 1 and clock["t"] >= 3600
 
 
+@pytest.mark.parametrize("workflow", switch.OFF_WORKFLOWS)
+def test_a_switch_on_waits_for_every_workflow_that_switches_off(monkeypatch, repository, clock, workflow):
+    def run(command, cwd=None):
+        if "/jobs" in command[2]:
+            removing = f"runs/{workflow}/jobs" in command[2]
+            return answer(out=json.dumps({"jobs": [job("off / off", "in_progress", (switch.WAITING_STEP, "completed"))] if removing else []}))
+        listed = re.search(r"workflows/([\w.-]+)/runs", command[2])[1]
+        return answer(out=json.dumps({"workflow_runs": [{"id": listed, "status": "in_progress"}]}))
+
+    monkeypatch.setattr(switch, "call", run)
+    assert switch.main(["wait", "on"]) == 1 and clock["t"] >= 3600
+
+
+def later_runs(*runs):
+    return lambda command, cwd=None: answer(out=json.dumps({"workflow_runs": [{"id": run, "status": status, "conclusion": conclusion} for run, status, conclusion in runs]}))
+
+
+@pytest.mark.parametrize("runs,kept", [
+    ([(9, "completed", "success")], False), ([(11, "completed", "failure"), (9, "completed", "success")], False),
+    ([(11, "completed", "success")], True), ([(11, "waiting", None)], True), ([(11, "in_progress", None)], True)])
+def test_a_session_ends_only_if_no_later_switch_on_began_its_own(monkeypatch, repository, runs, kept):
+    removed = []
+    monkeypatch.setattr(switch, "call", later_runs(*runs))
+    monkeypatch.setattr(switch, "off", lambda: removed.append(True))
+    assert switch.main(["off", "--session-of", "10"]) == 0
+    assert bool(removed) != kept
+
+
+def test_a_session_ends_when_github_cannot_say_whether_a_later_one_began(monkeypatch, repository):
+    removed = []
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(1))
+    monkeypatch.setattr(switch, "off", lambda: removed.append(True))
+    assert switch.main(["off", "--session-of", "10"]) == 0 and removed
+
+
+def test_only_the_session_names_the_run_it_ends():
+    assert workflow(WORKFLOW.parent / "zone-d-session.yml")["jobs"]["off"]["with"] == {"session_of": "${{ github.event.workflow_run.id }}"}
+    assert "with" not in workflow()["jobs"]["off"]
+    removal = workflow(WORKFLOW.parent / "zone-d-off.yml")
+    assert removal["on"]["workflow_call"]["inputs"]["session_of"]["default"] == ""
+    step = next(step for step in removal["jobs"]["off"]["steps"] if "switch.py off" in step.get("run", ""))
+    assert step["env"]["SESSION_OF"] == "${{ inputs.session_of }}" and "${{" not in step["run"]
+
+
 def test_off_goes_ahead_when_github_does_not_answer(monkeypatch, repository, clock):
     monkeypatch.setattr(switch, "call", Runs([job("on", "waiting")], broken=3))
     assert switch.main(["wait", "off"]) == 0 and clock["t"] == 180
@@ -329,19 +374,44 @@ def test_a_rejected_build_is_not_mistaken_for_a_failed_one(monkeypatch, reposito
     assert capsys.readouterr().out.strip() == expected
 
 
-@pytest.mark.parametrize("present", [False, True])
-def test_the_lock_of_an_interrupted_build_is_removed(monkeypatch, present):
+@pytest.mark.parametrize("present,lock,removed", [
+    (False, {}, False), (True, {"Created": "2020-01-01T00:00:00.123456789Z"}, True),
+    (True, {"Who": "runner@this-runner", "Created": "2999-01-01T00:00:00Z"}, True)])
+def test_the_lock_of_an_interrupted_build_is_removed(monkeypatch, present, lock, removed):
     commands = []
 
     def cloud(command, cwd=None):
         commands.append(command)
         if "list-objects-v2" in command:
             return answer(out="1\n" if present else "0\n")
-        return answer(out='{"ID": "abc"}')
+        return answer(out=json.dumps({"ID": "abc", **lock}))
 
     monkeypatch.setattr(switch, "call", cloud)
+    monkeypatch.setattr(switch.socket, "gethostname", lambda: "this-runner")
     switch.clear_stale_lock("bucket")
-    assert (["terraform", "force-unlock", "-force", "abc"] in commands) == present
+    assert (["terraform", "force-unlock", "-force", "abc"] in commands) == removed
+
+
+@pytest.mark.parametrize("lock", [{"Who": "owner@laptop", "Created": "2999-01-01T00:00:00Z"}, {"Who": "owner@laptop"}, {"Created": "not a time"}])
+def test_a_lock_another_build_holds_is_left_alone(monkeypatch, lock):
+    commands = []
+
+    def cloud(command, cwd=None):
+        commands.append(command)
+        return answer(out="1\n") if "list-objects-v2" in command else answer(out=json.dumps({"ID": "abc", **lock}))
+
+    monkeypatch.setattr(switch, "call", cloud)
+    monkeypatch.setattr(switch.socket, "gethostname", lambda: "this-runner")
+    with pytest.raises(switch.SwitchError):
+        switch.clear_stale_lock("bucket")
+    assert not any(command[:2] == ["terraform", "force-unlock"] for command in commands)
+
+
+def test_a_lock_is_abandoned_only_after_the_longest_build():
+    lock = {"Who": "runner@other", "Created": "2026-12-18T03:00:00.5Z"}
+    at = datetime.datetime(2026, 12, 18, 5, 4, tzinfo=datetime.timezone.utc)
+    assert not switch.abandoned(lock, at)
+    assert switch.abandoned(lock, at + datetime.timedelta(minutes=2))
 
 
 def test_a_successful_build_shows_nothing_of_the_plan(monkeypatch, capsys):
@@ -545,7 +615,7 @@ def test_every_hourly_resource_type_has_a_rule_that_removes_it():
         "azurerm_public_ip": "microsoft.network/publicipaddresses", "azurerm_bastion_host": "microsoft.network/bastionhosts",
         "azurerm_network_interface": "microsoft.network/networkinterfaces", "azurerm_windows_virtual_machine": "microsoft.compute/virtualmachines",
     }
-    without_a_resource = {"azurerm_monitor_diagnostic_setting", "random_password", "azurerm_virtual_machine_extension"}
+    without_a_resource = {"azurerm_monitor_diagnostic_setting", "random_password", "azurerm_virtual_machine_extension", "azurerm_monitor_data_collection_rule_association"}
     declared = set(re.findall(r'^resource "(\w+)"', running, re.MULTILINE))
     assert declared == set(removable) | without_a_resource
     assert set(removable.values()) <= {kind for tier in switch.ORDER for kind in tier}
@@ -569,7 +639,7 @@ def test_the_pipeline_cannot_hand_out_owner():
     assert limited.count("ForAnyOfAnyValues:GuidEquals {${local.assignable_role_ids}}") == 2
     assert limited.count("StringEqualsIgnoreCase 'ServicePrincipal'") == 2
     allowed = re.search(r"assignable_roles = \{(.*?)\}", text, re.DOTALL)[1]
-    assert set(re.findall(r'"([0-9a-f-]{36})"', allowed)) == {"12338af0-0e69-4776-bea7-57ae8d297424", "21090545-7ca7-4776-b22c-e363652d74d2", "ba92f5b4-2d11-453d-a403-e96b0029c9fe"}
+    assert set(re.findall(r'"([0-9a-f-]{36})"', allowed)) == {"12338af0-0e69-4776-bea7-57ae8d297424", "21090545-7ca7-4776-b22c-e363652d74d2", "ba92f5b4-2d11-453d-a403-e96b0029c9fe", "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"}
 
 
 def test_the_plan_role_is_denied_the_states_that_hold_the_draw_and_passwords():
@@ -660,3 +730,19 @@ def test_the_state_is_saved_with_new_credentials_after_a_failed_build():
 def test_every_allowlisted_address_is_masked_before_anything_uses_it():
     run = "\n".join(step.get("run", "") for step in steps("on"))
     assert run.index("::add-mask::$one") < run.index("switch.py variables") < run.index("switch.py apply")
+
+
+def test_the_bank_reads_payments_and_writes_only_its_answers():
+    main = (HERE / "azure" / "zone-d" / "main.tf").read_text(encoding="utf-8")
+    storage = hcl_block(HERE / "azure" / "zone-d" / "main.tf", 'resource "azurerm_role_assignment" "storage"')
+    assert 'toset(["installer"])' in storage
+    files = hcl_block(HERE / "azure" / "zone-d" / "main.tf", 'resource "azurerm_role_assignment" "bank_files"')
+    assert re.findall(r'^\s+([\w-]+)\s+= "(Storage Blob Data \w+)"', files, re.MULTILINE) == [("payments", "Storage Blob Data Reader"), ("bank-status", "Storage Blob Data Contributor")]
+    assert "azurerm_storage_container.settlement[each.key].id" in files and 'workload["bank"]' in files
+    assert main.count('workload["bank"].principal_id') == 2
+
+
+def test_the_build_checks_both_environments_accept_main_only():
+    steps = workflow()["jobs"]["approval"]["steps"]
+    check = next(step for step in steps if "deployment-branch-policies" in step.get("run", ""))
+    assert "for environment in azure-apply azure-off" in check["run"] and '"$branches" != main' in check["run"]

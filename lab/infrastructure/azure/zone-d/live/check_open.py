@@ -1,4 +1,6 @@
 import datetime as dt
+import os
+import time
 import urllib.parse
 
 from shared import NAMES, SUBSCRIPTION, app, az, blobs
@@ -52,3 +54,24 @@ def test_azure_activity_goes_to_sentinel():
     settings = az("monitor", "diagnostic-settings", "subscription", "list", "--subscription", SUBSCRIPTION)
     listed = settings["value"] if isinstance(settings, dict) else settings
     assert any(item["name"] == "activity-to-sentinel" for item in listed)
+
+
+SINCE = os.environ.get("ZONE_D_BUILT_FROM") or (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def logged(query, minutes=12):
+    workspace = az("monitor", "log-analytics", "workspace", "show", "--resource-group", PLATFORM_GROUP, "--workspace-name", "log-orvessa-europe")["customerId"]
+    deadline = time.monotonic() + minutes * 60
+    while True:
+        rows = az("monitor", "log-analytics", "query", "--workspace", workspace, "--analytics-query", f"AzureDiagnostics | where TimeGenerated > datetime({SINCE}) | {query} | count")
+        if int(rows[0]["Count"]) > 0 or time.monotonic() > deadline:
+            return int(rows[0]["Count"])
+        time.sleep(30)
+
+
+def test_the_data_protection_keys_are_unwrapped_in_the_vault():
+    assert logged("where ResourceProvider == 'MICROSOFT.KEYVAULT' and OperationName == 'KeyUnwrap' and ResultType == 'Success' and id_s contains '/keys/data-protection/'") > 0
+
+
+def test_database_sign_ins_reach_sentinel():
+    assert logged("where Category == 'SQLSecurityAuditEvents' and action_name_s == 'DATABASE AUTHENTICATION SUCCEEDED'") > 0

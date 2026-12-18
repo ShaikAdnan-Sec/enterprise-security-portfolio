@@ -1,10 +1,12 @@
 import argparse
+import datetime
 import hashlib
 import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -21,6 +23,8 @@ LOAD_MINUTES = 45
 BACKEND_REGION = "ap-southeast-5"
 STATE = "azure/zone-d.tfstate"
 WAITING_STEP = "Let a build that is under way finish"
+LOCK_MINUTES = 125
+OFF_WORKFLOWS = ("zone-d-off.yml", "zone-d-session.yml", "zone-d.yml")
 PUBLISHED = "published"
 MANAGEMENT = "https://management.azure.com"
 HEADLINE = re.compile(r"^[\s│╷╵]*Error: (.+)")
@@ -128,8 +132,20 @@ def clear_stale_lock(bucket):
     listed = aws(["s3api", "list-objects-v2", "--bucket", bucket, "--prefix", f"{STATE}.tflock", "--region", BACKEND_REGION, "--query", "length(Contents || `[]`)"])
     if listed != "0":
         lock = json.loads(aws(["s3", "cp", f"s3://{bucket}/{STATE}.tflock", "-", "--region", BACKEND_REGION]))
+        if not abandoned(lock):
+            raise SwitchError("Another build holds the state lock; run this again when it has finished")
         quiet_terraform(["force-unlock", "-force", lock["ID"]], "Removing the lock of an interrupted build")
         print("Removed the lock an interrupted build left behind")
+
+
+def abandoned(lock, now=None):
+    if lock.get("Who", "").rpartition("@")[2] == socket.gethostname():
+        return True
+    try:
+        created = datetime.datetime.fromisoformat(lock["Created"][:19]).replace(tzinfo=datetime.timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (now or datetime.datetime.now(datetime.timezone.utc)) - created > datetime.timedelta(minutes=LOCK_MINUTES)
 
 
 def init():
@@ -279,8 +295,16 @@ def building():
 
 
 def removing():
-    steps = [step for job in unfinished_jobs("zone-d-off.yml", "off") for step in job.get("steps", [])]
+    steps = [step for workflow in OFF_WORKFLOWS for job in unfinished_jobs(workflow, "off") for step in job.get("steps", [])]
     return any(step["name"] == WAITING_STEP and step["status"] == "completed" for step in steps)
+
+
+def superseded(run):
+    try:
+        later = [item for item in github("workflows/zone-d.yml/runs?per_page=20")["workflow_runs"] if item["id"] > int(run)]
+    except SwitchError:
+        return False
+    return any(item["status"] != "completed" or item["conclusion"] == "success" for item in later)
 
 
 def wait_for(condition, minutes, wait=60):
@@ -488,7 +512,8 @@ def main(argv=None):
     access.add_argument("--address", required=True)
     loading = sub.add_parser("load", help="Publish the synthetic history, wait for the installer and stop it")
     loading.add_argument("--data", required=True)
-    sub.add_parser("off", help="Delete everything that is charged by the hour and wait until it is gone")
+    removal = sub.add_parser("off", help="Delete everything that is charged by the hour and wait until it is gone")
+    removal.add_argument("--session-of", help="The Zone D on run whose session ends; a later switch-on keeps the zone for its own session")
     args = parser.parse_args(argv)
     try:
         if args.command == "variables":
@@ -505,6 +530,8 @@ def main(argv=None):
             (open_access if args.action == "open" else close_access)(os.environ["ARM_SUBSCRIPTION_ID"], args.address)
         elif args.command == "load":
             load(os.environ["ARM_SUBSCRIPTION_ID"], args.data)
+        elif args.session_of and superseded(args.session_of):
+            print("A later switch-on started its own session; Zone D stays on until that one ends")
         else:
             off()
     except SwitchError as error:

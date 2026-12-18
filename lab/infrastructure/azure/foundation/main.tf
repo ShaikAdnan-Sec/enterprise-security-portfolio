@@ -18,6 +18,7 @@ locals {
     key_vault_crypto_user         = "12338af0-0e69-4776-bea7-57ae8d297424"
     key_vault_reader              = "21090545-7ca7-4776-b22c-e363652d74d2"
     storage_blob_data_contributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe"
+    storage_blob_data_reader      = "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
   }
 
   assignable_role_ids = join(", ", values(local.assignable_roles))

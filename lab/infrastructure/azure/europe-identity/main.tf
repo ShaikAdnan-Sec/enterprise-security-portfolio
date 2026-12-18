@@ -10,6 +10,10 @@ data "azurerm_resource_group" "platform" {
   name = var.platform_resource_group
 }
 
+data "azurerm_resource_group" "running" {
+  name = var.running_resource_group
+}
+
 locals {
   suffix = substr(sha256(var.subscription_id), 0, 8)
   origin = "https://app-orvessa-settlement-${local.suffix}.azurewebsites.net"
@@ -163,4 +167,14 @@ resource "azurerm_role_assignment" "contractor" {
   description          = "Polder Cloud Consulting, Azure migration support"
 
   depends_on = [terraform_data.contractor_sign_in]
+}
+
+resource "azurerm_role_assignment" "server_sign_in" {
+  for_each = { for pair in setproduct(var.server_administrators, ["Virtual Machine Administrator Login", "Reader"]) : "${pair[0]}/${pair[1]}" => pair }
+
+  scope                = data.azurerm_resource_group.running.id
+  role_definition_name = each.value[1]
+  principal_id         = azuread_user.staff[each.value[0]].object_id
+  principal_type       = "User"
+  description          = "Signs in to the management server through Bastion while Zone D is on"
 }

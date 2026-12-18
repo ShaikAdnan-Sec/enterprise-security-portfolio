@@ -209,6 +209,18 @@ def deploy_europe_identity(args):
     check_azure(args.subscription_id)
     run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
     terraform_action(stack, variables, args.plan_only)
+    if not args.plan_only:
+        confirm_contractor_sign_in(stack, args.open_contractor_sign_in)
+
+
+def confirm_contractor_sign_in(stack, expected):
+    guests = json.loads(run(["terraform", "output", "-json", "contractor_ids"], cwd=stack, capture=True))
+    for name, guest in sorted(guests.items()):
+        enabled = run(["az", "rest", "--method", "get", "--url", f"https://graph.microsoft.com/v1.0/users/{guest}?$select=accountEnabled",
+                       "--query", "accountEnabled", "--output", "tsv"], capture=True).strip()
+        if enabled != ("true" if expected else "false"):
+            raise DeployError(f"The {name} contractor {'cannot' if expected else 'can'} sign in, which is not what this run set")
+        print(f"The {name} contractor {'may' if expected else 'cannot'} sign in, as Entra ID confirms")
 
 
 def parse_args(argv):
