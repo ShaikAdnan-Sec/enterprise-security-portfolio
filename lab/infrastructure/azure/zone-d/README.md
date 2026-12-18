@@ -7,7 +7,7 @@
 
 Orvessa Europe B.V. runs its [settlement service](../../../applications/settlement/README.md) in one Azure subscription in Sweden Central, under the Group's Entra ID tenant, administered by two outside contractors. This stack builds that estate with the weaknesses the assessment is meant to find.
 
-**Status:** built in Azure and proven by its live tests. The [fourth build](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50217371449), on 2026-12-18, passed every step: the build in 13 minutes, the settlement history load in 3, and the live tests in 21 seconds. The zone was switched off after 33 minutes and its running group was empty again; [Proven in Azure](#proven-in-azure) records what that run showed and [Not proven yet](#not-proven-yet) what it did not. The first three builds, on 2026-12-17, stopped on limits only Azure could show, each before anything was left running.
+**Status:** built in Azure and proven, by its live tests and by hand. [Run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50217371449) and [run 5](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50232787592), on 2026-12-18, passed every step; run 5 built the zone in 11 minutes and was followed by an evidence session in which staff, the server administrator and a contractor signed in by hand, and the [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50239402990) emptied the running group in seven minutes. [Proven in Azure](#proven-in-azure) records both. The first three builds, on 2026-12-17, stopped on limits only Azure could show, each before anything was left running.
 
 ## What is built
 
@@ -137,16 +137,26 @@ The switch verifies the existing setting's name, workspace and enabled SQL audit
 | The SQL audit setting is adopted | The build adopted the setting Azure had created and completed with the [retries](#when-azure-cannot-read-the-sql-audit-setting) in place |
 | Switching off removes everything | The switch removed all 19 resources in ten minutes, retrying through two passing Azure errors, and left the running group empty |
 
+### Evidence session, 2026-12-18
+
+[Run 5](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50232787592), at commit 150b4f4, built the zone with the fixes from the independent review, and its live tests also found the data protection keys unwrapped in the vault and database sign-ins in Sentinel. The zone was on from 05:32 to 06:29 UTC. Counts come from the Sentinel workspace for that hour; addresses and the lab mailbox are left out.
+
+| What | Evidence |
+|---|---|
+| A member of staff signs in by hand and works | Anouk Hendriks changed her first password and reached the settlement service with her role ([screenshot](evidence/staff-sign-in.jpg)). The service logged `settlement.auth.signed_in` for her |
+| The client address reaches the audit trail | Each sign-in and refusal carries the browser's public address, the same one the owner's machine reports |
+| An account without a settlement role is refused by the service | The owner's administrator signed in and the service logged three `settlement.authz.denied`. Entra ID let that account through because Microsoft [exempts Global Administrators](https://learn.microsoft.com/en-us/entra/identity-platform/howto-restrict-your-app-to-a-set-of-users) from "assignment required", so the service's own role check is the layer that held |
+| The server administrator signs in to the management server with Entra ID through Bastion Basic | Bas de Jong reached the OEU-MGT-00005 desktop from the Azure portal with no server password ([screenshot](evidence/server-sign-in.jpg)) |
+| The server's sign-ins reach Sentinel | `SecurityEvent` holds his remote desktop sign-in (4624, type 10), explicit credentials (4648) and Entra ID adding him to Administrators (4732), within seconds |
+| SC-73: an outside guest is Owner of the whole subscription | The guests were opened through `deploy.py --open-contractor-sign-in` at 06:14 UTC. Joris Kuiper signed in with a code sent to the lab mailbox and saw the subscription with the Owner role ([screenshot](evidence/contractor-owner.jpg)). At 06:21 both guests were blocked again, Entra ID confirmed it, and their sessions were revoked |
+| SC-75: that sign-in leaves no trace in Sentinel | For the same hour the workspace holds no `SigninLogs` or `AuditLogs` record and no activity by a guest |
+| The off workflow removes a running zone on its own | [Zone D off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50239402990), started by hand, removed every resource with the switch-off identity in six and a half minutes; the running group was empty afterwards |
+
+Screenshots have the account names, the tenant name, the subscription ID and the Bastion address blurred.
+
 ## Not proven yet
 
-Changed since run 4 and proven at the next build by Terraform and the live tests: the bank's narrower storage rights, the management server's host encryption, and the Azure Monitor agent with its collection rule. The rest needs a person or the off workflow:
-
-- A member of staff completing the first sign-in by hand
-- A contractor's first sign-in with an emailed code, and reaching the subscription as Owner with it
-- The server administrator's Entra sign-in to the management server through Bastion. Microsoft's [Bastion documentation](https://learn.microsoft.com/en-us/azure/bastion/bastion-entra-id-authentication), updated 2026-08-11, lists this for the Basic tier from the Azure portal as a preview; the [server sign-in page](https://learn.microsoft.com/en-us/entra/identity/devices/howto-vm-sign-in-azure-ad-windows), updated 2026-11-18, names only the native client, which needs the Standard tier
-- The server's sign-in events reaching Sentinel
-- The client address App Service passes to the service, which the audit trail records
-- That the switch-off identity's rights are enough on their own: run 4 was switched off from the owner's machine, so the [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-d-off.yml) has not yet removed a running zone
+- The scheduled checks at night and after five hours, which have run against an empty group but not yet against a running zone
 
 ## If a build is interrupted
 

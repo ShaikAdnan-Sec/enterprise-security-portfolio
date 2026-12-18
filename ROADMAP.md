@@ -76,7 +76,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | [Card payment switch](lab/applications/payment-switch/README.md): jPOS switch, HSM, card network and terminal fleet, with their seeded conditions | Built and tested end to end in CI |
 | [Sendera loan management system](lab/applications/loan-system/README.md) (Zone B): borrowers, credit decisions, disbursement, repayments and collections, with SC-55, SC-94, SC-95 and SC-96 | Built and tested end to end in CI, including browser tests |
 | [Orvessa Europe settlement service](lab/applications/settlement/README.md) (Zone D), with SC-72, and the [DORA register](lab/dora-register/README.md), with SC-76 | Built and tested end to end in CI, including browser tests |
-| [Zone D](lab/infrastructure/azure/zone-d/README.md) on Azure, with SC-73 to SC-75 and an on/off workflow | Built in Azure on 2026-12-18 and proven by its live tests; switched off and empty |
+| [Zone D](lab/infrastructure/azure/zone-d/README.md) on Azure, with SC-73 to SC-75, SC-97 and an on/off workflow | Built in Azure on 2026-12-18, reviewed independently, and proven by its live tests and an evidence session; switched on only while used |
 | Google Cloud project for OrvessaPay fraud and finance analytics in BigQuery | Planned; needs the owner's Google Cloud account and a cost check before anything is created |
 | [Market scan](market/README.md) grown from 20 to at least 100 postings | Done: 120 postings on 2026-12-15, every requested skill covered |
 | Windows 11 December cumulative update applied to the WS01 and WS02 clones | Planned |
@@ -90,7 +90,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 |---|---|---|---|
 | 1 | [Blind seeding](lab/seeding/README.md) | Done: [draw 1](lab/seeding/records/draw-001.json) is sealed and stays closed until the assessment report is finished | — |
 | 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
-| 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#proven-in-azure): first build | Done: [run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50217371449) built it on 2026-12-18, the live tests passed, and it was off again after 33 minutes | One short session for screenshots, a staff sign-in by hand, Sentinel queries and a contractor's first sign-in in a controlled exercise |
+| 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#proven-in-azure): first build | Done: built and proven on 2026-12-18 by runs 4 and 5, an independent review handled, and an evidence session with staff, server and contractor sign-ins; switched off by its own workflow | — |
 | 4 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist and the public research is returned | A check of the EC2 and EKS quotas in those accounts |
 | 5 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
 
