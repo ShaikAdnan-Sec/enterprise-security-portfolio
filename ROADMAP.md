@@ -91,8 +91,9 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | 1 | [Blind seeding](lab/seeding/README.md) | Done: [draw 1](lab/seeding/records/draw-001.json) is sealed and stays closed until the assessment report is finished | — |
 | 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
 | 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#proven-in-azure): first build | Done: built and proven on 2026-12-18 by runs 4 and 5, an independent review handled, and an evidence session with staff, server and contractor sign-ins; switched off by its own workflow | — |
-| 4 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist and the public research is returned | A check of the EC2 and EKS quotas in those accounts |
-| 5 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
+| 4 | Zone D session switch-off | To fix before the next paid session: a later switch-on still waiting for approval must not count as a new session (`superseded` in `switch.py`), runs that were rejected or failed must not cancel a running session's timer (`zone-d-session.yml` concurrency), and the off summary must say when nothing was removed | — |
+| 5 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist and the public research is returned | A check of the EC2 and EKS quotas in those accounts |
+| 6 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
 
 ### Phase 2 — Initial assessment (first 90 days)
 
