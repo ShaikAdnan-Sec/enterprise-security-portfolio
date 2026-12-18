@@ -103,6 +103,12 @@ SC-76, the incomplete DORA register, is a document: see the [register](../../../
 | Delegation | The pipeline may grant only three data roles, only to service principals and only on the platform group. It cannot create an Owner |
 | The draw | The state that records it is denied to the plan role and read by a role usable only from the reviewed environment. The AWS apply role and the owner's administrator could also read it, and the owner and Azure's plan identity could list the network rules. No workflow does, and not looking before the reveal is a discipline, not a control |
 
+### When Azure cannot read the SQL audit setting
+
+During the first builds, Azure recorded a successful write to the audit setting on the master database. Repeated reads of the same setting sometimes returned HTTP 409 with `InvalidAuthenticationToken`. A failed read cannot establish that the setting is missing.
+
+The switch verifies the existing setting's name, workspace and enabled SQL audit category before importing it. On this conflict it waits 2, 4, 8, 16 and 30 seconds before retrying a read, import or pre-change refresh. Some provider errors give only HTTP 409. The switch accepts that shorter response only for the SQL audit setting, and checks state again before repeating an import. If Azure created the setting during the free stage but reported an error, the switch can adopt it and retry that stage. It never automatically repeats the hourly stage after changes have begun. Persistent failures stop the build. The local tests reproduce these responses with stand-ins. A complete run under the deployment identity is still required.
+
 ## First build, for the owner
 
 1. `deploy.py aws-bootstrap` again, which adds the role that holds this stack's state.

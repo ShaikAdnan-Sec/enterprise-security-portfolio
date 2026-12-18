@@ -106,6 +106,123 @@ def test_nothing_is_charged_until_the_free_part_stands(monkeypatch):
     assert paid and not paid & targets
 
 
+SUBSCRIPTION = "11111111-1111-1111-1111-111111111111"
+CONFLICT = "unexpected status 409 (409 Conflict) with error: InvalidAuthenticationToken: hidden-value"
+
+
+def audit_event(message=CONFLICT, address=switch.AUDIT_SETTING, started=False):
+    events = [{"type": "apply_start"}] if started else []
+    events.append({"type": "diagnostic", "diagnostic": {"severity": "error", "address": address, "summary": message}})
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def audit_response(workspace="log-orvessa-europe", enabled=True):
+    return answer(out=json.dumps({"name": "audit-to-sentinel", "properties": {
+        "workspaceId": f"/subscriptions/{SUBSCRIPTION}/resourcegroups/{switch.PLATFORM_GROUP}/providers/microsoft.operationalinsights/workspaces/{workspace}",
+        "logs": [{"category": "SQLSecurityAuditEvents", "enabled": enabled}]}}))
+
+
+def run_audit(monkeypatch, results):
+    commands = []
+    replies = iter(results)
+
+    def run(command, cwd=None):
+        commands.append(command[1])
+        if command[1] == "apply":
+            assert "-json" in command
+        return next(replies)
+
+    monkeypatch.setenv("TF_VAR_subscription_id", SUBSCRIPTION)
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", run)
+    code = switch.main(["apply", "--variables", "x.json"])
+    assert next(replies, None) is None
+    return code, commands
+
+
+READ_CONFLICT = answer(1, err='ERROR: Conflict({"error":{"code":"InvalidAuthenticationToken","message":"hidden-value"}})')
+ABSENT = answer(1, err='ERROR: Not Found({"error":{"code":"ResourceNotFound"}})')
+TRACKED = answer(out=switch.AUDIT_SETTING)
+READ_SETTING = 'retrieving Monitor Diagnostics Setting "audit-to-sentinel" for Resource "/test/databases/master": '
+IMPORT_CONFLICT = answer(1, err="Error: " + READ_SETTING + CONFLICT)
+
+
+def test_read_import_and_both_refreshes_recover(monkeypatch, clock, capsys):
+    refresh = answer(1, audit_event())
+    code, commands = run_audit(monkeypatch, [answer(), READ_CONFLICT, READ_CONFLICT, audit_response(), IMPORT_CONFLICT, answer(),
+                                             answer(), refresh, answer(), refresh, answer()])
+    assert code == 0 and clock["t"] == 12
+    assert commands == ["state", "rest", "rest", "rest", "import", "state", "import", "apply", "apply", "apply", "apply"]
+    shown = capsys.readouterr()
+    assert "hidden-value" not in shown.out + shown.err
+
+
+def test_provider_409_without_an_inner_code_or_address(monkeypatch, clock):
+    message = READ_SETTING + "unexpected status 409 (409 Conflict)"
+    results = [answer(), audit_response(), answer(1, err="Error: " + message), answer(), answer(),
+               answer(1, audit_event(message, address=None)), answer(), answer()]
+    assert run_audit(monkeypatch, results)[0] == 0
+    assert clock["t"] == 4
+
+
+@pytest.mark.parametrize("failure", [
+    "Error: unexpected status 409", "Error: " + READ_SETTING + "unexpected status 409 with error: DifferentConflict: denied",
+    "Error: " + READ_SETTING + CONFLICT + "\nError: state lock failure"])
+def test_import_does_not_retry_other_failures(monkeypatch, clock, failure):
+    assert run_audit(monkeypatch, [answer(), audit_response(), answer(1, err=failure)]) == (1, ["state", "rest", "import"])
+    assert clock["t"] == 0
+
+
+def test_json_failure_keeps_only_the_resource_type_and_reason(monkeypatch, capsys):
+    failure = audit_event("unexpected status 403 with error: AuthorizationFailed: hidden-value")
+    assert run_audit(monkeypatch, [TRACKED, answer(1, failure)])[0] == 1
+    shown = capsys.readouterr()
+    assert "403 AuthorizationFailed, in a resource of type azurerm_monitor_diagnostic_setting" in shown.err
+    assert "hidden-value" not in shown.err + shown.out
+
+
+def test_import_conflict_checks_for_saved_state_before_retry(monkeypatch, clock):
+    code, commands = run_audit(monkeypatch, [answer(), audit_response(), IMPORT_CONFLICT, TRACKED, answer(), answer()])
+    assert code == 0 and commands.count("import") == 1
+
+
+@pytest.mark.parametrize("failure", [
+    answer(1, err='Forbidden({"code":"AuthorizationFailed"})'), answer(1, err='Conflict({"code":"AnotherConflict"})'),
+    answer(1, err='Unauthorized({"code":"InvalidAuthenticationToken"})'), answer(1, err="unexpected hidden-value"),
+    answer(out="not json"), audit_response("other"), audit_response(enabled=False)])
+def test_unverified_audit_never_starts_a_build(monkeypatch, clock, failure, capsys):
+    assert run_audit(monkeypatch, [answer(), failure]) == (1, ["state", "rest"])
+    assert clock["t"] == 0 and "hidden-value" not in capsys.readouterr().err
+
+
+def test_backend_failure_is_not_an_empty_state(monkeypatch):
+    assert run_audit(monkeypatch, [answer(1, err="Access denied")]) == (1, ["state"])
+
+
+def test_first_build_without_any_state(monkeypatch):
+    assert run_audit(monkeypatch, [answer(1, err="No state file was found!"), ABSENT, answer(), answer()])[0] == 0
+
+
+@pytest.mark.parametrize("prefix,attempt", [
+    ([answer()], [READ_CONFLICT]), ([answer(), audit_response()], [IMPORT_CONFLICT, answer()]),
+    ([TRACKED], [answer(1, audit_event())]), ([TRACKED, answer()], [answer(1, audit_event())])])
+def test_persistent_conflict_is_bounded(monkeypatch, clock, capsys, prefix, attempt):
+    results = prefix + attempt * len(switch.AUDIT_DELAYS) + [attempt[0]]
+    code, commands = run_audit(monkeypatch, results)
+    assert code == 1 and clock["t"] == sum(switch.AUDIT_DELAYS)
+    shown = capsys.readouterr()
+    assert "hidden-value" not in shown.out + shown.err
+
+
+@pytest.mark.parametrize("failure", [
+    audit_event(address="azurerm_monitor_diagnostic_setting.storage"), audit_event("unexpected status 403"),
+    audit_event("unexpected status 409 with error: UnrelatedConflict: other"), audit_event("unexpected status 409", address=None),
+    audit_event() + "\n" + audit_event("state failure"), audit_event(started=True), "broken json"])
+def test_no_paid_replay_after_writes_or_unrelated_errors(monkeypatch, clock, failure):
+    assert run_audit(monkeypatch, [TRACKED, answer(), answer(1, failure)]) == (1, ["state", "apply", "apply"])
+    assert clock["t"] == 0
+
+
 class Audit:
     def __init__(self, recorded, exists, build_works):
         self.recorded, self.exists, self.build_works, self.done = recorded, exists, list(build_works), []
@@ -115,14 +232,14 @@ class Audit:
         if command[1] == "state":
             return answer(out=switch.AUDIT_SETTING if self.recorded else "")
         if command[0] == "az":
-            return answer(0 if self.exists else 1)
+            return audit_response() if self.exists else ABSENT
         if command[1] == "import":
             assert command[-1].endswith("/databases/master|audit-to-sentinel") and "-var-file" in command[4]
             self.recorded = True
             return answer()
         if any(part.startswith("-target=") for part in command):
             self.exists = True
-            return answer(0 if self.build_works.pop(0) else 1)
+            return answer() if self.build_works.pop(0) else answer(1, audit_event(started=True))
         return answer()
 
 
@@ -314,9 +431,6 @@ def test_off_names_a_resource_it_does_not_know_after_removing_the_rest(monkeypat
 def test_off_fails_when_azure_cannot_be_asked(monkeypatch, clock):
     monkeypatch.setattr(switch, "call", lambda command, cwd=None: answer(1, err="AuthorizationFailed"))
     assert switch.main(["off"]) == 1
-
-
-SUBSCRIPTION = "11111111-1111-1111-1111-111111111111"
 
 
 def test_names_match_what_terraform_builds():

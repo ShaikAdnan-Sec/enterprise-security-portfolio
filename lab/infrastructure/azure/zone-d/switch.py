@@ -28,6 +28,8 @@ LOCATION = re.compile(r"^[\s│╷╵]*with ([a-z_]+)\.[\w.\[\]\"-]+,")
 REASON = re.compile(r"ERROR CODE: ([A-Za-z]{3,60})|unexpected status (\d{3})|StatusCode[=:] ?(\d{3})|Code[=:] ?\"([A-Za-z]{3,60})\"|with error: ([A-Za-z]{3,60}):")
 UNKNOWN = "no known reason"
 AUDIT_SETTING = "azurerm_monitor_diagnostic_setting.database_audit"
+AUDIT_DELAYS = (2, 4, 8, 16, 30)
+AUDIT_NAME = "audit-to-sentinel"
 FREE = ("main.tf", "network.tf")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 TERRAFORMS_OWN = {"Invalid value for variable", "No value for required variable", "Error acquiring the state lock", "Failed to query available provider packages",
@@ -142,34 +144,109 @@ def free_resources():
     return [f"-target={kind}.{name}" for file in FREE for kind, name in DECLARED.findall((HERE / file).read_text(encoding="utf-8"))]
 
 
-def adopt_audit_setting(variables):
-    recorded = call(["terraform", "state", "list", AUDIT_SETTING], cwd=HERE)
-    if AUDIT_SETTING in recorded.stdout.split():
+def audit_recorded():
+    state = call(["terraform", "state", "list", "-no-color"], cwd=HERE)
+    if state.returncode:
+        if state.stderr.strip().startswith("No state file was found!"):
+            return False
+        raise SwitchError("Cannot check the audit setting in Terraform state")
+    return AUDIT_SETTING in state.stdout.split()
+
+
+def audit_present(database, workspace):
+    url = f"{MANAGEMENT}{database}/providers/Microsoft.Insights/diagnosticSettings/{AUDIT_NAME}?api-version=2021-05-01-preview"
+    for delay in (*AUDIT_DELAYS, None):
+        found = call(["az", "rest", "--method", "get", "--url", url, "--only-show-errors", "--output", "json"])
+        if not found.returncode:
+            try:
+                setting = json.loads(found.stdout)
+                properties = setting["properties"]
+                if (setting["name"] == AUDIT_NAME and properties["workspaceId"].casefold() == workspace.casefold()
+                        and any(log.get("enabled") is True and log.get("category") == "SQLSecurityAuditEvents" for log in properties["logs"])):
+                    return True
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+            raise SwitchError("Cannot verify the existing SQL audit setting and its destination")
+        error = found.stderr
+        if re.search(r'\bNot Found\b|\b404\b', error) and re.search(r'"code"\s*:\s*"(?:ResourceNotFound|ParentResourceNotFound|DiagnosticSettingNotFound|NotFound)"', error):
+            return False
+        if not (re.search(r"\b(?:Conflict|409)\b", error) and re.search(r'"code"\s*:\s*"InvalidAuthenticationToken"', error)):
+            raise SwitchError("Cannot determine whether the SQL audit setting exists")
+        if delay is None:
+            raise SwitchError("SQL audit read still failed with 409 InvalidAuthenticationToken")
+        time.sleep(delay)
+
+
+def audit_conflict(message):
+    if not re.search(r"\b(?:unexpected status|StatusCode[=:])\s*409\b", message):
         return False
-    subscription = os.environ["TF_VAR_subscription_id"]
-    database = (f"/subscriptions/{subscription}/resourceGroups/{PLATFORM_GROUP}/providers/Microsoft.Sql/servers/"
-                f"sql-orvessa-europe-{suffix(subscription)}/databases/master")
-    found = call(["az", "rest", "--method", "get", "--url", f"{MANAGEMENT}{database}/providers/Microsoft.Insights/diagnosticSettings/audit-to-sentinel?api-version=2021-05-01-preview"])
-    if found.returncode != 0:
-        return False
-    quiet_terraform(["import", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}", AUDIT_SETTING, f"{database}|audit-to-sentinel"],
-                    "Adopting the audit setting Azure created")
-    print("Adopted the database's audit setting, which Azure had created and reported as failed")
+    codes = re.findall(r'(?:with error:\s*|["\']code["\']\s*:\s*["\']|Code[=:]\s*")([\w.]+)', message)
+    if codes:
+        return set(codes) == {"InvalidAuthenticationToken"}
     return True
+
+
+def audit_diagnostic(error):
+    if error.get("address"):
+        return error["address"] == AUDIT_SETTING
+    text = f"{error.get('summary', '')} {error.get('detail', '')}".casefold()
+    return f'"{AUDIT_NAME}"' in text and '/databases/master"' in text and "monitor diagnostic" in text
+
+
+def adopt_audit_setting(variables):
+    subscription = os.environ["TF_VAR_subscription_id"]
+    group = f"/subscriptions/{subscription}/resourceGroups/{PLATFORM_GROUP}/providers"
+    database = f"{group}/Microsoft.Sql/servers/sql-orvessa-europe-{suffix(subscription)}/databases/master"
+    workspace = f"{group}/Microsoft.OperationalInsights/workspaces/log-orvessa-europe"
+    if audit_recorded() or not audit_present(database, workspace):
+        return False
+    for delay in (*AUDIT_DELAYS, None):
+        result = call(["terraform", "import", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}",
+                       AUDIT_SETTING, f"{database}|{AUDIT_NAME}"], cwd=HERE)
+        if not result.returncode:
+            print("Adopted the existing SQL audit setting")
+            return True
+        output = result.stdout + "\n" + result.stderr
+        if (not audit_conflict(output) or sum(bool(HEADLINE.match(line)) for line in output.splitlines()) != 1
+                or not (AUDIT_NAME in output and "/databases/master" in output.casefold())):
+            raise SwitchError("Cannot import the SQL audit setting")
+        if delay is None:
+            raise SwitchError("SQL audit import still failed with 409 InvalidAuthenticationToken")
+        time.sleep(delay)
+        if audit_recorded():
+            return True
+
+
+def apply_stage(command, variables, free):
+    for delay in (*AUDIT_DELAYS, None):
+        result = call(["terraform", "apply", "-json", *command], cwd=HERE)
+        if not result.returncode:
+            return
+        try:
+            events = [json.loads(line) for line in result.stdout.splitlines()]
+            errors = [event["diagnostic"] for event in events if event.get("type") == "diagnostic" and event["diagnostic"]["severity"] == "error"]
+            started = any(event["type"].startswith("apply_") or event["type"] == "change_summary" for event in events)
+            output = "\n".join(f"Error: {d['summary']}\n  with {d.get('address', '')},\n{d.get('detail', '')}" for d in errors)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            errors, output = [], result.stdout
+        if delay is not None and not result.stderr.strip() and len(errors) == 1 and audit_diagnostic(errors[0]):
+            if not started and audit_conflict(output):
+                time.sleep(delay)
+                continue
+            if free and started and (audit_conflict(output) or "already exists" in output.lower()) and adopt_audit_setting(variables):
+                continue
+        for line in explain(output + "\n" + result.stderr):
+            print(line, file=sys.stderr)
+        raise SwitchError("Building the free part failed" if free else "Building the hourly resources failed")
 
 
 def apply(variables):
     init()
-    command = ["apply", "-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"]
+    command = ["-auto-approve", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}"]
     adopt_audit_setting(variables)
-    try:
-        quiet_terraform([*command, *free_resources()], "Building the part that is free")
-    except SwitchError:
-        if not adopt_audit_setting(variables):
-            raise
-        quiet_terraform([*command, *free_resources()], "Building the part that is free")
+    apply_stage([*command, *free_resources()], variables, free=True)
     print("The part that is kept is in place; the part charged by the hour starts now")
-    quiet_terraform(command, "Building the part charged by the hour")
+    apply_stage(command, variables, free=False)
     print("Zone D is built")
 
 
