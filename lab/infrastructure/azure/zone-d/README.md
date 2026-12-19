@@ -157,6 +157,7 @@ Screenshots have the account names, the tenant name, the subscription ID and the
 ## Not proven yet
 
 - The scheduled checks at night and after five hours, which have run against an empty group but not yet against a running zone
+- That a specific change to settlement data can be traced in the SQL audit to the identity that made it; database sign-ins reach Sentinel, individual changes have not been traced yet
 
 ## If a build is interrupted
 

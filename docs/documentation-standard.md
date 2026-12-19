@@ -94,6 +94,7 @@ Every artifact states its mapping in a header table:
 4. A control is only marked Effective after a test tried to defeat it.
 5. Where possible, validation is automated so it can be rerun: a detection has a test dataset, an emulation plan is encoded in Caldera, a hardening control has a drift check.
 6. Evidence is sanitised before commit according to the [safety rules](safety-and-rules-of-engagement.md).
+7. A component README keeps three kinds of claim apart: what its tests prove in CI, what was proven on the running system, with the date and a link to the run, and what is not proven yet, with what it waits for. A successful build is not evidence that a control works.
 
 ## 8. Document structure
 
