@@ -106,7 +106,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | GV.OV | Oversight |
 | ID.IM | Improvement |
 
-**Job roles evidenced**
+**Related security roles**
 
 GRC Analyst / Manager, IT Auditor, Security Consultant, Security Manager / CISO track
 

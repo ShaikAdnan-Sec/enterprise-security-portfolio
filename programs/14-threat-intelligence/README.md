@@ -85,7 +85,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | ID.RA | Risk Assessment |
 | DE.AE | Adverse Event Analysis |
 
-**Job roles evidenced**
+**Related security roles**
 
 SOC Analyst (L1–L3), Detection Engineer, Threat Hunter, Threat Intelligence Analyst, Malware Analyst / Reverse Engineer, Red Team Operator
 

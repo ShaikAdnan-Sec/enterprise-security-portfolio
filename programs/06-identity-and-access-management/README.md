@@ -102,7 +102,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.AA | Identity Management, Authentication, and Access Control |
 | DE.CM | Continuous Monitoring |
 
-**Job roles evidenced**
+**Related security roles**
 
 IAM Engineer, Security Architect
 

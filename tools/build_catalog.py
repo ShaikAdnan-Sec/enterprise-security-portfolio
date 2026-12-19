@@ -100,7 +100,7 @@ def validate(programs, roles, jobs, scenarios, cases):
         if not any(p["num"] in s["found"] + s["fixed"] for s in scenarios):
             errors.append(f"{p['num']}: no seeded condition exercises this program")
         if not any(p["num"] in j["programs"] for j in jobs):
-            errors.append(f"{p['num']}: not linked to any job role")
+            errors.append(f"{p['num']}: not linked to any security role")
     seen = set()
     for s in scenarios:
         if s["id"] in seen:
@@ -199,11 +199,11 @@ def render_program(p, roles, jobs, scenarios, cases):
             role = role_by_id[r]
             L.append(f"| {r} | {role['name']} | {role['depth']} |")
     else:
-        L.append("No NICE work role describes this domain directly; it is evidenced through the CSF categories and job roles below.")
+        L.append("NICE has no direct work role for this domain. See the CSF categories and related security roles below.")
     L += ["", "**NIST CSF 2.0 categories**", "", "| ID | Category |", "|---|---|"]
     L += [f"| {c} | {CSF[c]} |" for c in p["csf"]]
     jr = [j["title"] for j in jobs if p["num"] in j["programs"]]
-    L += ["", "**Job roles evidenced**", "", ", ".join(jr), "",
+    L += ["", "**Related security roles**", "", ", ".join(jr), "",
           "## Structure", "",
           "Follows the [documentation standard](../../docs/documentation-standard.md#2-program-folder-layout).", ""]
     return "\n".join(L)
@@ -223,7 +223,7 @@ def render_nice(programs, roles):
                 L.append(f"| {r['id']} | {r['name']} | {program_link(by_num[r['primary']], '../../')} | {r['depth']} | {r.get('note', '')} |")
         L.append("")
     L += ["## Domains outside the NICE Framework", "",
-          "These programs cover work that employers hire for but the NICE Framework does not name as a work role:", ""]
+          "The NICE Framework has no direct work role for the following programs.", ""]
     L += [f"- {program_link(p, '../../')}" for p in programs if not p["roles"]]
     L.append("")
     return "\n".join(L)
@@ -231,9 +231,9 @@ def render_nice(programs, roles):
 
 def render_jobs(programs, jobs):
     by_num = {p["num"]: p for p in programs}
-    L = ["# Job Role Coverage", "",
-         "Common security job titles and where to find the evidence for each. The first program listed is the main one.", "",
-         "| Job role | Where to look |", "|---|---|"]
+    L = ["# Security Role Coverage", "",
+         "Each role links to the programs that cover its responsibilities. The primary program appears first.", "",
+         "| Security role | Programs |", "|---|---|"]
     for j in jobs:
         L.append(f"| {j['title']} | " + "<br>".join(program_link(by_num[n], '../../') for n in j["programs"]) + " |")
     L.append("")
@@ -267,9 +267,8 @@ def render_scenarios(programs, scenarios):
 
 def render_certs(certs):
     L = ["# Certification Alignment", "",
-         "Certifications that employers name in job postings, matched to the roadmap phase that builds the skills each one tests. "
-         "The portfolio is the evidence of ability; certifications are taken alongside it when the matching phase is complete. "
-         "How often each is requested is measured in the [market coverage report](../../market/README.md).", "",
+         "Each certification is listed alongside the roadmap phase that develops the skills it tests. "
+         "The [market coverage report](../../market/coverage-report.md) shows how often each certification appears in the sample.", "",
          "| Phase | Certification |", "|---|---|"]
     for c in sorted(certs, key=lambda c: int(c["phase"])):
         L.append(f"| {c['phase']} | {c['cert']} |")
@@ -297,7 +296,7 @@ def render_cases(programs, cases):
     return "\n".join(L)
 
 
-def render_readme(programs, roles, jobs, scenarios, cases):
+def render_readme(programs, roles, scenarios, cases):
     direct = sum(1 for r in roles if r["depth"] == "Direct")
     total = sum(len(p["deliverables"]) for p in programs)
     done = sum(1 for p in programs for d in p["deliverables"] if d["status"] == "done")
@@ -306,14 +305,11 @@ def render_readme(programs, roles, jobs, scenarios, cases):
         pd = sum(1 for d in p["deliverables"] if d["status"] == "done")
         rows.append(f"| [{p['num']}](programs/{folder(p)}/README.md) | {p['title']} | {p['phase']} | "
                     f"{', '.join(str(d) for d in p['cissp'])} | {pd}/{len(p['deliverables'])} | {program_status(p)} |")
-    coverage = ["| Framework | Coverage | Detail |", "|---|---|---|",
+    coverage = ["| Area | Coverage | Detail |", "|---|---|---|",
                 f"| NICE Framework work roles | {len(roles)} of {len(roles)} ({direct} direct, {len(roles) - direct} partial) | [NICE coverage](docs/coverage/nice.md) |",
                 "| CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |",
-                f"| Job roles | {len(jobs)} common security job titles | [Job role coverage](docs/coverage/job-roles.md) |",
                 f"| Seeded conditions | {len(scenarios)} conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |",
-                f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |",
-                f"| Certifications | {len(load('certifications.yaml'))} certifications aligned to roadmap phases | [Certification alignment](docs/coverage/certifications.md) |",
-                "| Job market | Skills and certifications measured against real postings | [Market coverage](market/README.md) |"]
+                f"| Case studies | {len(cases)} end-to-end incidents | [Case studies](case-studies/README.md) |"]
     with open(os.path.join(ROOT, "tools", "templates", "README.md.tmpl"), encoding="utf-8") as f:
         text = f.read()
     return (text.replace("{{programs_table}}", "\n".join(rows))
@@ -342,7 +338,7 @@ def generate(out):
     write(out, "docs/coverage/certifications.md", render_certs(load("certifications.yaml")))
     write(out, "lab/scenario-catalogue.md", render_scenarios(programs, scenarios))
     write(out, "case-studies/README.md", render_cases(programs, cases))
-    write(out, "README.md", render_readme(programs, roles, jobs, scenarios, cases))
+    write(out, "README.md", render_readme(programs, roles, scenarios, cases))
     return programs
 
 

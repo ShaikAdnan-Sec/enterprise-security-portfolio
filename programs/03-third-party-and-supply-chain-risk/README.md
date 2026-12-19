@@ -91,7 +91,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 |---|---|
 | GV.SC | Cybersecurity Supply Chain Risk Management |
 
-**Job roles evidenced**
+**Related security roles**
 
 GRC Analyst / Manager, Third-Party Risk Analyst
 

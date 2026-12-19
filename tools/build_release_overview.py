@@ -94,7 +94,7 @@ def main():
                ["Security programs", f"{len(programs)}, each with Baseline, Advanced and Leadership deliverables"],
                ["NICE Framework work roles", f"{len(roles)} of {len(roles)} ({direct} direct, {len(roles) - direct} partial)"],
                ["CISSP domains", "8 of 8"],
-               ["Job roles mapped", str(len(jobs))],
+               ["Security roles mapped", str(len(jobs))],
                ["Seeded scenario conditions", f"{len(scenarios)} across four zones"],
                ["End-to-end case studies", str(len(cases))],
                ["Deliverables complete", f"{done} of {total}"]],

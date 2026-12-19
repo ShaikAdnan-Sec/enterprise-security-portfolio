@@ -101,7 +101,7 @@ def main():
                     if any(pattern(a).search(text) for c in certs for a in c["aliases"]))
     L += ["", "## Certifications requested", "",
           f"{with_cert} of {len(postings)} postings ({with_cert * 100 // len(postings)}%) name at least one certification. "
-          "The portfolio demonstrates the skills; certifications are pursued alongside it, timed to the phase that builds the matching skills.", "",
+          "The aligned phase shows where the roadmap covers the skills each certification tests.", "",
           "| Certification | Postings | Share | Aligned phase |", "|---|---|---|---|"]
     L += [f"| {c} | {n} | {n * 100 // len(postings)}% | {ph} |" for c, n, ph in cert_rows]
     L += ["", "## Frequent terms not in the skills taxonomy", "",

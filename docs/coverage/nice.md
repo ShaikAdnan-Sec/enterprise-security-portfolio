@@ -71,6 +71,6 @@ All 42 NICE Framework work roles mapped to the program that holds their primary 
 
 ## Domains outside the NICE Framework
 
-These programs cover work that employers hire for but the NICE Framework does not name as a work role:
+The NICE Framework has no direct work role for the following programs.
 
 - [21 — Fraud and Payment Security](../../programs/21-fraud-and-payment-security/README.md)

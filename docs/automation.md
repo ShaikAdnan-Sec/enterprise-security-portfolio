@@ -7,7 +7,7 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Repository | Catalog-driven docs, generated-file check, link check, secret scanning | `tools/build_catalog.py`, GitHub Actions, lychee, Gitleaks | 0 |
 | Documentation site | Repository published as a searchable site | `tools/build_site.py` and Zensical (the maintained successor to Material for MkDocs), built in strict mode and deployed to GitHub Pages by GitHub Actions | 0 |
 | Dependency currency | Pinned versions of providers, images, packages and actions kept current | Renovate weekly pull requests | 0 |
-| Market coverage | Coverage checked against real job postings at every release | `tools/market_coverage.py` with `catalog/skills.yaml` | 0 |
+| Market coverage | Compare program coverage with published role requirements at each release | `tools/market_coverage.py` with `catalog/skills.yaml` | 0 |
 | Releases | GitHub release and tag published with notes and the one-page overview PDF when a new release folder reaches main | `tools/build_release_overview.py` and the release workflow | 0 |
 | Progress tracking | Program status and README progress derived from each deliverable's status and evidence link | `tools/build_catalog.py` | 0 |
 | Infrastructure | Each zone built and destroyed with one command | Terraform per zone run by [`deploy.py`](../lab/infrastructure/deploy.py) for the foundation, [Packer images](../lab/images/README.md) built through Session Manager, Ansible, GitHub Actions with OIDC to AWS and Azure | 1 |

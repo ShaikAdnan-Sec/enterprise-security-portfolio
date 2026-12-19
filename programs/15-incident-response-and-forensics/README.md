@@ -102,7 +102,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | RS.CO | Incident Response Reporting and Communication |
 | RS.MI | Incident Mitigation |
 
-**Job roles evidenced**
+**Related security roles**
 
 SOC Analyst (L1–L3), Incident Responder / DFIR Analyst
 

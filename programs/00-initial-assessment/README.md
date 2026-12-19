@@ -97,7 +97,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | ID.RA | Risk Assessment |
 | DE.CM | Continuous Monitoring |
 
-**Job roles evidenced**
+**Related security roles**
 
 IT Auditor, Security Consultant, Security Manager / CISO track
 

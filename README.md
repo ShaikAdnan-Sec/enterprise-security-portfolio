@@ -7,13 +7,13 @@
 
 # Enterprise Security Portfolio — Orvessa Financial Group
 
-A complete enterprise security function, built and run end to end on a fictional financial services group: every domain, from first baseline to board report, with evidence for each claim.
+This portfolio follows the security work at Orvessa Financial Group, a fictional financial services company. It traces how teams build the environment, test controls, investigate incidents and report risk to the board.
 
 **Author:** Shaik Adnan
 
 ## What this is
 
-Orvessa Financial Group is a payments, e-wallet and lending company with ~3,400 staff across Malaysia, Singapore and the Netherlands. It has a mature-on-paper corporate estate, a newly acquired subsidiary with almost no controls, a cloud-native consumer app, and an EU subsidiary on a different cloud. The company is fictional; the work is real: infrastructure as code, real attacks, tested detections, investigated incidents, and the documents a security function produces around all of it.
+Orvessa provides payments, e-wallets and loans across Malaysia, Singapore and the Netherlands. Its roughly 3,400 staff work across a group with very different security needs. The corporate network has controls that look stronger on paper than they are in practice. A newly acquired lender has few controls at all. The consumer app runs on AWS, while the European subsidiary runs on Azure. The company is fictional; the systems, tests and evidence are real.
 
 ```mermaid
 graph LR
@@ -24,12 +24,12 @@ graph LR
 
 ## Start here
 
-| You are | Look at |
+| Explore | Where to start |
 |---|---|
-| A recruiter or hiring manager with five minutes | [Case studies](case-studies/README.md) — complete attack, detection and response stories |
-| Hiring for a specific role | [Job role coverage](docs/coverage/job-roles.md) — 30 security job titles and where their evidence is |
-| A technical reviewer | Any [program](#programs), its definition of done, and the evidence behind each deliverable |
-| Interested in how it was built | [Lab architecture](lab/architecture.md), [lab components](lab/README.md), [automation](docs/automation.md) and [technology baseline](docs/technology-baseline.md) |
+| Current work | [Lab components](lab/README.md) show what has been built and tested. The [roadmap](ROADMAP.md) tracks progress and next steps. |
+| Security capabilities | [Programs](#programs) describe the controls, tests and evidence required for each deliverable. |
+| Incident scenarios | [Case studies](case-studies/README.md) outline planned investigations from detection through response and recovery. |
+| Architecture and operations | [Lab architecture](lab/architecture.md), [automation](docs/automation.md) and the [technology baseline](docs/technology-baseline.md) explain how the environment works. |
 
 ## What makes it credible
 
@@ -74,15 +74,12 @@ Every program has Baseline, Advanced and Leadership deliverables and a measurabl
 
 ## Coverage
 
-| Framework | Coverage | Detail |
+| Area | Coverage | Detail |
 |---|---|---|
 | NICE Framework work roles | 42 of 42 (35 direct, 7 partial) | [NICE coverage](docs/coverage/nice.md) |
 | CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |
-| Job roles | 30 common security job titles | [Job role coverage](docs/coverage/job-roles.md) |
 | Seeded conditions | 97 conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |
 | Case studies | 8 end-to-end incidents | [Case studies](case-studies/README.md) |
-| Certifications | 25 certifications aligned to roadmap phases | [Certification alignment](docs/coverage/certifications.md) |
-| Job market | Skills and certifications measured against real postings | [Market coverage](market/README.md) |
 
 ## Progress
 
@@ -100,7 +97,7 @@ Every program has Baseline, Advanced and Leadership deliverables and a measurabl
 | [Automation](docs/automation.md) | Everything automated, from building the company to reporting |
 | [Safety and rules of engagement](docs/safety-and-rules-of-engagement.md) | Limits that keep the lab legal and contained |
 | [Scope and limitations](docs/scope-and-limitations.md) | What a lab can and cannot demonstrate |
-| [Market coverage](market/README.md) | Coverage checked against real job postings |
+| [Industry Alignment](docs/coverage/industry-alignment.md) | Security roles, market research and certification mappings |
 | [Lab architecture](lab/architecture.md) | How Orvessa runs across a laptop, AWS and Azure, with cost controls |
 | [Lab components](lab/README.md) | What has been built so far, from the synthetic datasets to the cloud foundation and machine images, with status |
 | [Scenario design](lab/scenario-design.md) | How weaknesses are seeded, including blind seeding |

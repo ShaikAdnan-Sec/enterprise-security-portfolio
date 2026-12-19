@@ -1,8 +1,8 @@
-# Job Role Coverage
+# Security Role Coverage
 
-Common security job titles and where to find the evidence for each. The first program listed is the main one.
+Each role links to the programs that cover its responsibilities. The primary program appears first.
 
-| Job role | Where to look |
+| Security role | Programs |
 |---|---|
 | SOC Analyst (L1–L3) | [13 — Security Operations and Detection Engineering](../../programs/13-security-operations-and-detection/README.md)<br>[15 — Incident Response and Forensics](../../programs/15-incident-response-and-forensics/README.md)<br>[14 — Threat Intelligence](../../programs/14-threat-intelligence/README.md) |
 | Detection Engineer | [13 — Security Operations and Detection Engineering](../../programs/13-security-operations-and-detection/README.md)<br>[12 — Offensive Security](../../programs/12-offensive-security/README.md)<br>[14 — Threat Intelligence](../../programs/14-threat-intelligence/README.md) |

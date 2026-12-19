@@ -91,7 +91,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.DS | Data Security |
 | ID.AM | Asset Management |
 
-**Job roles evidenced**
+**Related security roles**
 
 Data Security Engineer, Privacy Analyst
 

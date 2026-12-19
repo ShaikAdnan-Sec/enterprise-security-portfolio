@@ -1,6 +1,6 @@
 # Certification Alignment
 
-Certifications that employers name in job postings, matched to the roadmap phase that builds the skills each one tests. The portfolio is the evidence of ability; certifications are taken alongside it when the matching phase is complete. How often each is requested is measured in the [market coverage report](../../market/README.md).
+Each certification is listed alongside the roadmap phase that develops the skills it tests. The [market coverage report](../../market/coverage-report.md) shows how often each certification appears in the sample.
 
 | Phase | Certification |
 |---|---|

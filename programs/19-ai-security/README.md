@@ -91,7 +91,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | ID.RA | Risk Assessment |
 | PR.DS | Data Security |
 
-**Job roles evidenced**
+**Related security roles**
 
 Product Security Engineer, AI Security Engineer
 

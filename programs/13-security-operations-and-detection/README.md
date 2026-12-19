@@ -103,7 +103,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | DE.AE | Adverse Event Analysis |
 | RS.AN | Incident Analysis |
 
-**Job roles evidenced**
+**Related security roles**
 
 SOC Analyst (L1–L3), Detection Engineer, Threat Hunter, Incident Responder / DFIR Analyst, Network Security Engineer, Fraud / Payment Security Analyst, Insider Risk Analyst
 

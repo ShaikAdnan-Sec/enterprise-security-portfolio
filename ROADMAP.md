@@ -6,7 +6,7 @@ Each phase is placed by three tests, applied in this order:
 
 1. **Dependency** — what must exist before the next thing can be built or measured. The company must exist before it can be assessed; logging must exist before detection can be tested; detection must exist before an incident can be detected.
 2. **Risk to Orvessa** — what would hurt the company most if left unaddressed. Visibility, response and identity come before maturity work.
-3. **Market demand** — which skills employers hire for most. Security operations, incident response, identity, cloud, offensive testing, GRC and AI security come first.
+3. **Market demand** — which skills appear most often in the [market coverage report](market/coverage-report.md). Security operations, incident response, identity, cloud, offensive testing, GRC and AI security come first.
 
 Two rules keep the portfolio useful long before it is finished:
 
@@ -44,7 +44,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 
 **Objective:** Define the company, standards, lab, coverage and presentation before building anything.
 
-**Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; NICE, CISSP and job role coverage maps; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
+**Delivered:** company profile and IT environment; catalog and generator with per-deliverable progress tracking; 24 program charters with definitions of done; coverage maps for NICE work roles, CISSP domains and security roles; scenario design and catalogue; case study index; documentation and presentation standard with templates; technology baseline; tooling strategy; automation plan; safety rules; scope and limitations; lab architecture; documentation site build; market coverage tool and skills taxonomy; repository CI; Renovate; security policy; this roadmap.
 
 **Released:** [v0.1](releases/v0.1/README.md) on 2026-12-07. The market scan grew to 120 postings on 2026-12-15 and is repeated at every release.
 
@@ -92,7 +92,7 @@ Estimates assume about 15 hours of work a week and are recalibrated after Phase 
 | 2 | [Activity simulation](lab/activity/README.md) | Done: built, reviewed separately and green in CI | Domain logons wait for Zones A and B; email waits for Microsoft 365 |
 | 3 | [Zone D on Azure](lab/infrastructure/azure/zone-d/README.md#proven-in-azure): first build | Done: built and proven on 2026-12-18 by runs 4 and 5, an independent review handled, and an evidence session with staff, server and contractor sign-ins; switched off by its own workflow | — |
 | 4 | Zone D session switch-off | Done: only a later switch-on that built the zone successfully keeps it on past a session's five hours; one waiting for approval, rejected or failed neither counts nor cancels the running timer, and the off summary says when nothing was removed, all held by offline tests | — |
-| 5 | Zone C and the security account's monitoring platform | Ready to plan: their four AWS accounts exist and the public research is returned | A check of the EC2 and EKS quotas in those accounts |
+| 5 | Zone C and the security account's monitoring platform | Planned on 2026-12-19: OrvessaPay on EKS 1.37 in Malaysia with PostgreSQL, S3, a gateway instance in place of NAT gateways and Elastic Security, about US$0.60 an hour on and under US$3 a month off. The quota check found Malaysia not yet enabled in the member accounts and 5 standard vCPUs in each, where Zone C needs 6 | The owner's approval to enable Malaysia, request 16 vCPUs in the production, staging and security accounts, and the running cost |
 | 6 | Zones A and B, and the AWS machine images | Blocked: their two accounts and shared services do not exist yet | AWS account-limit increase, requested on 2026-12-08 |
 
 ### Phase 2 — Initial assessment (first 90 days)

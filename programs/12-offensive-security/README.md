@@ -94,7 +94,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | ID.RA | Risk Assessment |
 | ID.IM | Improvement |
 
-**Job roles evidenced**
+**Related security roles**
 
 Detection Engineer, Penetration Tester, Red Team Operator, Security Consultant
 

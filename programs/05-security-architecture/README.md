@@ -91,7 +91,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.AA | Identity Management, Authentication, and Access Control |
 | PR.IR | Technology Infrastructure Resilience |
 
-**Job roles evidenced**
+**Related security roles**
 
 Security Engineer (Infrastructure), Network Security Engineer, Cloud Security Engineer, Security Architect
 

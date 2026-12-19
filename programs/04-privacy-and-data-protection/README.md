@@ -92,7 +92,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | GV.PO | Policy |
 | PR.DS | Data Security |
 
-**Job roles evidenced**
+**Related security roles**
 
 Data Security Engineer, GRC Analyst / Manager, Privacy Analyst
 

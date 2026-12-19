@@ -4,7 +4,7 @@
 
 1. **Concepts before products.** Every capability is built so the mechanism is visible: what data it needs, how it decides, how it fails. That knowledge transfers to any vendor.
 2. **Open source where it teaches the mechanism.** Elastic, Zeek, Velociraptor, OpenCTI and similar tools expose how the capability works and cost nothing to run.
-3. **Market-leading products where employers ask for the product itself.** Microsoft Sentinel, Defender XDR, Entra ID and Splunk query skills are requested by name in job postings, so they are used for real, not described.
+3. **Product-specific skills.** Where published requirements name a product, the lab uses it directly. Examples include Microsoft Sentinel, Defender XDR, Entra ID and Splunk.
 4. **Portability is proven, not claimed.** Detections are written once in Sigma and converted to Elastic, Sentinel KQL and Splunk SPL, with tests in all three.
 
 ## Capability map

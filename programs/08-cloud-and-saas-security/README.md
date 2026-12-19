@@ -98,7 +98,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.IR | Technology Infrastructure Resilience |
 | DE.CM | Continuous Monitoring |
 
-**Job roles evidenced**
+**Related security roles**
 
 Cloud Security Engineer, DevSecOps / Application Security Engineer, Security Architect
 

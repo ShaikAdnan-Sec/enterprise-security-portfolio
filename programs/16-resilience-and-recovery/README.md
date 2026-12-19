@@ -92,7 +92,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.IR | Technology Infrastructure Resilience |
 | PR.DS | Data Security |
 
-**Job roles evidenced**
+**Related security roles**
 
 Business Continuity / Resilience Manager
 

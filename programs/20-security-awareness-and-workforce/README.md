@@ -90,7 +90,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.AT | Awareness and Training |
 | GV.RR | Roles, Responsibilities, and Authorities |
 
-**Job roles evidenced**
+**Related security roles**
 
 Security Awareness Lead
 

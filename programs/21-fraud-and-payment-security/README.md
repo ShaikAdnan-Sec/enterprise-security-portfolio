@@ -81,7 +81,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 
 **NICE Framework work roles**
 
-No NICE work role describes this domain directly; it is evidenced through the CSF categories and job roles below.
+NICE has no direct work role for this domain. See the CSF categories and related security roles below.
 
 **NIST CSF 2.0 categories**
 
@@ -91,7 +91,7 @@ No NICE work role describes this domain directly; it is evidenced through the CS
 | DE.CM | Continuous Monitoring |
 | PR.AA | Identity Management, Authentication, and Access Control |
 
-**Job roles evidenced**
+**Related security roles**
 
 Fraud / Payment Security Analyst
 

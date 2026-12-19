@@ -84,7 +84,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.IR | Technology Infrastructure Resilience |
 | DE.CM | Continuous Monitoring |
 
-**Job roles evidenced**
+**Related security roles**
 
 OT Security Engineer
 

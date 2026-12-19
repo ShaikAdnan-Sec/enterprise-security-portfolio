@@ -97,7 +97,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | GV.RR | Roles, Responsibilities, and Authorities |
 | GV.OV | Oversight |
 
-**Job roles evidenced**
+**Related security roles**
 
 Security Manager / CISO track
 

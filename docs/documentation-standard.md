@@ -7,7 +7,7 @@ Every artifact in this repository follows this standard, so any reviewer can fin
 | Path | Contents |
 |---|---|
 | `company/` | Who Orvessa is: profile, organisation, IT environment as documented by IT |
-| `catalog/` | Single source of truth for programs, NICE roles, job roles, scenarios and case studies |
+| `catalog/` | Single source of truth for programs, NICE work roles, security roles, scenarios and case studies |
 | `tools/` | Generators and checks for this repository |
 | `lab/` | How Orvessa is built: architecture, scenario design, infrastructure code |
 | `programs/NN-name/` | One folder per security program |

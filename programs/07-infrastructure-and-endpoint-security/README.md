@@ -100,7 +100,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.IR | Technology Infrastructure Resilience |
 | ID.AM | Asset Management |
 
-**Job roles evidenced**
+**Related security roles**
 
 Vulnerability Management Analyst, Security Engineer (Infrastructure), Network Security Engineer
 

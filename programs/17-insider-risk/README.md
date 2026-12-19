@@ -88,7 +88,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | DE.CM | Continuous Monitoring |
 | DE.AE | Adverse Event Analysis |
 
-**Job roles evidenced**
+**Related security roles**
 
 Insider Risk Analyst
 

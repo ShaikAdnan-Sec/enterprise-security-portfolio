@@ -87,7 +87,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | PR.PS | Platform Security |
 | ID.RA | Risk Assessment |
 
-**Job roles evidenced**
+**Related security roles**
 
 Penetration Tester, Product Security Engineer, Mobile Security Engineer
 

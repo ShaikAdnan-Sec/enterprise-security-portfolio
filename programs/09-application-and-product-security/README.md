@@ -97,7 +97,7 @@ Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 | ID.RA | Risk Assessment |
 | GV.SC | Cybersecurity Supply Chain Risk Management |
 
-**Job roles evidenced**
+**Related security roles**
 
 Penetration Tester, Cloud Security Engineer, DevSecOps / Application Security Engineer, Product Security Engineer, Mobile Security Engineer, AI Security Engineer
 
