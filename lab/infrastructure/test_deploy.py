@@ -250,6 +250,16 @@ def test_terraform_runs_with_the_cache_set(lab):
     assert os.environ["TF_PLUGIN_CACHE_DIR"] == str(lab["tmp"] / "plugin-cache")
 
 
+def test_accounts_waiting_for_the_limit_are_left_out_of_everything(lab):
+    deploy.BACKEND.write_text('bucket = "existing"\n')
+    assert deploy.main(["aws-organization", "--owner-email", "me@example.com", "--alert-email", "me@example.com", "--waiting", "shared-services", "zone-b-sendera"]) == 0
+    applied = [entry for entry in lab["calls"]("terraform") if entry["args"][0] == "apply"][0]
+    assert 'waiting_accounts=["shared-services", "zone-b-sendera"]' in applied["args"]
+    text = (Path(deploy.__file__).parent / "aws" / "organization" / "main.tf").read_text()
+    for resource in ("aws_organizations_account", "aws_account_region", "aws_budgets_budget"):
+        assert re.search(rf'resource "{resource}" "[^"]+" \{{\n  for_each = local\.accounts\n', text)
+
+
 def test_organization_policies_wait_for_the_organization():
     text = (deploy.STACKS["aws-organization"] / "main.tf").read_text()
     blocks = re.findall(r'resource "aws_organizations_policy" "[^"]+" \{.*?\n\}\n', text, re.S)

@@ -101,3 +101,14 @@ variable "accounts" {
     error_message = "Each account zone must be shared, a, b, c or d."
   }
 }
+
+variable "waiting_accounts" {
+  description = "Accounts AWS does not allow yet because the organization is at its account limit. They are left out until the limit is raised."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.waiting_accounts, keys(var.accounts))) == 0
+    error_message = "Each waiting account must be a key of accounts."
+  }
+}

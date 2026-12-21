@@ -169,7 +169,11 @@ def deploy_bootstrap(args):
 
 def deploy_organization(args):
     stack = STACKS["aws-organization"]
-    variables = ["-var", f"owner_email={args.owner_email}", "-var", f"alert_email={args.alert_email}"]
+    variables = [
+        "-var", f"owner_email={args.owner_email}",
+        "-var", f"alert_email={args.alert_email}",
+        "-var", f"waiting_accounts={json.dumps(args.waiting)}",
+    ]
     check_aws()
     run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
     terraform_action(stack, variables, args.plan_only)
@@ -234,6 +238,7 @@ def parse_args(argv):
     organization = sub.add_parser("aws-organization", help="Organizational units, member accounts, guardrails and account budgets")
     organization.add_argument("--owner-email", required=True, help="Mailbox that supports plus addressing")
     organization.add_argument("--alert-email", required=True)
+    organization.add_argument("--waiting", nargs="+", default=[], metavar="ACCOUNT", help="Accounts to leave out until AWS raises the organization's account limit")
 
     seeding = sub.add_parser("aws-seeding", help="Sealed store for the blind seeding seed")
     seeding.add_argument("--auto-approve", action="store_true", help="Apply without asking; used by the seeding workflow")

@@ -86,6 +86,10 @@ resource "aws_organizations_organization" "this" {
   ]
 }
 
+locals {
+  accounts = { for key, account in var.accounts : key => account if !contains(var.waiting_accounts, key) }
+}
+
 resource "aws_iam_organizations_features" "root_access" {
   enabled_features = [
     "RootCredentialsManagement",
@@ -110,7 +114,7 @@ resource "aws_organizations_organizational_unit" "workload" {
 }
 
 resource "aws_organizations_account" "member" {
-  for_each = var.accounts
+  for_each = local.accounts
 
   name                       = "orvessa-${each.key}"
   email                      = "${local.email_local}+orvessa-${each.key}@${local.email_domain}"
@@ -130,7 +134,7 @@ resource "aws_organizations_account" "member" {
 }
 
 resource "aws_account_region" "home" {
-  for_each = var.accounts
+  for_each = local.accounts
 
   account_id  = aws_organizations_account.member[each.key].id
   region_name = var.region
@@ -262,7 +266,7 @@ resource "aws_organizations_policy_attachment" "lab_tags" {
 }
 
 resource "aws_budgets_budget" "account" {
-  for_each = var.accounts
+  for_each = local.accounts
 
   name         = "orvessa-${each.key}-monthly"
   budget_type  = "COST"
