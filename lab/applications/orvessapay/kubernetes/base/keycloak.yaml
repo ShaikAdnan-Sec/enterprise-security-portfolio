@@ -1,0 +1,107 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  labels:
+    app: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      serviceAccountName: keycloak
+      enableServiceLinks: false
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2
+          imagePullPolicy: IfNotPresent
+          args: ["start", "--import-realm"]
+          ports:
+            - containerPort: 8180
+          envFrom:
+            - secretRef:
+                name: keycloak
+          env:
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_USERNAME
+              value: keycloak
+            - name: KC_DB_POOL_MAX_SIZE
+              value: "45"
+            - name: KC_CACHE
+              value: local
+            - name: KC_HTTP_POOL_MAX_THREADS
+              value: "20"
+            - name: KC_HOSTNAME
+              value: https://login.orvessapay.example
+            - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
+              value: "true"
+            - name: KC_PROXY_HEADERS
+              value: xforwarded
+            - name: KC_HTTP_ENABLED
+              value: "true"
+            - name: KC_HTTP_PORT
+              value: "8180"
+            - name: KC_HEALTH_ENABLED
+              value: "true"
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              value: lab-admin
+            - name: MERCHANT_DASHBOARD_ORIGIN
+              value: https://business.orvessapay.example
+            - name: BACK_OFFICE_ORIGIN
+              value: https://backoffice.orvessapay.example:9443
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+            - name: realms
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+        - name: realms
+          configMap:
+            name: realms
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+spec:
+  selector:
+    app: keycloak
+  ports:
+    - port: 8180

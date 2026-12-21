@@ -1,0 +1,48 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: database
+  namespace: orvessapay
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: database
+    spec:
+      serviceAccountName: database
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: database
+          image: postgres:18
+          command: ["bash", "/scripts/init.sh"]
+          envFrom:
+            - secretRef:
+                name: database
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: database-scripts
+        - name: trust
+          configMap:
+            name: trust

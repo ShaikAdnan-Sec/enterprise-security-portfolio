@@ -16,6 +16,10 @@ SECRETS = Path(os.environ.get("SECRETS_DIR", ".lab/secrets"))
 CODE = re.compile(r"\b(\d{6})\b")
 
 
+class PasswordChanged(AssertionError):
+    pass
+
+
 @dataclass
 class Customer:
     customer_id: str
@@ -62,6 +66,8 @@ def login(customer, sim=None, device=None):
     seen = len(inbox(sim))
     started = httpx.post(f"{API}/v1/auth/login", json={"username": customer.username, "password": customer.password},
                          headers=headers(device=device), timeout=30)
+    if started.status_code == 401:
+        raise PasswordChanged(customer.customer_id)
     assert started.status_code == 200, started.text
     code = wait_for_code(sim, seen)
     verified = httpx.post(f"{API}/v1/auth/login/verify", json={"challenge_id": started.json()["challenge_id"], "code": code},

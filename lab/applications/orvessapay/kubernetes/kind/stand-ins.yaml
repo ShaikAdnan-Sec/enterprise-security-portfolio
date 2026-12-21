@@ -1,0 +1,127 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: orvessapay
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: orvessapay
+spec:
+  selector:
+    matchLabels:
+      app: postgres
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          image: postgres:18
+          args: ["-c", "ssl=on", "-c", "ssl_cert_file=/certificate/tls.crt", "-c", "ssl_key_file=/certificate/tls.key", "-c", "hba_file=/configuration/pg_hba.conf"]
+          envFrom:
+            - secretRef:
+                name: postgres
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+            periodSeconds: 3
+          volumeMounts:
+            - name: certificate
+              mountPath: /certificate
+              readOnly: true
+            - name: configuration
+              mountPath: /configuration
+              readOnly: true
+            - name: configuration
+              mountPath: /docker-entrypoint-initdb.d/master.sql
+              subPath: master.sql
+              readOnly: true
+      volumes:
+        - name: certificate
+          secret:
+            secretName: postgres-certificate
+            defaultMode: 0640
+        - name: configuration
+          configMap:
+            name: postgres
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres
+  namespace: orvessapay
+data:
+  pg_hba.conf: |
+    local all all trust
+    hostssl all all all scram-sha-256
+  master.sql: |
+    \getenv password MASTER_PASSWORD
+    CREATE ROLE orvessapay_master LOGIN CREATEDB CREATEROLE PASSWORD :'password';
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3
+  namespace: orvessapay
+spec:
+  selector:
+    app: s3
+  ports:
+    - port: 5000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3
+  namespace: orvessapay
+spec:
+  selector:
+    matchLabels:
+      app: s3
+  template:
+    metadata:
+      labels:
+        app: s3
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: s3
+          image: motoserver/moto:5.2.7
+          env:
+            - name: MOTO_PORT
+              value: "5000"
+          readinessProbe:
+            tcpSocket:
+              port: 5000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: stand-ins
+  namespace: orvessapay
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [postgres, s3]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}

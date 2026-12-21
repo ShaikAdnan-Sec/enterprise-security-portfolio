@@ -138,3 +138,132 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay
+    env:
+      KIND_VERSION: "0.33.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install pytest==9.2.0 PyYAML==6.0.5
+      - name: Offline tests of the manifests and the deployment
+        run: python -m pytest -q kubernetes
+      - name: Install kind and check it against its published checksum
+        run: |
+          cd "$RUNNER_TEMP"
+          for file in kind-linux-amd64 kind-linux-amd64.sha256sum; do
+            curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v$KIND_VERSION/$file"
+          done
+          sha256sum --check kind-linux-amd64.sha256sum
+          sudo install kind-linux-amd64 /usr/local/bin/kind
+      - name: Build the images
+        run: python scripts/new-env.py && docker compose --profile tools build --quiet && rm .env
+      - name: Start a cluster on the Kubernetes version of Zone C
+        run: |
+          kind create cluster --config kubernetes/kind/cluster.yaml --wait 120s
+          for image in $(docker images --format '{{.Repository}}' | grep '^orvessapay-'); do kind load docker-image --name orvessapay "$image:latest"; docker rmi --force "$image:latest" >/dev/null; done
+      - name: Start OrvessaPay without the variant and check that it is absent
+        run: |
+          python kubernetes/deploy.py up
+          test "$(kubectl auth can-i '*' '*' --as system:serviceaccount:orvessapay:merchant-api || true)" = no
+          kubectl exec --namespace orvessapay deployment/merchant-api -- test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token
+      - name: Start it again with the variant, which keeps the databases and secrets
+        run: |
+          echo '{"enabled": ["SC-33"]}' > "$RUNNER_TEMP/selection.json"
+          python kubernetes/deploy.py up --variants "$RUNNER_TEMP/selection.json"
+          kubectl rollout restart --namespace orvessapay deployment/merchant-api
+          kubectl rollout status --namespace orvessapay deployment/merchant-api --timeout 180s
+          test "$(kubectl auth can-i '*' '*' --as system:serviceaccount:orvessapay:merchant-api)" = yes
+          kubectl exec --namespace orvessapay deployment/merchant-api -- test -s /var/run/secrets/kubernetes.io/serviceaccount/token
+      - name: Load the synthetic population
+        run: python kubernetes/deploy.py load
+      - name: Run the end-to-end, ledger and seeded-condition tests
+        run: python kubernetes/deploy.py test tests
+      - name: Run the browser tests over HTTPS
+        run: python kubernetes/deploy.py test browser-tests
+      - name: The gateway answers a load balancer, which names no host in its handshake
+        run: |
+          test "$(curl -ks -H 'Host: api.orvessapay.example' https://127.0.0.1:30443/healthz)" = ok
+          test "$(curl -ks -o /dev/null -w '%{http_code}' -H 'Host: login.orvessapay.example' https://127.0.0.1:30443/admin/)" = 404
+      - name: What the cluster says on failure
+        if: failure()
+        run: |
+          kubectl get pods --all-namespaces
+          for app in $(kubectl get deployments --namespace orvessapay --output name); do echo "== $app"; kubectl logs --namespace orvessapay "$app" --tail 40; done
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, go, simulator-and-loader, web, end-to-end, kubernetes]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: orvessapay-images-${{ matrix.service }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    strategy:
+      matrix:
+        include:
+          - { service: identity, context: lab/applications/orvessapay/services/identity }
+          - { service: wallet-api, context: lab/applications/orvessapay/services/wallet-api }
+          - { service: kyc, context: lab/applications/orvessapay/services/kyc }
+          - { service: notifications, context: lab/applications/orvessapay/services/notifications }
+          - { service: ledger, context: lab/applications/orvessapay/services/go, arguments: SERVICE=ledger }
+          - { service: promotions, context: lab/applications/orvessapay/services/go, arguments: SERVICE=promotions }
+          - { service: merchant-api, context: lab/applications/orvessapay/services/go, arguments: SERVICE=merchant-api }
+          - { service: telco-sim, context: lab/applications/orvessapay/telco-sim }
+          - { service: merchant-dashboard, context: lab/applications/orvessapay/web, arguments: APP=merchant-dashboard }
+          - { service: back-office, context: lab/applications/orvessapay/web, arguments: APP=back-office }
+          - { service: loader, context: lab, file: lab/applications/orvessapay/loader/Dockerfile }
+          - { service: tests, context: lab/applications/orvessapay/tests }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: name
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/orvessapay"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          git fetch --quiet origin main
+          newer="$(git log --format=%h "$GITHUB_SHA..origin/main" -- lab/applications/orvessapay lab/population lab/customers .github/workflows/orvessapay.yml)"
+          {
+            echo "tags<<END"
+            echo "$image:${{ matrix.service }}-$GITHUB_SHA"
+            if [ -z "$newer" ]; then echo "$image:${{ matrix.service }}"; fi
+            echo "END"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and publish with a bill of materials
+        id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file || format('{0}/Dockerfile', matrix.context) }}
+          build-args: ${{ matrix.arguments }}
+          platforms: linux/amd64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.name.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Sign where the image came from
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

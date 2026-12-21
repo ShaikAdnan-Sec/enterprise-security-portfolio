@@ -43,6 +43,14 @@ SECRETS = [
 ]
 
 
+def values(scale):
+    return {name: secrets.token_urlsafe(24) for name in SECRETS} | {
+        "TOKEN_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
+        "LOADER_SEED": str(secrets.randbelow(2**31 - 1) + 1),
+        "DATA_SCALE": scale,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate the per-build secrets for the local OrvessaPay stack")
     parser.add_argument("--force", action="store_true", help="replace an existing .env, which also needs fresh volumes")
@@ -51,11 +59,7 @@ def main():
     if TARGET.exists() and not args.force:
         print(f"{TARGET} already exists; keep it, or run with --force after 'docker compose down -v'")
         return 1
-    lines = [f"{name}={secrets.token_urlsafe(24)}" for name in SECRETS]
-    lines.append(f"TOKEN_ENCRYPTION_KEY={base64.b64encode(secrets.token_bytes(32)).decode()}")
-    lines.append(f"LOADER_SEED={secrets.randbelow(2**31 - 1) + 1}")
-    lines.append(f"DATA_SCALE={args.scale}")
-    TARGET.write_text("\n".join(lines) + "\n")
+    TARGET.write_text("".join(f"{name}={value}\n" for name, value in values(args.scale).items()))
     os.chmod(TARGET, 0o600)
     print(f"wrote {TARGET}")
     return 0

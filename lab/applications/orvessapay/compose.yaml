@@ -66,6 +66,8 @@ services:
       IDENTITY_CLIENT_SECRET: ${IDENTITY_CLIENT_SECRET}
       MERCHANT_DASHBOARD_CLIENT_SECRET: ${MERCHANT_DASHBOARD_CLIENT_SECRET}
       BACK_OFFICE_CLIENT_SECRET: ${BACK_OFFICE_CLIENT_SECRET}
+      MERCHANT_DASHBOARD_ORIGIN: http://gateway:8082
+      BACK_OFFICE_ORIGIN: http://gateway:8083
     ports:
       - "127.0.0.1:8180:8180"
     volumes:
@@ -317,6 +319,8 @@ services:
       TELCO_URL: http://telco-sim:8000
       KYC_URL: http://kyc:8000
       KYC_TOKEN_COMPLIANCE: ${KYC_TOKEN_COMPLIANCE}
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN_OFFICE: ${LEDGER_TOKEN_OFFICE}
       SECRETS_DIR: /secrets
     volumes:
       - lab-secrets:/secrets:ro

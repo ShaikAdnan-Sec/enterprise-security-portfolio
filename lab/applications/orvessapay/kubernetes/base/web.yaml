@@ -1,0 +1,176 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: merchant-dashboard
+  labels:
+    app: merchant-dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: merchant-dashboard
+  template:
+    metadata:
+      labels:
+        app: merchant-dashboard
+    spec:
+      serviceAccountName: merchant-dashboard
+      enableServiceLinks: false
+      hostAliases:
+        - ip: 10.96.80.80
+          hostnames: [login.orvessapay.example]
+      containers:
+        - name: merchant-dashboard
+          image: orvessapay-merchant-dashboard:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: merchant-dashboard
+          env:
+            - name: OIDC_ISSUER
+              value: https://login.orvessapay.example/realms/orvessapay-merchants
+            - name: OIDC_CLIENT_ID
+              value: merchant-dashboard
+            - name: MERCHANT_API_URL
+              value: http://merchant-api:8000
+            - name: PUBLIC_ORIGIN
+              value: https://business.orvessapay.example
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/orvessapay/lab-ca.pem
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: merchant-dashboard
+spec:
+  selector:
+    app: merchant-dashboard
+  ports:
+    - port: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: back-office
+  labels:
+    app: back-office
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: back-office
+  template:
+    metadata:
+      labels:
+        app: back-office
+    spec:
+      serviceAccountName: back-office
+      enableServiceLinks: false
+      hostAliases:
+        - ip: 10.96.80.80
+          hostnames: [login.orvessapay.example]
+      containers:
+        - name: back-office
+          image: orvessapay-back-office:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - secretRef:
+                name: back-office
+          env:
+            - name: OIDC_ISSUER
+              value: https://login.orvessapay.example/realms/orvessa-staff
+            - name: OIDC_CLIENT_ID
+              value: back-office
+            - name: WALLET_API_URL
+              value: http://wallet-api:8000
+            - name: LEDGER_URL
+              value: http://ledger:8000
+            - name: KYC_URL
+              value: http://kyc:8000
+            - name: IDENTITY_URL
+              value: http://identity:8000
+            - name: PUBLIC_ORIGIN
+              value: https://backoffice.orvessapay.example:9443
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/orvessapay/lab-ca.pem
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: back-office
+spec:
+  selector:
+    app: back-office
+  ports:
+    - port: 3000

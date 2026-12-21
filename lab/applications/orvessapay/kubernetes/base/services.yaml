@@ -1,0 +1,567 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notifications
+  labels:
+    app: notifications
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notifications
+  template:
+    metadata:
+      labels:
+        app: notifications
+    spec:
+      serviceAccountName: notifications
+      enableServiceLinks: false
+      containers:
+        - name: notifications
+          image: orvessapay-notifications:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: notifications
+          env:
+            - name: TELCO_URL
+              value: http://telco-sim:8000
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notifications
+spec:
+  selector:
+    app: notifications
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity
+  labels:
+    app: identity
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity
+  template:
+    metadata:
+      labels:
+        app: identity
+    spec:
+      serviceAccountName: identity
+      enableServiceLinks: false
+      containers:
+        - name: identity
+          image: orvessapay-identity:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: identity
+          env:
+            - name: KEYCLOAK_URL
+              value: http://keycloak:8180
+            - name: KEYCLOAK_CLIENT_ID
+              value: identity-service
+            - name: NOTIFICATIONS_URL
+              value: http://notifications:8000
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity
+spec:
+  selector:
+    app: identity
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  labels:
+    app: ledger
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ledger
+  template:
+    metadata:
+      labels:
+        app: ledger
+    spec:
+      serviceAccountName: ledger
+      enableServiceLinks: false
+      containers:
+        - name: ledger
+          image: orvessapay-ledger:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: ledger
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger
+spec:
+  selector:
+    app: ledger
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: promotions
+  labels:
+    app: promotions
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: promotions
+  template:
+    metadata:
+      labels:
+        app: promotions
+    spec:
+      serviceAccountName: promotions
+      enableServiceLinks: false
+      containers:
+        - name: promotions
+          image: orvessapay-promotions:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: promotions
+          env:
+            - name: LEDGER_URL
+              value: http://ledger:8000
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: promotions
+spec:
+  selector:
+    app: promotions
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: merchant-api
+  labels:
+    app: merchant-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: merchant-api
+  template:
+    metadata:
+      labels:
+        app: merchant-api
+    spec:
+      serviceAccountName: merchant-api
+      enableServiceLinks: false
+      containers:
+        - name: merchant-api
+          image: orvessapay-merchant-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: merchant-api
+          env:
+            - name: LEDGER_URL
+              value: http://ledger:8000
+            - name: WEBHOOK_ALLOWED_HOSTS
+              value: tests
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: merchant-api
+spec:
+  selector:
+    app: merchant-api
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wallet-api
+  labels:
+    app: wallet-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wallet-api
+  template:
+    metadata:
+      labels:
+        app: wallet-api
+    spec:
+      serviceAccountName: wallet-api
+      enableServiceLinks: false
+      containers:
+        - name: wallet-api
+          image: orvessapay-wallet-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: wallet-api
+          env:
+            - name: JWKS_URL
+              value: http://keycloak:8180/realms/orvessapay/protocol/openid-connect/certs
+            - name: TOKEN_ISSUER
+              value: https://login.orvessapay.example/realms/orvessapay
+            - name: TOKEN_AUDIENCE
+              value: orvessapay-api
+            - name: LEDGER_URL
+              value: http://ledger:8000
+            - name: PROMOTIONS_URL
+              value: http://promotions:8000
+            - name: MERCHANT_API_URL
+              value: http://merchant-api:8000
+            - name: NOTIFICATIONS_URL
+              value: http://notifications:8000
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wallet-api
+spec:
+  selector:
+    app: wallet-api
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kyc
+  labels:
+    app: kyc
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kyc
+  template:
+    metadata:
+      labels:
+        app: kyc
+    spec:
+      serviceAccountName: kyc
+      enableServiceLinks: false
+      containers:
+        - name: kyc
+          image: orvessapay-kyc:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: kyc
+            - configMapRef:
+                name: documents
+          env:
+            - name: JWKS_URL
+              value: http://keycloak:8180/realms/orvessapay/protocol/openid-connect/certs
+            - name: TOKEN_ISSUER
+              value: https://login.orvessapay.example/realms/orvessapay
+            - name: TOKEN_AUDIENCE
+              value: orvessapay-api
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kyc
+spec:
+  selector:
+    app: kyc
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telco-sim
+  labels:
+    app: telco-sim
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: telco-sim
+  template:
+    metadata:
+      labels:
+        app: telco-sim
+    spec:
+      serviceAccountName: telco-sim
+      enableServiceLinks: false
+      containers:
+        - name: telco-sim
+          image: orvessapay-telco-sim:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: telco-sim
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telco-sim
+spec:
+  selector:
+    app: telco-sim
+  ports:
+    - port: 8000

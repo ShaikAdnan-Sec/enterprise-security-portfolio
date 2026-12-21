@@ -1,0 +1,71 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loader
+  namespace: orvessapay
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: loader
+    spec:
+      serviceAccountName: loader
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: loader
+          image: orvessapay-loader:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: loader
+            - configMapRef:
+                name: documents
+          env:
+            - name: KEYCLOAK_URL
+              value: http://keycloak:8180
+            - name: KC_ADMIN_USERNAME
+              value: lab-admin
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /secrets
+            - name: data
+              mountPath: /data
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      containers:
+        - name: hold
+          image: orvessapay-loader:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-c", "import time; time.sleep(600)"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: secrets
+          emptyDir:
+            medium: Memory
+        - name: data
+          emptyDir: {}
+        - name: trust
+          configMap:
+            name: trust

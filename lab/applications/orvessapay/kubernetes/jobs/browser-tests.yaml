@@ -1,0 +1,79 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: browser-tests
+  namespace: orvessapay
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app: tests
+    spec:
+      serviceAccountName: tests
+      enableServiceLinks: false
+      restartPolicy: Never
+      hostAliases:
+        - ip: 10.96.80.80
+          hostnames: [api.orvessapay.example, merchants.orvessapay.example, business.orvessapay.example, login.orvessapay.example]
+        - ip: 10.96.80.81
+          hostnames: [backoffice.orvessapay.example]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: browser-tests
+          image: orvessapay-browser-tests:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: tests
+          env:
+            - name: ORVESSAPAY_API_URL
+              value: https://api.orvessapay.example
+            - name: TELCO_URL
+              value: http://telco-sim:8000
+            - name: SECRETS_DIR
+              value: /secrets
+            - name: HOME
+              value: /tmp
+            - name: MERCHANT_WEB_URL
+              value: https://business.orvessapay.example
+            - name: BACK_OFFICE_URL
+              value: https://backoffice.orvessapay.example:9443
+            - name: NODE_EXTRA_CA_CERTS
+              value: /etc/orvessapay/lab-ca.pem
+            - name: ACCEPT_LAB_CERTIFICATE
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+            - name: out
+              mountPath: /e2e/out
+            - name: memory
+              mountPath: /dev/shm
+      volumes:
+        - name: secrets
+          secret:
+            secretName: lab-credentials
+        - name: out
+          emptyDir: {}
+        - name: memory
+          emptyDir:
+            medium: Memory
+        - name: trust
+          configMap:
+            name: trust

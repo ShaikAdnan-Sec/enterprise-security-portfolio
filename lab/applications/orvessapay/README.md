@@ -1,9 +1,9 @@
 # OrvessaPay Platform
 
 !!! abstract "What this demonstrates"
-    - **Skills:** microservice backend engineering in Python and Go, TypeScript and React web front ends behind a backend-for-frontend, OAuth2/OIDC with Keycloak (authorisation code with PKCE, TOTP multi-factor), double-entry ledger design, idempotent payment APIs, container orchestration, deliberate-vulnerability engineering with regression tests
+    - **Skills:** microservice backend engineering in Python and Go, TypeScript and React web front ends behind a backend-for-frontend, OAuth2/OIDC with Keycloak (authorisation code with PKCE, TOTP multi-factor), double-entry ledger design, idempotent payment APIs, container orchestration with Kubernetes, deliberate-vulnerability engineering with regression tests
     - **Standards:** OWASP API Security Top 10 (BOLA, unrestricted resource consumption), OWASP Top 10:2025 (injection), OWASP ASVS 5.0, IETF OAuth 2.0 for Browser-Based Applications, PCI DSS 4.0.1 tokenisation and card-data isolation, MITRE ATT&CK T1190, T1110.004, T1451
-    - **Evidence:** [services](services/), [web front ends](web/), [compose file](compose.yaml), [end-to-end tests](tests/test_platform.py), [browser tests](web/e2e/tests/), [Keycloak realm](keycloak/orvessapay-realm.json), [loader](loader/load.py)
+    - **Evidence:** [services](services/), [web front ends](web/), [compose file](compose.yaml), [Kubernetes manifests](kubernetes/base/services.yaml), [end-to-end tests](tests/test_platform.py), [browser tests](web/e2e/tests/), [Keycloak realm](keycloak/orvessapay-realm.json), [loader](loader/load.py)
 
 OrvessaPay is Zone C of the lab: the cloud-native digital wallet described in the [IT environment](../../../company/it-environment.md). This is its platform, built as the real thing a security team would defend — an API gateway, OIDC authentication, seven services each owning its own database, a double-entry ledger, and the two web applications merchants and staff use — with the catalogued weaknesses built in on purpose and held in place by tests.
 
@@ -43,6 +43,31 @@ Generated customer logins are written to a `lab-secrets` volume (`customer-crede
 
 To stop and wipe everything, including the databases: `docker compose down -v`.
 
+## On Kubernetes
+
+[Zone C](../../infrastructure/aws/zone-c/README.md) runs the platform on Amazon EKS. The same manifests run on a local [kind](https://kind.sigs.k8s.io/) cluster of the same Kubernetes version, where CI runs every end-to-end and browser test before anything is built in AWS.
+
+```
+docker compose --profile tools build
+kind create cluster --config kubernetes/kind/cluster.yaml
+for image in $(docker images --format '{{.Repository}}' | grep '^orvessapay-'); do kind load docker-image --name orvessapay "$image:latest"; done
+python kubernetes/deploy.py up
+python kubernetes/deploy.py load
+python kubernetes/deploy.py test tests
+```
+
+[deploy.py](kubernetes/deploy.py) generates the secrets of the build and gives each service only its own, creates the databases, starts the services and runs the tests as jobs inside the cluster. A test keeps every workload's settings equal to those in the Compose file.
+
+| Difference from Compose | Reason |
+|---|---|
+| The gateway serves everything over HTTPS under `orvessapay.example` names | It sits behind a public load balancer in AWS |
+| The back office has its own port, which the load balancer does not reach, and Keycloak's administration console and master realm are not published | Neither belongs on the internet |
+| Network policies refuse every connection between services that is not named | Compose has one flat network |
+| Services reach PostgreSQL over TLS and verify its certificate and name | RDS refuses unencrypted connections |
+| On the local cluster PostgreSQL runs in a pod and object storage is the same stand-in Compose uses | RDS and S3 exist only in AWS |
+
+SC-33 is applied by `deploy.py` when the sealed draw selects it, never in a manifest; CI tests both outcomes.
+
 ## Loaded data
 
 The loader reuses the [customer and transaction generator](../../customers/) and replays its 90-day history into the ledger as opening balances followed by every money movement, so balances, limits and histories are consistent on day one. Keycloak is populated with one user per customer, one owner per merchant, and the 635 active Customer Support, Fraud Operations and Compliance employees from the [synthetic workforce](../../population/), whose roles follow their department and title: support agents (interns included), support leads, fraud analysts and KYC reviewers. Each merchant starts with a payout bank account recorded at onboarding. Every wallet's entries reconcile to its balance before the loader reports success.
@@ -76,4 +101,6 @@ Outside the seeded conditions the backend follows current practice, so the only 
 | Per service | Unit and database-backed tests for each service, run against PostgreSQL 18 in [CI](../../../.github/workflows/orvessapay.yml) |
 | Web | Type checking, server tests for sign-in, session handling, cross-origin refusal, role checks and attribution, and production builds of both web applications |
 | End to end | The whole platform is built and started with Compose, loaded, and exercised through the gateway: login with a real SMS code, transfers, cashback, a merchant payment with a verified signed webhook and refund, KYC upload and isolation, and proof that internal routes are not published and that the seeded conditions are present |
+| Ledger proof | [One merchant payment](tests/test_ledger_proof.py) is followed from the request through both ledger entries and both balances to a reconciliation of every wallet |
+| Kubernetes | [Offline tests](kubernetes/test_kubernetes.py) of the manifests, then the end-to-end, ledger and browser tests on a local cluster over HTTPS |
 | Browser | Playwright drives Chromium through real Keycloak sign-ins with authenticator codes: a merchant takes a payment and refunds it, a support agent works a customer, a fraud analyst freezes and unfreezes a wallet, a KYC reviewer clears a document, and SC-87, SC-88 and SC-89 are exploited through the interface; screenshots are kept as CI artifacts |
