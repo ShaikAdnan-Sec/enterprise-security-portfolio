@@ -1,0 +1,45 @@
+#cloud-config
+write_files:
+%{ for name, content in files ~}
+  - path: /opt/monitoring/${name}
+    encoding: b64
+    content: ${base64encode(content)}
+%{ endfor ~}
+  - path: /etc/sysctl.d/90-elasticsearch.conf
+    content: |
+      vm.max_map_count = 1048576
+  - path: /opt/monitoring/start.sh
+    permissions: "0700"
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      umask 077
+      cd /opt/monitoring
+      setting() { aws ssm get-parameter --region ${region} --name "/orvessa-monitoring/$1" --with-decryption --query Parameter.Value --output text; }
+      mkdir -p certificates
+      setting authority > certificates/ca.pem
+      setting certificate > certificates/tls.crt
+      setting certificate-key > certificates/tls.key
+      chown -R 1000:0 certificates
+      chmod 0750 certificates
+      chmod 0640 certificates/*
+      {
+        echo "ELASTIC_PASSWORD=$(setting elastic-password)"
+        echo "KIBANA_PASSWORD=$(setting kibana-password)"
+        echo "KIBANA_KEY=$(setting kibana-key)"
+        echo "SHIPPER_PASSWORD=$(setting shipper-password)"
+        echo "CERTIFICATES=/opt/monitoring/certificates"
+%{ for name, url in queues ~}
+        echo "${upper(name)}_QUEUE=${url}"
+%{ endfor ~}
+        echo "CLUSTER_LOG_GROUP=${log_group}"
+        echo "READER_ROLE=${reader_role}"
+      } > .env
+      docker compose --profile aws up --detach
+packages: [docker.io, docker-compose-v2]
+snap:
+  commands:
+    - snap install aws-cli --classic
+runcmd:
+  - sysctl --system
+  - PATH=$PATH:/snap/bin /opt/monitoring/start.sh

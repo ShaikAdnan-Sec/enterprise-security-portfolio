@@ -114,14 +114,14 @@ def test_closing_access_after_a_failed_build_never_builds_the_rest(runs, tmp_pat
     variables.write_text(json.dumps({"allowlist": ["8.8.8.8/32"], "runner": []}))
     assert switch.main(["lock-down", "--variables", str(variables)]) == 0
     targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
-    assert targets == {"aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"} | ({"aws_eks_cluster.production"} if cluster else set())
+    assert targets == {"aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"} | ({"aws_eks_cluster.production"} if cluster else set())
 
 
 def test_closing_access_covers_everything_that_names_the_build_machine():
-    using = {name for path in ZONE_C.glob("*.tf") for name in re.findall(r"local\.reachable|var\.runner", text_of(path)) if path.name not in ("main.tf", "network.tf", "variables.tf", "storage.tf", "running.tf")}
+    using = {name for path in ZONE_C.glob("*.tf") for name in re.findall(r"local\.reachable|var\.runner", text_of(path)) if path.name not in ("main.tf", "network.tf", "variables.tf", "storage.tf", "running.tf", "monitoring.tf")}
     assert not using
     assert text_of(ZONE_C / "network.tf").count("= local.reachable") == 1 and text_of(ZONE_C / "storage.tf").count("= local.reachable") == 1
-    assert text_of(ZONE_C / "running.tf").count("= local.reachable") == 1
+    assert text_of(ZONE_C / "running.tf").count("= local.reachable") == 1 and text_of(ZONE_C / "monitoring.tf").count("= local.reachable") == 1
 
 
 def test_access_is_not_closed_with_variables_that_still_name_the_build_machine(runs, tmp_path):
@@ -280,6 +280,12 @@ def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
     bootstrap = text_of(HERE / "aws" / "bootstrap" / "main.tf")
     assert 'zone_c_state  = "aws/zone-c.tfstate"' in bootstrap and "local.zone_c_state]" in bootstrap
     assert f'key = "{switch.STATE}"' in text_of(ZONE_C / "versions.tf")
+
+
+def test_the_build_waits_for_every_log_source_the_platform_collects():
+    collected = set(re.findall(r"dataset: ([\w.]+)", text_of(REPOSITORY / "lab" / "monitoring" / "collector.yaml") + text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "kubernetes" / "monitoring" / "agent.yaml")))
+    command = next(step["run"] for step in steps() if "lab/monitoring/check.py" in step.get("run", ""))
+    assert collected == set(re.findall(r"(?:aws|kubernetes)\.\w+", command)) and len(collected) == 5
 
 
 def test_a_build_and_a_switch_off_use_different_identities():

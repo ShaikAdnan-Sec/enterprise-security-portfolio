@@ -102,7 +102,7 @@ graph LR
 | RDS, S3, support assistant | Zone C | db.t4g.micro, S3, hosted model API | Same as EKS |
 | Merchant dashboard and staff back-office console (TypeScript) | Zone C | Served from EKS | Application security, fraud and insider risk phases |
 | Fraud and finance analytics on BigQuery | Google Cloud | BigQuery within the free tier | Fraud, data security and cloud phases |
-| Elastic Security | Security account | t3.xlarge | Whenever any AWS zone runs |
+| [Elastic Security](monitoring/README.md) | Security account | t3.xlarge | Whenever any AWS zone runs |
 | OpenCTI, DefectDojo, Shuffle, DFIR-IRIS | Security account | t3.large, started per phase | Phases that use them |
 | WireGuard gateway | Shared services | t4g.nano | Whenever the laptop connects |
 | [Zone D](infrastructure/azure/zone-d/README.md) platform and Sentinel | Azure Sweden Central | Azure SQL serverless within the free offer, storage, Key Vault, Sentinel with an ingestion cap | Kept; under US$1 a month |

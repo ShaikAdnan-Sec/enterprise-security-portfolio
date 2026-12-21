@@ -1,0 +1,107 @@
+name: orvessa-monitoring
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
+    restart: unless-stopped
+    environment:
+      node.name: siem
+      cluster.name: orvessa-monitoring
+      discovery.type: single-node
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?}
+      ES_JAVA_OPTS: -Xms${ELASTIC_HEAP:-4g} -Xmx${ELASTIC_HEAP:-4g}
+      xpack.license.self_generated.type: basic
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.certificate: certificates/tls.crt
+      xpack.security.http.ssl.key: certificates/tls.key
+      xpack.security.http.ssl.certificate_authorities: certificates/ca.pem
+      xpack.security.transport.ssl.enabled: "true"
+      xpack.security.transport.ssl.verification_mode: certificate
+      xpack.security.transport.ssl.certificate: certificates/tls.crt
+      xpack.security.transport.ssl.key: certificates/tls.key
+      xpack.security.transport.ssl.certificate_authorities: certificates/ca.pem
+      action.destructive_requires_name: "true"
+    ulimits:
+      memlock: -1
+      nofile: 65535
+    volumes:
+      - data:/usr/share/elasticsearch/data
+      - ${CERTIFICATES:-./.lab/certificates}:/usr/share/elasticsearch/config/certificates:ro
+    ports:
+      - "9200:9200"
+    networks:
+      default:
+        aliases: [siem.orvessa.example]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf --cacert config/certificates/ca.pem --resolve siem.orvessa.example:9200:127.0.0.1 -u elastic:$$ELASTIC_PASSWORD https://siem.orvessa.example:9200/_cluster/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.6.0@sha256:af6b869f3145a0f58406a780a6a212e50f54ab52f7eee94b402790d45858cb17
+    restart: "no"
+    entrypoint: ["bash", "/setup/setup.sh"]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
+      KIBANA_PASSWORD: ${KIBANA_PASSWORD:?}
+      SHIPPER_PASSWORD: ${SHIPPER_PASSWORD:?}
+    volumes:
+      - ./setup.sh:/setup/setup.sh:ro
+      - ${CERTIFICATES:-./.lab/certificates}:/certificates:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.6.0@sha256:3f5058edf5156bd99aa0c0fb0dac50a662f46e87b56fbbc64a98aa4b21a1e3d4
+    restart: unless-stopped
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "5601"
+      SERVER_PUBLICBASEURL: https://siem.orvessa.example
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: /certificates/tls.crt
+      SERVER_SSL_KEY: /certificates/tls.key
+      ELASTICSEARCH_HOSTS: https://siem.orvessa.example:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: /certificates/ca.pem
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_KEY:?}
+      XPACK_SECURITY_ENCRYPTIONKEY: ${KIBANA_KEY}
+      XPACK_REPORTING_ENCRYPTIONKEY: ${KIBANA_KEY}
+      TELEMETRY_OPTIN: "false"
+    volumes:
+      - ${CERTIFICATES:-./.lab/certificates}:/certificates:ro
+    ports:
+      - "${KIBANA_PORT:-443}:5601"
+    networks:
+      default:
+        aliases: [kibana.orvessa.example]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  collector:
+    image: docker.elastic.co/elastic-agent/elastic-agent:9.6.0@sha256:63eacc3f72d19883303190f4d9749984ea27b80e806d36a26143f7381d6b4d79
+    restart: unless-stopped
+    profiles: [aws]
+    command: ["-c", "/configuration/collector.yaml", "-e"]
+    user: root
+    environment:
+      SHIPPER_PASSWORD: ${SHIPPER_PASSWORD}
+      TRAIL_QUEUE: ${TRAIL_QUEUE:-}
+      FLOW_QUEUE: ${FLOW_QUEUE:-}
+      BALANCER_QUEUE: ${BALANCER_QUEUE:-}
+      CLUSTER_LOG_GROUP: ${CLUSTER_LOG_GROUP:-}
+      READER_ROLE: ${READER_ROLE:-}
+    volumes:
+      - ./collector.yaml:/configuration/collector.yaml:ro
+      - ${CERTIFICATES:-./.lab/certificates}:/certificates:ro
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+volumes:
+  data:

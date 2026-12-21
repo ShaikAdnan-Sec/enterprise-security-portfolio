@@ -23,7 +23,7 @@ LOCK_MINUTES = 185
 OFF_MINUTES = 50
 HOURLY = "running.tf"
 CLUSTER = "aws_eks_cluster.production"
-NAMES_THE_RUNNER = ("aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc")
+NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
@@ -192,6 +192,12 @@ def settings(out, images):
         "images": {f"orvessapay-{name}:latest": image for name, image in pinned.items()},
     })
     print("Settings for the cluster written")
+
+
+def monitoring(out):
+    built = outputs()
+    private_file(out, {**built["monitoring"], "authority": built["authority"]})
+    print("Settings for the log shippers written")
 
 
 def cluster_access(out):
@@ -374,6 +380,8 @@ def main(argv=None):
     describe = sub.add_parser("settings", help="Write what the cluster deployment needs to know, secrets included, to a private file")
     describe.add_argument("--images", required=True)
     describe.add_argument("--out", required=True)
+    shipping = sub.add_parser("monitoring", help="Write the address and passwords of Elastic Security to a private file")
+    shipping.add_argument("--out", required=True)
     access = sub.add_parser("cluster-access", help="Write a kubeconfig for the build role")
     access.add_argument("--out", required=True)
     waiting = sub.add_parser("wait", help="Before switching on or off, let the opposite workflow finish what it is doing")
@@ -394,6 +402,8 @@ def main(argv=None):
             save_state()
         elif args.command == "settings":
             settings(args.out, args.images)
+        elif args.command == "monitoring":
+            monitoring(args.out)
         elif args.command == "cluster-access":
             cluster_access(args.out)
         elif args.command == "wait":

@@ -238,6 +238,18 @@ def load(images, minutes=30):
     kubectl("delete", "job", "loader", "--namespace", NAMESPACE)
 
 
+def monitor(target):
+    documents = [document for document in yaml.safe_load_all((HERE / "monitoring" / "agent.yaml").read_text(encoding="utf-8")) if document]
+    agent = next(document for document in documents if document["kind"] == "DaemonSet")
+    agent["spec"]["template"]["spec"]["hostAliases"] = [{"ip": target["private_address"], "hostnames": ["siem.orvessa.example"]}]
+    trust = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "trust", "namespace": "monitoring"}, "data": {"ca.pem": target["authority"]}}
+    password = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "agent", "namespace": "monitoring"}, "stringData": {"SHIPPER_PASSWORD": target["shipper_password"]}}
+    apply([documents[0], trust, password], what="Creating the settings of the log shipper")
+    apply(documents)
+    kubectl("rollout", "status", "daemonset/agent", "--namespace", "monitoring", "--timeout", "300s")
+    print("Every node sends its container logs to Elastic Security")
+
+
 def test(name, images, minutes=20):
     job(name, images)
     passed = job_ended(name, minutes)
@@ -256,6 +268,8 @@ def main(argv=None):
     start.add_argument("--variants", help="JSON file with the selection of the sealed draw; without it no variant is applied")
     start.add_argument("--scale", choices=["small", "standard"], default="small")
     sub.add_parser("load", help="Load the synthetic population once")
+    shipping = sub.add_parser("monitor", help="Send the container logs of every node to Elastic Security")
+    shipping.add_argument("--target", required=True, help="JSON file with the private address, authority and shipper password")
     testing = sub.add_parser("test", help="Run a test suite inside the cluster")
     testing.add_argument("suite", choices=["tests", "browser-tests"])
     args = parser.parse_args(argv)
@@ -266,6 +280,8 @@ def main(argv=None):
             if args.command == "up":
                 variants = json.loads(Path(args.variants).read_text(encoding="utf-8"))["enabled"] if args.variants else []
                 up(settings or kind_settings(folder), variants, args.scale)
+            elif args.command == "monitor":
+                monitor(json.loads(Path(args.target).read_text(encoding="utf-8")))
             elif args.command == "load":
                 load(images)
             else:

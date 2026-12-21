@@ -5,6 +5,10 @@ def test_the_load_balancer_refuses_an_address_outside_the_allowlist():
     assert not reachable(BUILT["balancer_address"])
 
 
+def test_elastic_security_refuses_an_address_outside_the_allowlist():
+    assert not reachable(BUILT["monitoring"]["public_address"])
+
+
 def test_the_cluster_refuses_an_address_outside_the_allowlist():
     assert not reachable(cluster_endpoint())
 

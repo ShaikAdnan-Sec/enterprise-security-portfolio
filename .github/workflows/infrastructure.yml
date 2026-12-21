@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "lab/infrastructure/**"
+      - "lab/monitoring/**"
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-c.yml"
       - ".github/workflows/zone-c-off.yml"
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths:
       - "lab/infrastructure/**"
+      - "lab/monitoring/**"
       - ".github/workflows/infrastructure.yml"
       - ".github/workflows/zone-c.yml"
       - ".github/workflows/zone-c-off.yml"

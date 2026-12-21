@@ -78,6 +78,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Terraform (1.17.3) | `terraform fmt -check -recursive`, `terraform validate`, `tflint`, `checkov` in `lab/infrastructure/` |
 | Zone D | `python tools/checks/run.py infrastructure` runs its Terraform and switch tests without Azure; the live tests run only in `.github/workflows/zone-d.yml`. Run `lab/infrastructure` tests on Linux only: their stand-in programs are shell scripts |
 | Zone C | `python tools/checks/run.py infrastructure` runs its Terraform and switch tests without AWS; the live tests run only in `.github/workflows/zone-c.yml` |
+| Monitoring platform | `lab/monitoring/new-env.py`, `docker compose up` in `lab/monitoring`, then `bash lab/monitoring/try-cluster.sh` |
 | Packer (1.16.3) | `packer fmt -check -recursive -diff lab/images` |
 | OrvessaPay | `.github/workflows/orvessapay.yml`: pytest per Python service, `go test ./...`, `npm run typecheck && npm test` in `web/`, then the compose end-to-end and browser tests, and the same tests on a local Kubernetes cluster with `kubernetes/deploy.py` |
 | Activity simulation | `python -m pytest lab/activity` and `npm run typecheck` in `agents/browser/`, then the Windows, loan system and back office runs in `.github/workflows/activity.yml` |

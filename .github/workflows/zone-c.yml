@@ -155,6 +155,15 @@ jobs:
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
         run: python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" test tests
+      - name: Send the cluster's logs to Elastic Security and wait until every kind of log has arrived
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: |
+          umask 077
+          python lab/infrastructure/aws/zone-c/switch.py monitoring --out "$RUNNER_TEMP/monitoring.json"
+          python lab/applications/orvessapay/kubernetes/deploy.py monitor --target "$RUNNER_TEMP/monitoring.json"
+          python lab/monitoring/check.py --target "$RUNNER_TEMP/monitoring.json" --minutes 15 \
+            kubernetes.container_logs aws.cloudtrail aws.vpcflow aws.elb_logs aws.cloudwatch_logs
       - name: Live tests while this runner is let in
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_open.py
       - name: Take the runner's access away
@@ -165,7 +174,7 @@ jobs:
           fi
       - name: Remove the private files
         if: always()
-        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json
+        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_closed.py
       - name: Say what is running

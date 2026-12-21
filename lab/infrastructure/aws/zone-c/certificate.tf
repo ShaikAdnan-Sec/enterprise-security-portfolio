@@ -3,7 +3,7 @@ locals {
 }
 
 resource "tls_private_key" "certificate" {
-  for_each = toset(["authority", "gateway"])
+  for_each = toset(["authority", "gateway", "siem"])
 
   algorithm   = "ECDSA"
   ecdsa_curve = "P256"

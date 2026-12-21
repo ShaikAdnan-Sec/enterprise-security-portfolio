@@ -62,9 +62,23 @@ mock_provider "aws" {
   mock_resource "aws_s3_bucket" {
     defaults = { arn = "arn:aws:s3:::mock-logs" }
   }
+
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::222222222222:role/orvessa-monitoring-siem" }
+  }
+
+  mock_resource "aws_sqs_queue" {
+    defaults = { arn = "arn:aws:sqs:ap-southeast-5:222222222222:mock", url = "https://sqs.ap-southeast-5.amazonaws.com/222222222222/mock" }
+  }
+
+  mock_resource "aws_vpc_peering_connection_accepter" {
+    defaults = { id = "pcx-00000000000000000" }
+  }
 }
 
 mock_provider "tls" {}
+
+mock_provider "random" {}
 
 variables {
   production_account_id = "111111111111"
@@ -166,7 +180,7 @@ run "everything_charged_by_the_hour_carries_the_tag_the_switch_off_needs" {
   command = apply
 
   assert {
-    condition     = alltrue([for tags in [aws_instance.egress.tags, aws_instance.egress.root_block_device[0].tags, aws_eks_cluster.production.tags, aws_eks_node_group.production.tags, aws_db_instance.production.tags, aws_lb.production.tags] : tags["lab-switch"] == "zone-c"])
+    condition     = alltrue([for tags in [aws_instance.egress.tags, aws_instance.egress.root_block_device[0].tags, aws_eks_cluster.production.tags, aws_eks_node_group.production.tags, aws_db_instance.production.tags, aws_lb.production.tags, aws_instance.siem.tags, aws_instance.siem.root_block_device[0].tags] : tags["lab-switch"] == "zone-c"])
     error_message = "The switch-off identity may delete only what carries lab-switch = zone-c."
   }
 
@@ -187,6 +201,35 @@ run "sizes_are_the_ones_whose_price_was_approved" {
   assert {
     condition     = aws_db_instance.production.instance_class == "db.t4g.micro" && !aws_db_instance.production.multi_az && aws_eks_cluster.production.upgrade_policy[0].support_type == "STANDARD"
     error_message = "One db.t4g.micro and standard support were approved."
+  }
+}
+
+run "monitoring_is_reached_by_analysts_and_worker_nodes_only" {
+  command = apply
+
+  assert {
+    condition     = aws_instance.siem.instance_type == "t3.xlarge" && aws_instance.siem.root_block_device[0].volume_size == 100
+    error_message = "One t3.xlarge with 100 GB was approved."
+  }
+
+  assert {
+    condition     = nonsensitive(toset(aws_security_group_rule.analysts.cidr_blocks) == toset(var.allowlist)) && aws_security_group_rule.analysts.from_port == 443
+    error_message = "Kibana is open to the allowlist only."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.shippers : startswith(rule.cidr_ipv4, "10.50.") && rule.from_port == 9200 && rule.to_port == 9200])
+    error_message = "Only the worker nodes may write to Elasticsearch."
+  }
+
+  assert {
+    condition     = length(aws_instance.siem.user_data_base64) < 16384
+    error_message = "EC2 accepts at most 16 KB of start-up instructions."
+  }
+
+  assert {
+    condition     = alltrue([for name in ["elastic", "kibana", "shipper", "key"] : !strcontains(local.siem_start, nonsensitive(random_password.siem[name].result))]) && alltrue([for parameter in aws_ssm_parameter.siem : parameter.type == "SecureString"])
+    error_message = "Passwords are read from the parameter store, never put in the start-up instructions."
   }
 }
 

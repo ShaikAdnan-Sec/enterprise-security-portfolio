@@ -76,7 +76,6 @@
                 {
                     "resource": "aws_s3_bucket.logs",
                     "check_ids": [
-                        "CKV2_AWS_62",
                         "CKV_AWS_144",
                         "CKV_AWS_145",
                         "CKV_AWS_18"
@@ -91,6 +90,59 @@
                     "resource": "aws_availability_zones.available",
                     "check_ids": [
                         "CKV_AWS_394"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c/monitoring.tf",
+            "findings": [
+                {
+                    "resource": "aws_ssm_parameter.siem[\"authority\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"certificate\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"certificate-key\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"elastic-password\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"kibana-key\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"kibana-password\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"shipper-password\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
+                },
+                {
+                    "resource": "aws_vpc.security",
+                    "check_ids": [
+                        "CKV2_AWS_11"
                     ]
                 }
             ]
@@ -138,6 +190,13 @@
                 },
                 {
                     "resource": "aws_instance.egress",
+                    "check_ids": [
+                        "CKV_AWS_126",
+                        "CKV_AWS_88"
+                    ]
+                },
+                {
+                    "resource": "aws_instance.siem",
                     "check_ids": [
                         "CKV_AWS_126",
                         "CKV_AWS_88"

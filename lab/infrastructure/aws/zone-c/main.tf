@@ -18,6 +18,8 @@ locals {
     lab-managed = "terraform"
   }
 
+  cluster_log = "/aws/eks/${local.name}/cluster"
+
   hourly = { lab-switch = "zone-c" }
 
   node_ports = {

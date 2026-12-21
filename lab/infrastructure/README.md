@@ -124,7 +124,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | Azure resource groups, policy assignments, consumption budget, app registrations | Free | |
 | GitHub Actions on the public repository | Free | |
 
-The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built; [Zone D](azure/zone-d/README.md#cost) costs about US$0.51 an hour while on and under US$1 a month while off, and [Zone C](aws/zone-c/README.md#cost) about US$0.59 an hour with its monitoring.
+The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built; [Zone D](azure/zone-d/README.md#cost) costs about US$0.51 an hour while on and under US$1 a month while off, and [Zone C](aws/zone-c/README.md#cost) about US$0.58 an hour with its monitoring and under US$1 a month while off.
 
 ## Checks
 
@@ -169,7 +169,8 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 | `aws_eks_cluster.production` | CKV_AWS_38, CKV_AWS_39, CKV_AWS_58, CKV_AWS_339 | The API is public to single allowlisted addresses, which the check cannot see in a variable; EKS encrypts all stored objects by default since version 1.28; the check does not know version 1.37 yet |
 | `aws_db_instance.production`, `aws_lb.production` | CKV_AWS_118, CKV_AWS_133, CKV_AWS_150, CKV_AWS_157, CKV_AWS_161, CKV_AWS_293, CKV_AWS_353 | Rebuilt with synthetic data for every session and deleted unattended: backups, a second instance and deletion protection would only cost money or keep it running. Services sign in with a password generated for the build |
 | `aws_lb.production` | CKV2_AWS_28 | SC-84: OrvessaPay has no bot or rate controls |
-| `aws_instance.egress` | CKV_AWS_88, CKV_AWS_126 | The gateway instance needs a public address to forward the nodes' traffic, and accepts nothing from the internet; five-minute metrics suffice |
+| `aws_instance.egress`, `aws_instance.siem` | CKV_AWS_88, CKV_AWS_126 | Without a NAT gateway each needs a public address for its own way out. The gateway instance accepts nothing from the internet, the monitoring server only HTTPS from the allowlist; five-minute metrics suffice |
+| `aws_ssm_parameter.siem`, `aws_vpc.security` | CKV_AWS_337, CKV2_AWS_11 | The AWS managed key encrypts the settings of the monitoring server, which one role reads; its network holds that one server, whose own traffic is in the production flow logs where it matters |
 | `aws_autoscaling_attachment.gateway`, `aws_availability_zones.available` | CKV2_AWS_15, CKV_AWS_394 | EKS replaces unhealthy nodes itself; the region has three zones and no optional ones |
 | `aws_iam_policy_document.build`, `aws_iam_policy_document.off` | CKV_AWS_356 | Reading identities and seeing what runs have no narrower resource; every deletion is limited by tag |
 

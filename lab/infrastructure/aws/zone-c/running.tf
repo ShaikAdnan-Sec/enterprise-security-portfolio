@@ -1,15 +1,17 @@
 data "aws_ami" "ubuntu" {
+  for_each = toset(["arm64", "amd64"])
+
   owners      = ["099720109477"]
   most_recent = true
 
   filter {
     name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-*-26.04-arm64-server-*"]
+    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-*-26.04-${each.value}-server-*"]
   }
 }
 
 resource "aws_instance" "egress" {
-  ami                         = data.aws_ami.ubuntu.id
+  ami                         = data.aws_ami.ubuntu["arm64"].id
   instance_type               = "t4g.nano"
   subnet_id                   = local.subnet_ids["public"][0]
   vpc_security_group_ids      = [aws_security_group.egress.id]
@@ -47,7 +49,7 @@ resource "aws_route" "egress" {
 
 resource "aws_cloudwatch_log_group" "production" {
   for_each = {
-    cluster  = "/aws/eks/${local.name}/cluster"
+    cluster  = local.cluster_log
     database = "/aws/rds/instance/${local.name}/postgresql"
   }
 
@@ -297,4 +299,39 @@ resource "aws_lb_listener" "https" {
 resource "aws_autoscaling_attachment" "gateway" {
   autoscaling_group_name = aws_eks_node_group.production.resources[0].autoscaling_groups[0].name
   lb_target_group_arn    = aws_lb_target_group.gateway.arn
+}
+
+resource "aws_instance" "siem" {
+  provider = aws.security
+
+  ami                         = data.aws_ami.ubuntu["amd64"].id
+  instance_type               = "t3.xlarge"
+  subnet_id                   = aws_subnet.security.id
+  private_ip                  = local.siem_address
+  vpc_security_group_ids      = [aws_security_group.siem.id]
+  iam_instance_profile        = aws_iam_instance_profile.siem.name
+  associate_public_ip_address = true
+  ebs_optimized               = true
+  user_data_replace_on_change = true
+  user_data_base64            = base64gzip(local.siem_start)
+
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
+
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 100
+    encrypted   = true
+    tags        = merge(local.tags, local.hourly)
+  }
+
+  tags = merge(local.hourly, { Name = "orvessa-monitoring-siem" })
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
+  depends_on = [aws_ssm_parameter.siem, aws_route.security_internet, aws_iam_role_policy.siem, aws_s3_bucket_notification.logs]
 }

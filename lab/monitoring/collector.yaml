@@ -1,0 +1,65 @@
+outputs:
+  default:
+    type: elasticsearch
+    hosts: ["https://siem.orvessa.example:9200"]
+    username: shipper
+    password: ${env.SHIPPER_PASSWORD}
+    ssl.certificate_authorities: ["/certificates/ca.pem"]
+
+agent:
+  monitoring:
+    enabled: false
+
+inputs:
+  - id: cloudtrail
+    type: aws-s3
+    use_output: default
+    data_stream:
+      namespace: orvessapay
+    streams:
+      - id: cloudtrail
+        data_stream:
+          dataset: aws.cloudtrail
+          type: logs
+        queue_url: ${env.TRAIL_QUEUE}
+        expand_event_list_from_field: Records
+        content_type: application/json
+        file_selectors:
+          - regex: /CloudTrail/
+            expand_event_list_from_field: Records
+  - id: vpcflow
+    type: aws-s3
+    use_output: default
+    data_stream:
+      namespace: orvessapay
+    streams:
+      - id: vpcflow
+        data_stream:
+          dataset: aws.vpcflow
+          type: logs
+        queue_url: ${env.FLOW_QUEUE}
+  - id: balancer
+    type: aws-s3
+    use_output: default
+    data_stream:
+      namespace: orvessapay
+    streams:
+      - id: balancer
+        data_stream:
+          dataset: aws.elb_logs
+          type: logs
+        queue_url: ${env.BALANCER_QUEUE}
+  - id: cluster
+    type: aws-cloudwatch
+    use_output: default
+    data_stream:
+      namespace: orvessapay
+    streams:
+      - id: cluster
+        data_stream:
+          dataset: aws.cloudwatch_logs
+          type: logs
+        log_group_arn: ${env.CLUSTER_LOG_GROUP}
+        role_arn: ${env.READER_ROLE}
+        start_position: beginning
+        scan_frequency: 30s

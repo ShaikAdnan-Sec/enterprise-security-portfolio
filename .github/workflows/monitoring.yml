@@ -1,0 +1,61 @@
+name: Monitoring platform
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/monitoring/**"
+      - "lab/applications/orvessapay/kubernetes/monitoring/**"
+      - "lab/applications/orvessapay/kubernetes/deploy.py"
+      - ".github/workflows/monitoring.yml"
+  pull_request:
+    paths:
+      - "lab/monitoring/**"
+      - "lab/applications/orvessapay/kubernetes/monitoring/**"
+      - "lab/applications/orvessapay/kubernetes/deploy.py"
+      - ".github/workflows/monitoring.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    env:
+      KIND_VERSION: "0.33.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install PyYAML==6.0.5
+      - run: shellcheck lab/monitoring/*.sh
+      - name: Install kind and check it against its published checksum
+        run: |
+          cd "$RUNNER_TEMP"
+          for file in kind-linux-amd64 kind-linux-amd64.sha256sum; do
+            curl -fsSLO "https://github.com/kubernetes-sigs/kind/releases/download/v$KIND_VERSION/$file"
+          done
+          sha256sum --check kind-linux-amd64.sha256sum
+          sudo install kind-linux-amd64 /usr/local/bin/kind
+      - name: Start Elastic Security with the files Zone C uses
+        working-directory: lab/monitoring
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          python new-env.py --heap 2g
+          docker compose up --detach
+          docker compose wait setup
+          docker compose logs setup
+      - name: Send a cluster's container logs to it and find them again
+        run: bash lab/monitoring/try-cluster.sh
+      - name: What the platform says on failure
+        if: failure()
+        run: |
+          docker compose --file lab/monitoring/compose.yaml ps --all
+          docker compose --file lab/monitoring/compose.yaml logs --tail 60
+          kubectl logs --namespace monitoring daemonset/agent --tail 60
+      - name: Tear down
+        if: always()
+        run: |
+          kind delete cluster --name orvessapay
+          docker compose --file lab/monitoring/compose.yaml down --volumes

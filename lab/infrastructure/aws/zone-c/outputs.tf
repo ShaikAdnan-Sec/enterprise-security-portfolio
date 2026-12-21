@@ -42,3 +42,14 @@ output "gateway_key" {
   value       = tls_private_key.certificate["gateway"].private_key_pem
   sensitive   = true
 }
+
+output "monitoring" {
+  description = "Addresses of Elastic Security and the password its log shippers use."
+  sensitive   = true
+  value = {
+    private_address  = local.siem_address
+    public_address   = aws_instance.siem.public_ip
+    elastic_password = random_password.siem["elastic"].result
+    shipper_password = random_password.siem["shipper"].result
+  }
+}
