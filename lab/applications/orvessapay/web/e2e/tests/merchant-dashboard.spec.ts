@@ -22,6 +22,7 @@ async function signInAsMerchant(page: import("@playwright/test").Page, index: nu
       return row;
     }
     await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("link", { name: /sign in/i })).toBeVisible();
   }
   throw new Error("no Malaysian merchant found");
 }

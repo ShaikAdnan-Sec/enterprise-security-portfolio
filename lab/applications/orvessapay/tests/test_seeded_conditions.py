@@ -36,7 +36,7 @@ def test_sc84_the_public_login_endpoint_is_not_rate_limited():
 
 def test_sc66_concurrent_claims_for_one_top_up_are_all_credited(pool):
     outcomes = []
-    for _ in range(3):
+    for _ in range(30):
         session = pool()
         topup = session.top_up("100.00")
         clients = [httpx.Client(base_url=API, headers=headers(session.token, session.customer.device), timeout=30) for _ in range(15)]

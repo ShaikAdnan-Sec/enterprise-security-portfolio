@@ -55,7 +55,7 @@ def test_transfer_moves_money_between_customers(pool):
 
 
 def test_cashback_is_credited_once_per_month(pool):
-    for _ in range(10):
+    for _ in range(30):
         session = pool()
         first = session.top_up("40.00")
         claimed = session.post("/v1/promotions/TOPUP5/claims", json={"topup_tx_id": first["tx_id"]})

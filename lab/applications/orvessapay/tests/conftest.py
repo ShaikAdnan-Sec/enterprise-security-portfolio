@@ -1,5 +1,3 @@
-import random
-
 import pytest
 
 from helpers import Customer, PasswordChanged, Session, login, read_secret
@@ -13,10 +11,9 @@ def credentials():
 @pytest.fixture(scope="session")
 def pool(credentials):
     taken = set()
-    shuffled = random.sample(credentials[2:-1], len(credentials) - 3)
 
     def take(currency="MYR", kyc_level="Full"):
-        for customer in shuffled:
+        for customer in credentials[2:-1]:
             if customer.customer_id in taken:
                 continue
             if not customer.username.startswith("+600" if currency == "MYR" else "+650"):
