@@ -53,7 +53,7 @@ jobs:
         run: |
           docker compose --file lab/monitoring/compose.yaml ps --all
           docker compose --file lab/monitoring/compose.yaml logs --tail 60
-          kubectl logs --namespace monitoring daemonset/agent --tail 60
+          kubectl logs --namespace monitoring daemonset/agent --tail 60 || echo "No cluster is running"
       - name: Tear down
         if: always()
         run: |

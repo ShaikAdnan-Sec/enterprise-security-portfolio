@@ -5,7 +5,7 @@ elastic=https://siem.orvessa.example:9200
 kibana=https://kibana.orvessa.example:5601
 
 call() {
-    curl -sS --fail-with-body --cacert /certificates/ca.pem --user "elastic:$ELASTIC_PASSWORD" --header 'Content-Type: application/json' --header 'kbn-xsrf: setup' "$@"
+    curl -sS --fail-with-body --retry 60 --retry-delay 5 --retry-max-time 420 --cacert /certificates/ca.pem --user "elastic:$ELASTIC_PASSWORD" --header 'Content-Type: application/json' --header 'kbn-xsrf: setup' "$@"
 }
 
 call --request POST "$elastic/_security/user/kibana_system/_password" --data "{\"password\": \"$KIBANA_PASSWORD\"}" >/dev/null

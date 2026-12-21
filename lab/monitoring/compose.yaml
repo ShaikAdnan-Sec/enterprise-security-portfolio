@@ -34,7 +34,7 @@ services:
       default:
         aliases: [siem.orvessa.example]
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf --cacert config/certificates/ca.pem --resolve siem.orvessa.example:9200:127.0.0.1 -u elastic:$$ELASTIC_PASSWORD https://siem.orvessa.example:9200/_cluster/health"]
+      test: ["CMD-SHELL", "curl -sf --cacert config/certificates/ca.pem --resolve siem.orvessa.example:9200:127.0.0.1 --user \"elastic:$$ELASTIC_PASSWORD\" https://siem.orvessa.example:9200/_cluster/health"]
       interval: 5s
       timeout: 5s
       retries: 60

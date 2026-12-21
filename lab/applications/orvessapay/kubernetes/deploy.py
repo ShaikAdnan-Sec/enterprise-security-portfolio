@@ -246,7 +246,7 @@ def monitor(target):
     password = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": "agent", "namespace": "monitoring"}, "stringData": {"SHIPPER_PASSWORD": target["shipper_password"]}}
     apply([documents[0], trust, password], what="Creating the settings of the log shipper")
     apply(documents)
-    kubectl("rollout", "status", "daemonset/agent", "--namespace", "monitoring", "--timeout", "300s")
+    kubectl("rollout", "status", "daemonset/agent", "--namespace", "monitoring", "--timeout", "600s")
     print("Every node sends its container logs to Elastic Security")
 
 
