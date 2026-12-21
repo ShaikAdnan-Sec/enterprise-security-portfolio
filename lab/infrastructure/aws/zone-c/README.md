@@ -7,7 +7,7 @@
 
 OrvessaPay is the group's digital wallet. This stack builds its production environment in its own AWS account in Malaysia and runs the [OrvessaPay platform](../../../applications/orvessapay/README.md) on it, with the weaknesses the assessment is meant to find.
 
-**Status:** code and offline tests are done; nothing has been built in AWS yet. The same manifests, images and tests run on a local Kubernetes cluster in CI. [Not proven yet](#not-proven-yet) lists what only AWS can show.
+**Status:** code and offline tests are done, and the roles, GitHub environments and images are in place; nothing has been built in AWS yet. The [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806192260) signed in with its own identity on 2026-12-21, found nothing to remove in either account and finished in 37 seconds. The same manifests, images and tests run on a local Kubernetes cluster in CI. [Not proven yet](#not-proven-yet) lists what only AWS can show.
 
 ## What is built
 
@@ -64,7 +64,7 @@ The build machine's address is one Terraform variable. Taking it away changes on
 
 ## Cost
 
-List prices for Malaysia (ap-southeast-5) from the AWS price list, in US dollars before tax.
+List prices for Malaysia (ap-southeast-5) from the AWS price list on 2026-12-21, in US dollars before tax.
 
 | While on | Per hour |
 |---|---|
