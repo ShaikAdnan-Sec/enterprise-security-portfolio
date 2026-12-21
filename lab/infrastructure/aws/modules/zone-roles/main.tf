@@ -1,0 +1,112 @@
+data "aws_partition" "current" {}
+
+data "aws_caller_identity" "current" {}
+
+locals {
+  iam = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
+}
+
+data "aws_iam_policy_document" "trust" {
+  for_each = var.trusted_role_arns
+
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "AWS"
+      identifiers = [each.value]
+    }
+  }
+}
+
+resource "aws_iam_role" "this" {
+  for_each = var.trusted_role_arns
+
+  name                 = "lab-${var.zone}-${each.key}"
+  description          = each.key == "build" ? "Builds ${var.zone} in this account" : "Deletes what ${var.zone} is charged for by the hour, and nothing else"
+  assume_role_policy   = data.aws_iam_policy_document.trust[each.key].json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "build" {
+  role       = aws_iam_role.this["build"].name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/PowerUserAccess"
+}
+
+data "aws_iam_policy_document" "build" {
+  statement {
+    sid       = "ReadIdentities"
+    actions   = ["iam:Get*", "iam:List*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid     = "ManageTheZonesOwnIdentities"
+    actions = ["iam:*"]
+    resources = [
+      "${local.iam}:role/${var.resource_prefix}-*",
+      "${local.iam}:policy/${var.resource_prefix}-*",
+      "${local.iam}:instance-profile/${var.resource_prefix}-*",
+    ]
+  }
+
+  statement {
+    sid       = "LetServicesCreateTheirRoles"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["${local.iam}:role/aws-service-role/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "build" {
+  name   = "own-identities"
+  role   = aws_iam_role.this["build"].id
+  policy = data.aws_iam_policy_document.build.json
+}
+
+data "aws_iam_policy_document" "off" {
+  statement {
+    sid = "SeeWhatIsRunning"
+    actions = [
+      "ec2:DescribeAddresses",
+      "ec2:DescribeInstances",
+      "ec2:DescribeNatGateways",
+      "ec2:DescribeVolumes",
+      "ec2:DescribeVpcEndpoints",
+      "eks:DescribeCluster",
+      "eks:DescribeNodegroup",
+      "eks:ListClusters",
+      "eks:ListNodegroups",
+      "elasticloadbalancing:DescribeLoadBalancers",
+      "elasticloadbalancing:DescribeTags",
+      "rds:DescribeDBInstances",
+      "rds:ListTagsForResource",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "DeleteWhatTheZoneIsChargedForByTheHour"
+    actions = [
+      "ec2:DeleteVolume",
+      "ec2:ReleaseAddress",
+      "ec2:TerminateInstances",
+      "eks:DeleteCluster",
+      "eks:DeleteNodegroup",
+      "elasticloadbalancing:DeleteLoadBalancer",
+      "rds:DeleteDBInstance",
+    ]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-switch"
+      values   = [var.zone]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "off" {
+  name   = "switch-off"
+  role   = aws_iam_role.this["off"].id
+  policy = data.aws_iam_policy_document.off.json
+}

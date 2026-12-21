@@ -294,3 +294,10 @@ def test_a_plan_does_not_ask_entra_id(lab):
     deploy.BACKEND.write_text('bucket = "existing"\n')
     assert deploy.main(IDENTITY + ["--plan-only"]) == 0
     assert not [entry for entry in lab["calls"]("az") if entry["args"][:1] == ["rest"]]
+
+
+def test_the_zone_c_roles_are_applied_with_a_prompt(lab, monkeypatch):
+    monkeypatch.setitem(deploy.STACKS, "aws-zone-c-identity", lab["stacks"]["aws-seeding"])
+    deploy.BACKEND.write_text('bucket = "x"')
+    assert deploy.main(["aws-zone-c-identity"]) == 0
+    assert [command for command in terraform_commands(lab) if command[0] == "apply"] == [["apply", "-input=false"]]

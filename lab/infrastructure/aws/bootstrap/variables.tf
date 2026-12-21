@@ -64,3 +64,15 @@ variable "zone_d_environment" {
   type        = string
   default     = "azure-apply"
 }
+
+variable "zone_c_environment" {
+  description = "GitHub environment whose jobs build Zone C. It requires a reviewer."
+  type        = string
+  default     = "aws-apply"
+}
+
+variable "zone_c_off_environment" {
+  description = "GitHub environment whose jobs switch Zone C off. It has no reviewer, so that it can run unattended."
+  type        = string
+  default     = "aws-off"
+}

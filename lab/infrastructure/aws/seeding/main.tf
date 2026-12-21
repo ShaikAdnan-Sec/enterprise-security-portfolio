@@ -6,13 +6,17 @@ data "aws_iam_role" "zone_d" {
   name = "lab-github-zone-d"
 }
 
+data "aws_iam_role" "zone_c" {
+  name = "lab-github-zone-c"
+}
+
 data "aws_iam_policy_document" "reader_trust" {
   statement {
     actions = ["sts:AssumeRole"]
 
     principals {
       type        = "AWS"
-      identifiers = [data.aws_iam_role.apply.arn, data.aws_iam_role.zone_d.arn]
+      identifiers = [data.aws_iam_role.apply.arn, data.aws_iam_role.zone_d.arn, data.aws_iam_role.zone_c.arn]
     }
   }
 }

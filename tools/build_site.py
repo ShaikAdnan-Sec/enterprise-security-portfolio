@@ -21,6 +21,7 @@ FOLDER_TITLES = {
     "docs/coverage": "Coverage",
     "docs/templates": "Templates",
     "lab/applications": "Applications",
+    "lab/infrastructure/aws": "AWS",
     "lab/infrastructure/azure": "Azure",
 }
 

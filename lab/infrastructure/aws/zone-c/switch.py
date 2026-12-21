@@ -1,0 +1,415 @@
+import argparse
+import datetime
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[3]
+REGION = "ap-southeast-5"
+STATE = "aws/zone-c.tfstate"
+SWITCH = "zone-c"
+WAITING_STEP = "Let a build that is under way finish"
+OFF_WORKFLOWS = ("zone-c-off.yml", "zone-c-session.yml", "zone-c.yml")
+LOCK_MINUTES = 185
+OFF_MINUTES = 50
+HOURLY = "running.tf"
+CLUSTER = "aws_eks_cluster.production"
+NAMES_THE_RUNNER = ("aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc")
+DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
+DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
+SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
+GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound")
+
+
+class SwitchError(Exception):
+    pass
+
+
+def call(command, cwd=None, env=None):
+    executable = shutil.which(command[0]) or command[0]
+    return subprocess.run([executable, *command[1:]], cwd=cwd, text=True, capture_output=True, encoding="utf-8", errors="replace",
+                          env={**os.environ, **env} if env else None)
+
+
+def addresses(text):
+    found = []
+    for item in re.split(r"[\s,]+", text.strip()):
+        try:
+            address = ipaddress.IPv4Address(item.removesuffix("/32"))
+        except ValueError:
+            raise SwitchError("Addresses must be single IPv4 addresses separated by commas") from None
+        if not address.is_global:
+            raise SwitchError("An address is not public")
+        found.append(f"{address}/32")
+    return sorted(set(found))
+
+
+def private_file(out, value):
+    out = Path(out).resolve()
+    if out.is_relative_to(REPOSITORY):
+        raise SwitchError("This file must be written outside the repository")
+    out.unlink(missing_ok=True)
+    descriptor = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(value, f)
+
+
+def write_variables(out, allowlist, runner):
+    private_file(out, {"allowlist": addresses(allowlist), "runner": addresses(runner) if runner else []})
+    print("Variables written")
+
+
+def redact(text):
+    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}(?=/32\b)", "an-allowlisted-address", text)
+    return re.sub(r"(?<!\d)\d{12}(?!\d)", "ACCOUNT", text)
+
+
+def terraform(arguments, what):
+    process = subprocess.Popen([shutil.which("terraform") or "terraform", *arguments], cwd=HERE, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               encoding="utf-8", errors="replace")
+    for line in process.stdout:
+        if line.strip():
+            print(redact(line.rstrip()), flush=True)
+    if process.wait() != 0:
+        raise SwitchError(f"{what} failed")
+
+
+def aws(arguments, env=None, parse=True):
+    result = call(["aws", *arguments, "--region", REGION, "--output", "json"], env=env)
+    if result.returncode != 0:
+        raise SwitchError(redact(result.stderr.strip()) or f"aws {' '.join(arguments[:2])} failed")
+    return json.loads(result.stdout) if parse and result.stdout.strip() else None
+
+
+def abandoned(lock, now=None):
+    if lock.get("Who", "").rpartition("@")[2] == socket.gethostname():
+        return True
+    try:
+        created = datetime.datetime.fromisoformat(lock["Created"][:19]).replace(tzinfo=datetime.timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (now or datetime.datetime.now(datetime.timezone.utc)) - created > datetime.timedelta(minutes=LOCK_MINUTES)
+
+
+def clear_stale_lock(bucket):
+    listed = aws(["s3api", "list-objects-v2", "--bucket", bucket, "--prefix", f"{STATE}.tflock"])
+    if not (listed or {}).get("Contents"):
+        return
+    result = call(["aws", "s3", "cp", f"s3://{bucket}/{STATE}.tflock", "-", "--region", REGION])
+    if result.returncode != 0:
+        raise SwitchError("The state lock could not be read")
+    lock = json.loads(result.stdout)
+    if not abandoned(lock):
+        raise SwitchError("Another build holds the state lock; run this again when it has finished")
+    terraform(["force-unlock", "-force", lock["ID"]], "Removing the lock of an interrupted build")
+
+
+def init():
+    account = aws(["sts", "get-caller-identity"])["Account"]
+    key = aws(["kms", "describe-key", "--key-id", "alias/orvessa-lab-tfstate"])["KeyMetadata"]["Arn"]
+    bucket = f"orvessa-lab-tfstate-{account}"
+    terraform(["init", "-input=false", "-no-color", f"-backend-config=bucket={bucket}", f"-backend-config=region={REGION}", "-backend-config=encrypt=true",
+               f"-backend-config=kms_key_id={key}", "-backend-config=use_lockfile=true"], "Terraform init")
+    clear_stale_lock(bucket)
+
+
+def free_resources():
+    return [f"-target={kind}.{name}" for path in sorted(HERE.glob("*.tf")) if path.name != HOURLY for kind, name in DECLARED.findall(path.read_text(encoding="utf-8"))]
+
+
+def apply(variables):
+    init()
+    command = ["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}"]
+    terraform([*command, *free_resources()], "Building the free part")
+    print("The part that is kept is in place; the part charged by the hour starts now")
+    terraform(command, "Building the hourly part")
+    print("Zone C is built")
+
+
+def lock_down(variables):
+    if json.loads(Path(variables).read_text(encoding="utf-8"))["runner"]:
+        raise SwitchError("These variables still name the build machine")
+    init()
+    recorded = call(["terraform", "state", "list", "-no-color"], cwd=HERE)
+    if recorded.returncode != 0:
+        raise SwitchError("The state could not be read")
+    targets = [*NAMES_THE_RUNNER, *([CLUSTER] if CLUSTER in recorded.stdout.split() else [])]
+    terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", *(f"-target={target}" for target in targets)],
+              "Taking the build machine's access away")
+    print("Only the allowlist reaches Zone C now")
+
+
+def save_state():
+    unsaved = HERE / "errored.tfstate"
+    if not unsaved.exists():
+        print("Terraform saved its state itself")
+        return
+    init()
+    terraform(["state", "push", str(unsaved)], "Saving the state after a failed save")
+    unsaved.unlink()
+    print("The state was saved on the second attempt")
+
+
+def assume(account, role):
+    answer = aws(["sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/lab-zone-c-{role}", "--role-session-name", f"zone-c-{role}"])["Credentials"]
+    return {"AWS_ACCESS_KEY_ID": answer["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": answer["SecretAccessKey"], "AWS_SESSION_TOKEN": answer["SessionToken"]}
+
+
+def outputs():
+    result = call(["terraform", "output", "-json", "-no-color"], cwd=HERE)
+    if result.returncode != 0:
+        raise SwitchError("The outputs of the zone could not be read")
+    return {name: item["value"] for name, item in json.loads(result.stdout).items()}
+
+
+def download(url):
+    with urllib.request.urlopen(url, timeout=60) as response:
+        return response.read().decode("utf-8")
+
+
+def settings(out, images):
+    built = outputs()
+    production = assume(os.environ["TF_VAR_production_account_id"], "build")
+    secret = json.loads(aws(["secretsmanager", "get-secret-value", "--secret-id", built["database"]["secret_arn"]], env=production)["SecretString"])
+    pinned = json.loads(Path(images).read_text(encoding="utf-8"))
+    missing = sorted(set(SERVICES) - set(pinned))
+    if missing or not all(re.fullmatch(r"ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}", image) for image in pinned.values()):
+        raise SwitchError("Every image must be pinned by digest" + (f"; missing: {', '.join(missing)}" if missing else ""))
+    private_file(out, {
+        "database_host": built["database"]["host"], "database_master": built["database"]["master"], "database_password": secret["password"],
+        "database_authority": download(DATABASE_AUTHORITY), "authority": built["authority"],
+        "certificate": {"tls.crt": built["gateway_certificate"], "tls.key": built["gateway_key"]},
+        "documents": {"KYC_BUCKET": built["documents"]["documents"], "EXPORT_BUCKET": built["documents"]["exports"], "AWS_DEFAULT_REGION": REGION},
+        "images": {f"orvessapay-{name}:latest": image for name, image in pinned.items()},
+    })
+    print("Settings for the cluster written")
+
+
+def cluster_access(out):
+    production = os.environ["TF_VAR_production_account_id"]
+    result = call(["aws", "eks", "update-kubeconfig", "--name", outputs()["cluster_name"], "--region", REGION, "--kubeconfig", str(Path(out).resolve()),
+                   "--role-arn", f"arn:aws:iam::{production}:role/lab-zone-c-build"], env=assume(production, "build"))
+    if result.returncode != 0:
+        raise SwitchError(redact(result.stderr.strip()))
+    print("kubectl can reach the cluster")
+
+
+def github(path):
+    result = call(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"])
+    if result.returncode != 0:
+        raise SwitchError("GitHub did not answer")
+    return json.loads(result.stdout)
+
+
+def unfinished_jobs(workflow, name):
+    runs = [run for run in github(f"workflows/{workflow}/runs?per_page=20")["workflow_runs"] if run["status"] != "completed"]
+    jobs = [job for run in runs for job in github(f"runs/{run['id']}/jobs")["jobs"]]
+    return [job for job in jobs if job["name"].endswith(name) and job["status"] == "in_progress"]
+
+
+def building():
+    return bool(unfinished_jobs("zone-c.yml", "on"))
+
+
+def removing():
+    steps = [step for workflow in OFF_WORKFLOWS for job in unfinished_jobs(workflow, "off") for step in job.get("steps", [])]
+    return any(step["name"] == WAITING_STEP and step["status"] == "completed" for step in steps)
+
+
+def superseded(run):
+    try:
+        later = [item for item in github("workflows/zone-c.yml/runs?per_page=20")["workflow_runs"] if item["id"] > int(run)]
+    except SwitchError:
+        return False
+    return any(item["status"] == "completed" and item["conclusion"] == "success" for item in later)
+
+
+def wait_for(condition, minutes, wait=60):
+    deadline = time.monotonic() + minutes * 60
+    while time.monotonic() < deadline:
+        try:
+            if not condition():
+                return True
+            print("waiting for the other workflow", flush=True)
+        except SwitchError as error:
+            print(f"{error}; asking again", flush=True)
+        time.sleep(wait)
+    return False
+
+
+def wait_before(action):
+    if action == "off":
+        if not wait_for(building, 185):
+            print("Switching off without waiting any longer")
+    elif not wait_for(removing, 60):
+        raise SwitchError("A switch-off has not finished; run this again later")
+
+
+def started(run):
+    try:
+        jobs = [job for job in github(f"runs/{run}/jobs")["jobs"] if job["name"] == "on"]
+        return any(job.get("steps") for job in jobs)
+    except SwitchError:
+        return True
+
+
+def summarize(text):
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(text + "\n")
+
+
+def tagged(item):
+    return any(tag["Key"] == "lab-switch" and tag["Value"] == SWITCH for tag in item.get("Tags") or [])
+
+
+def servers(env, own_account):
+    found = []
+    reservations = aws(["ec2", "describe-instances", "--filters", "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"], env)["Reservations"]
+    for instance in (instance for reservation in reservations for instance in reservation["Instances"]):
+        if own_account or tagged(instance):
+            node = any(tag["Key"] == "eks:cluster-name" for tag in instance.get("Tags") or [])
+            found.append({"kind": "node" if node else "server", "name": instance["InstanceId"], "leaving": instance["State"]["Name"] == "shutting-down",
+                          "delete": ["ec2", "terminate-instances", "--instance-ids", instance["InstanceId"]]})
+    for volume in aws(["ec2", "describe-volumes"], env)["Volumes"]:
+        if own_account or tagged(volume):
+            found.append({"kind": "disk", "name": volume["VolumeId"], "leaving": volume["State"] in ("in-use", "deleting"),
+                          "delete": ["ec2", "delete-volume", "--volume-id", volume["VolumeId"]]})
+    for address in aws(["ec2", "describe-addresses"], env)["Addresses"]:
+        if own_account or tagged(address):
+            found.append({"kind": "address", "name": address["AllocationId"], "leaving": False, "delete": ["ec2", "release-address", "--allocation-id", address["AllocationId"]]})
+    return found
+
+
+def platform(env):
+    found = []
+    for name in aws(["eks", "list-clusters"], env)["clusters"]:
+        groups = aws(["eks", "list-nodegroups", "--cluster-name", name], env)["nodegroups"]
+        for group in groups:
+            status = aws(["eks", "describe-nodegroup", "--cluster-name", name, "--nodegroup-name", group], env)["nodegroup"]["status"]
+            found.append({"kind": "node group", "name": group, "leaving": status == "DELETING", "delete": ["eks", "delete-nodegroup", "--cluster-name", name, "--nodegroup-name", group]})
+        status = aws(["eks", "describe-cluster", "--name", name], env)["cluster"]["status"]
+        found.append({"kind": "cluster", "name": name, "leaving": status == "DELETING" or bool(groups), "delete": ["eks", "delete-cluster", "--name", name]})
+    for database in aws(["rds", "describe-db-instances"], env)["DBInstances"]:
+        found.append({"kind": "database", "name": database["DBInstanceIdentifier"], "leaving": database["DBInstanceStatus"] == "deleting",
+                      "delete": ["rds", "delete-db-instance", "--db-instance-identifier", database["DBInstanceIdentifier"], "--skip-final-snapshot", "--delete-automated-backups"]})
+    for balancer in aws(["elbv2", "describe-load-balancers"], env)["LoadBalancers"]:
+        found.append({"kind": "load balancer", "name": balancer["LoadBalancerName"], "leaving": False,
+                      "delete": ["elbv2", "delete-load-balancer", "--load-balancer-arn", balancer["LoadBalancerArn"]]})
+    for gateway in aws(["ec2", "describe-nat-gateways", "--filter", "Name=state,Values=pending,available"], env)["NatGateways"]:
+        found.append({"kind": "NAT gateway", "name": gateway["NatGatewayId"], "leaving": False, "delete": None})
+    for endpoint in aws(["ec2", "describe-vpc-endpoints", "--filters", "Name=vpc-endpoint-type,Values=Interface"], env)["VpcEndpoints"]:
+        found.append({"kind": "interface endpoint", "name": endpoint["VpcEndpointId"], "leaving": False, "delete": None})
+    return found
+
+
+def remaining(production, security):
+    platforms = platform(production)
+    clusters = any(item["kind"] == "cluster" for item in platforms)
+    left = [(item, production) for item in [*platforms, *servers(production, own_account=True)]]
+    left += [(item, security) for item in servers(security, own_account=False)]
+    for item, _ in left:
+        if item["kind"] == "node" and clusters:
+            item["leaving"] = True
+    return left
+
+
+def remove(item, env):
+    result = call(["aws", *item["delete"], "--region", REGION, "--output", "json"], env=env)
+    if result.returncode == 0 or any(code in result.stderr for code in GONE):
+        return True
+    lines = result.stderr.strip().splitlines()
+    print(f"not yet: {item['kind']} {item['name']}: {redact(lines[-1])[:200] if lines else 'no reason given'}", flush=True)
+    return False
+
+
+def off(production, security, minutes=OFF_MINUTES, wait=20):
+    deadline = time.monotonic() + minutes * 60
+    asked = {}
+    while True:
+        left = remaining(production, security)
+        if not left:
+            print("Nothing in Zone C is charged by the hour")
+            return
+        if all(item["delete"] is None for item, _ in left):
+            raise SwitchError("No rule removes " + ", ".join(f"{item['kind']} {item['name']}" for item, _ in left))
+        if time.monotonic() > deadline:
+            raise SwitchError(f"After {minutes} minutes these are still there: " + ", ".join(f"{item['kind']} {item['name']}" for item, _ in left))
+        for item, env in left:
+            key = (item["kind"], item["name"])
+            if item["leaving"] or item["delete"] is None or time.monotonic() - asked.get(key, float("-inf")) < 300:
+                continue
+            if remove(item, env):
+                asked[key] = time.monotonic()
+                print(f"removing {item['kind']} {item['name']}", flush=True)
+        time.sleep(wait)
+
+
+def switch_off():
+    accounts = {name: os.environ[f"TF_VAR_{name}_account_id"] for name in ("production", "security")}
+    off(*(assume(accounts[name], "off") for name in ("production", "security")))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Switch OrvessaPay's production environment on and off")
+    sub = parser.add_subparsers(dest="command", required=True)
+    variables = sub.add_parser("variables", help="Turn the allowlist and the build machine's address into a Terraform variables file")
+    variables.add_argument("--out", required=True)
+    variables.add_argument("--runner", default="", help="Address of the build machine; left out when its access is taken away")
+    build = sub.add_parser("apply", help="Build the free part, then the part charged by the hour")
+    build.add_argument("--variables", required=True)
+    closing = sub.add_parser("lock-down", help="Take the build machine's access away")
+    closing.add_argument("--variables", required=True)
+    sub.add_parser("save-state", help="Save the state Terraform could not save, with fresh credentials")
+    describe = sub.add_parser("settings", help="Write what the cluster deployment needs to know, secrets included, to a private file")
+    describe.add_argument("--images", required=True)
+    describe.add_argument("--out", required=True)
+    access = sub.add_parser("cluster-access", help="Write a kubeconfig for the build role")
+    access.add_argument("--out", required=True)
+    waiting = sub.add_parser("wait", help="Before switching on or off, let the opposite workflow finish what it is doing")
+    waiting.add_argument("before", choices=["on", "off"])
+    start = sub.add_parser("started", help="Say whether the build job of a workflow run ever began")
+    start.add_argument("--run", required=True)
+    removal = sub.add_parser("off", help="Delete everything that is charged by the hour and wait until it is gone")
+    removal.add_argument("--session-of", help="The Zone C on run whose session ends; a later successful switch-on keeps the zone for its own session")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "variables":
+            write_variables(args.out, os.environ.get("LAB_ALLOWLIST", ""), args.runner)
+        elif args.command == "apply":
+            apply(args.variables)
+        elif args.command == "lock-down":
+            lock_down(args.variables)
+        elif args.command == "save-state":
+            save_state()
+        elif args.command == "settings":
+            settings(args.out, args.images)
+        elif args.command == "cluster-access":
+            cluster_access(args.out)
+        elif args.command == "wait":
+            wait_before(args.before)
+        elif args.command == "started":
+            print(f"on={'true' if started(args.run) else 'false'}")
+        elif args.session_of and superseded(args.session_of):
+            summarize("A later switch-on built Zone C again and started its own session, so nothing was removed; Zone C stays on until that session ends.")
+        else:
+            switch_off()
+            summarize("Zone C is off.")
+    except SwitchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

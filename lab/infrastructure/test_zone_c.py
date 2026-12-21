@@ -1,0 +1,378 @@
+import datetime
+import importlib.util
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[1]
+ZONE_C = HERE / "aws" / "zone-c"
+WORKFLOW = REPOSITORY / ".github" / "workflows" / "zone-c.yml"
+OFF_WORKFLOW = WORKFLOW.with_name("zone-c-off.yml")
+SESSION_WORKFLOW = WORKFLOW.with_name("zone-c-session.yml")
+APPLICATION_WORKFLOW = WORKFLOW.with_name("orvessapay.yml")
+
+spec = importlib.util.spec_from_file_location("zone_c_switch", ZONE_C / "switch.py")
+switch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(switch)
+
+
+def answer(code=0, out="", err=""):
+    return subprocess.CompletedProcess([], code, stdout=out if isinstance(out, str) else json.dumps(out), stderr=err)
+
+
+def workflow(path=WORKFLOW):
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def steps(job="on"):
+    return workflow()["jobs"][job]["steps"]
+
+
+def text_of(path):
+    return path.read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = {"t": 0.0}
+    monkeypatch.setattr(switch.time, "monotonic", lambda: now["t"])
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: now.__setitem__("t", now["t"] + seconds))
+    return now
+
+
+def test_the_variables_hold_the_addresses_and_the_output_does_not(tmp_path, capsys):
+    out = tmp_path / "zone-c.tfvars.json"
+    switch.write_variables(out, "8.8.8.8, 1.1.1.1/32\n8.8.8.8", "9.9.9.9")
+    assert json.loads(out.read_text()) == {"allowlist": ["1.1.1.1/32", "8.8.8.8/32"], "runner": ["9.9.9.9/32"]}
+    switch.write_variables(out, "8.8.8.8", "")
+    assert json.loads(out.read_text())["runner"] == []
+    assert "." not in capsys.readouterr().out
+
+
+def test_private_files_never_land_in_the_repository():
+    with pytest.raises(switch.SwitchError, match="outside the repository"):
+        switch.private_file(ZONE_C / "zone-c.tfvars.json", {})
+
+
+@pytest.mark.parametrize("value", ["", "0.0.0.0/0", "8.8.8.0/24", "10.0.0.1", "::1", "not-an-address"])
+def test_an_unusable_allowlist_is_refused_without_repeating_it(value):
+    with pytest.raises(switch.SwitchError) as refusal:
+        switch.addresses(value)
+    assert not value or value not in str(refusal.value)
+
+
+def test_terraforms_output_is_shown_without_addresses_and_account_numbers():
+    shown = switch.redact('creating rule for ["8.8.8.8/32"] in arn:aws:iam::123456789012:role/x, port 443, 10.50.16.0/20')
+    assert "8.8.8.8" not in shown and "123456789012" not in shown and "10.50.16.0/20" in shown and "443" in shown
+
+
+@pytest.fixture
+def runs(monkeypatch):
+    done = []
+
+    def prepare(fail_at=None, recorded=""):
+        def terraform(arguments, what):
+            done.append(arguments)
+            if fail_at == len(done):
+                raise switch.SwitchError("failed")
+
+        monkeypatch.setattr(switch, "init", lambda: None)
+        monkeypatch.setattr(switch, "terraform", terraform)
+        monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: answer(out=recorded))
+        return done
+
+    return prepare
+
+
+def test_nothing_is_charged_until_the_free_part_stands(runs):
+    done = runs(fail_at=1)
+    assert switch.main(["apply", "--variables", "x.json"]) == 1
+    assert len(done) == 1
+    targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
+    paid = {f"{kind}.{name}" for kind, name in switch.DECLARED.findall(text_of(ZONE_C / "running.tf"))}
+    assert {"aws_vpc.production", "aws_s3_bucket.kyc", "aws_cloudtrail.production", "aws_iam_role.pod"} <= targets
+    assert paid and not paid & targets
+
+
+def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
+    hourly = {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb", "aws_eip", "aws_nat_gateway"}
+    for path in ZONE_C.glob("*.tf"):
+        if path.name != switch.HOURLY:
+            assert not hourly & {kind for kind, _ in switch.DECLARED.findall(text_of(path))}, path.name
+            assert '"Interface"' not in text_of(path)
+
+
+@pytest.mark.parametrize("recorded,cluster", [("aws_vpc.production\n", False), ("aws_vpc.production\naws_eks_cluster.production\n", True)])
+def test_closing_access_after_a_failed_build_never_builds_the_rest(runs, tmp_path, recorded, cluster):
+    done = runs(recorded=recorded)
+    variables = tmp_path / "closed.json"
+    variables.write_text(json.dumps({"allowlist": ["8.8.8.8/32"], "runner": []}))
+    assert switch.main(["lock-down", "--variables", str(variables)]) == 0
+    targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
+    assert targets == {"aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"} | ({"aws_eks_cluster.production"} if cluster else set())
+
+
+def test_closing_access_covers_everything_that_names_the_build_machine():
+    using = {name for path in ZONE_C.glob("*.tf") for name in re.findall(r"local\.reachable|var\.runner", text_of(path)) if path.name not in ("main.tf", "network.tf", "variables.tf", "storage.tf", "running.tf")}
+    assert not using
+    assert text_of(ZONE_C / "network.tf").count("= local.reachable") == 1 and text_of(ZONE_C / "storage.tf").count("= local.reachable") == 1
+    assert text_of(ZONE_C / "running.tf").count("= local.reachable") == 1
+
+
+def test_access_is_not_closed_with_variables_that_still_name_the_build_machine(runs, tmp_path):
+    done = runs()
+    variables = tmp_path / "building.json"
+    variables.write_text(json.dumps({"allowlist": ["8.8.8.8/32"], "runner": ["9.9.9.9/32"]}))
+    assert switch.main(["lock-down", "--variables", str(variables)]) == 1 and not done
+
+
+def test_the_settings_need_every_image_pinned_by_digest(monkeypatch, tmp_path):
+    built = {"database": {"host": "db", "master": "m", "secret_arn": "arn"}, "documents": {"documents": "a", "exports": "b"}, "authority": "ca", "gateway_certificate": "c", "gateway_key": "k"}
+    monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
+    monkeypatch.setattr(switch, "outputs", lambda: built)
+    monkeypatch.setattr(switch, "assume", lambda account, role: {})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {"SecretString": json.dumps({"password": "hidden-value"})})
+    monkeypatch.setattr(switch, "download", lambda url: "bundle")
+    images = tmp_path / "images.json"
+    pinned = {name: f"ghcr.io/owner/orvessapay@sha256:{'0' * 64}" for name in switch.SERVICES}
+    for bad in ({**pinned, "ledger": "ghcr.io/owner/orvessapay:ledger"}, {name: image for name, image in pinned.items() if name != "ledger"}):
+        images.write_text(json.dumps(bad))
+        with pytest.raises(switch.SwitchError, match="pinned by digest"):
+            switch.settings(tmp_path / "settings.json", images)
+    images.write_text(json.dumps(pinned))
+    switch.settings(tmp_path / "settings.json", images)
+    written = json.loads((tmp_path / "settings.json").read_text())
+    assert written["images"]["orvessapay-ledger:latest"] == pinned["ledger"] and written["database_password"] == "hidden-value"
+
+
+@pytest.mark.parametrize("lock,at,expected", [
+    ({"Who": "runner@other", "Created": "2026-12-22T03:00:00.5Z"}, "2026-12-22T06:04:00+00:00", False),
+    ({"Who": "runner@other", "Created": "2026-12-22T03:00:00.5Z"}, "2026-12-22T06:06:00+00:00", True),
+    ({"Who": "owner@laptop"}, "2026-12-22T06:06:00+00:00", False)])
+def test_a_lock_is_abandoned_only_after_the_longest_build(lock, at, expected):
+    assert switch.abandoned(lock, datetime.datetime.fromisoformat(at)) is expected
+    assert switch.LOCK_MINUTES > int(workflow()["jobs"]["on"]["timeout-minutes"])
+
+
+TAG = [{"Key": "lab-switch", "Value": "zone-c"}]
+
+
+class Cloud:
+    def __init__(self, stuck=(), extra_in_security=False, gateway=False):
+        self.nodegroups, self.clusters, self.databases, self.balancers = ["group"], ["cluster"], ["database"], ["balancer"]
+        self.production = {"i-node": [*TAG, {"Key": "eks:cluster-name", "Value": "cluster"}], "i-egress": TAG}
+        self.security = {"i-elastic": TAG} | ({"i-other": []} if extra_in_security else {})
+        self.volumes, self.nat, self.stuck, self.deleted = {"production": ["vol-left"], "security": []}, ["nat"] if gateway else [], set(stuck), []
+
+    def __call__(self, command, cwd=None, env=None):
+        action, account = command[2], env["ACCOUNT"]
+        instances = self.production if account == "production" else self.security
+        named = command[command.index("--region") - 1]
+        if action.startswith(("delete", "terminate", "release")):
+            return self.delete(action, command, instances, account)
+        replies = {
+            "list-clusters": {"clusters": self.clusters}, "list-nodegroups": {"nodegroups": self.nodegroups}, "describe-nodegroup": {"nodegroup": {"status": "ACTIVE"}},
+            "describe-cluster": {"cluster": {"status": "ACTIVE"}}, "describe-db-instances": {"DBInstances": [{"DBInstanceIdentifier": name, "DBInstanceStatus": "available"} for name in self.databases]},
+            "describe-load-balancers": {"LoadBalancers": [{"LoadBalancerName": name, "LoadBalancerArn": f"arn/{name}"} for name in self.balancers]},
+            "describe-nat-gateways": {"NatGateways": [{"NatGatewayId": name} for name in self.nat]}, "describe-vpc-endpoints": {"VpcEndpoints": []},
+            "describe-instances": {"Reservations": [{"Instances": [{"InstanceId": name, "State": {"Name": "running"}, "Tags": tags}]} for name, tags in instances.items()]},
+            "describe-volumes": {"Volumes": [{"VolumeId": name, "State": "available", "Tags": TAG} for name in self.volumes[account]]}, "describe-addresses": {"Addresses": []},
+        }
+        assert action in replies, (action, named)
+        return answer(out=replies[action])
+
+    def delete(self, action, command, instances, account):
+        named = command[command.index("--region") - 1]
+        name = {"delete-db-instance": "database", "delete-load-balancer": "balancer"}.get(action, named)
+        self.deleted.append((account, name))
+        if name in self.stuck:
+            return answer(1, err="An error occurred (InvalidState): try again")
+        if action == "delete-cluster" and self.nodegroups:
+            return answer(1, err="ResourceInUseException")
+        if action == "delete-nodegroup":
+            self.nodegroups = []
+            self.production.pop("i-node", None)
+        for held in (self.clusters, self.databases, self.balancers, self.volumes[account]):
+            if name in held:
+                held.remove(name)
+        instances.pop(name, None)
+        return answer()
+
+
+def switch_off(monkeypatch, cloud):
+    for name in ("production", "security"):
+        monkeypatch.setenv(f"TF_VAR_{name}_account_id", name)
+    monkeypatch.setattr(switch, "assume", lambda account, role: {"ACCOUNT": account, "ROLE": role})
+    monkeypatch.setattr(switch, "call", cloud)
+    return switch.main(["off"])
+
+
+def test_off_empties_both_accounts_in_an_order_aws_accepts(monkeypatch, clock, capsys):
+    cloud = Cloud()
+    assert switch_off(monkeypatch, cloud) == 0
+    assert not (cloud.clusters or cloud.nodegroups or cloud.databases or cloud.balancers or cloud.production or cloud.security or cloud.volumes["production"])
+    order = [name for _, name in cloud.deleted]
+    assert order.index("group") < order.index("cluster") and order.count("cluster") == 1
+    assert "i-node" not in order
+    assert "Zone C is off." in capsys.readouterr().out
+
+
+def test_off_leaves_other_tools_in_the_security_account_alone(monkeypatch, clock):
+    cloud = Cloud(extra_in_security=True)
+    assert switch_off(monkeypatch, cloud) == 0
+    assert list(cloud.security) == ["i-other"] and ("security", "i-other") not in cloud.deleted
+
+
+def test_off_asks_again_and_then_fails_loudly_when_something_stays(monkeypatch, clock, capsys):
+    cloud = Cloud(stuck={"database"})
+    assert switch_off(monkeypatch, cloud) == 1
+    assert sum(name == "database" for _, name in cloud.deleted) > 5
+    shown = capsys.readouterr()
+    assert "still there: database database" in shown.err and "Zone C is off." not in shown.out
+
+
+def test_off_names_what_it_has_no_rule_for_after_removing_the_rest(monkeypatch, clock, capsys):
+    cloud = Cloud(gateway=True)
+    assert switch_off(monkeypatch, cloud) == 1
+    assert not cloud.clusters and "NAT gateway nat" in capsys.readouterr().err
+
+
+def test_off_fails_when_aws_cannot_be_asked(monkeypatch, clock):
+    assert switch_off(monkeypatch, lambda command, cwd=None, env=None: answer(1, err="AccessDenied")) == 1
+
+
+def test_off_uses_the_off_role_only(monkeypatch, clock):
+    used = []
+    monkeypatch.setattr(switch, "remaining", lambda production, security: used.extend([production["ROLE"], security["ROLE"]]) or [])
+    assert switch_off(monkeypatch, Cloud()) == 0 and used == ["off", "off"]
+
+
+def test_the_off_role_can_delete_only_what_carries_the_tag():
+    role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
+    policy = role[role.index('data "aws_iam_policy_document" "off"'):role.index('resource "aws_iam_role_policy" "off"')]
+    seeing, deleting = policy.split('sid = "DeleteWhatTheZoneIsChargedForByTheHour"')
+    assert all(re.search(r":(Describe|List)", action) for action in re.findall(r'"(\w+:\w+)"', seeing))
+    assert all(re.search(r":(Delete|Release|Terminate)", action) for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting) if not action.startswith("aws:"))
+    assert 'variable = "aws:ResourceTag/lab-switch"' in deleting and "values   = [var.zone]" in deleting
+    used = set(re.findall(r'"(delete-[\w-]+|terminate-[\w-]+|release-[\w-]+)"', text_of(ZONE_C / "switch.py")))
+    allowed = {re.sub(r"(?<!^)([A-Z])", r"-\1", action.partition(":")[2]).lower().replace("d-b-", "db-") for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting)}
+    assert used == allowed
+
+
+def test_the_build_role_manages_only_the_zones_own_identities():
+    role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
+    build = role[role.index('data "aws_iam_policy_document" "build"'):role.index('resource "aws_iam_role_policy" "build"')]
+    managed = build[build.index('sid     = "ManageTheZonesOwnIdentities"'):]
+    assert all("${var.resource_prefix}-*" in line for line in managed.splitlines() if "local.iam" in line and "aws-service-role" not in line)
+    assert "AdministratorAccess" not in role and "PowerUserAccess" in role
+    prefixes = re.findall(r'resource_prefix\s+= "([\w-]+)"', text_of(HERE / "aws" / "zone-c-identity" / "main.tf"))
+    assert prefixes == ["orvessapay", "orvessa-monitoring"] and not any(prefix.startswith("lab") for prefix in prefixes)
+    for name in re.findall(r'resource "aws_iam_(?:role|instance_profile)" "\w+" \{\n(?:.*\n)*?\s+name\s+= "([^"]+)"', text_of(ZONE_C / "identity.tf")):
+        assert name.startswith("orvessapay-")
+
+
+def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
+    bootstrap = text_of(HERE / "aws" / "bootstrap" / "main.tf")
+    assert 'zone_c_state  = "aws/zone-c.tfstate"' in bootstrap and "local.zone_c_state]" in bootstrap
+    assert f'key = "{switch.STATE}"' in text_of(ZONE_C / "versions.tf")
+
+
+def test_a_build_and_a_switch_off_use_different_identities():
+    on, off = workflow()["jobs"], workflow(OFF_WORKFLOW)["jobs"]
+    assert on["on"]["environment"] == "aws-apply" and "approval" in on["on"]["needs"] and off["off"]["environment"] == "aws-off"
+    assert "AWS_ZONE_C_OFF_ROLE_ARN" in json.dumps(off) and "AWS_ZONE_C_ROLE_ARN" not in json.dumps(off)
+    variables = text_of(HERE / "aws" / "bootstrap" / "variables.tf")
+    assert re.search(r'variable "zone_c_environment" \{[^}]*default\s+= "aws-apply"', variables) and re.search(r'variable "zone_c_off_environment" \{[^}]*default\s+= "aws-off"', variables)
+
+
+def test_the_workflow_never_prints_the_draw():
+    commands = "\n".join(step.get("run", "") for step in steps())
+    assert not re.search(r"^\s*terraform ", commands, re.MULTILINE)
+    for line in commands.splitlines():
+        if "selection" in line or "tfvars" in line or "settings.json" in line:
+            assert not re.search(r"\b(cat|jq|tee|echo|head|less)\b", line), line
+    assert "upload-artifact" not in text_of(WORKFLOW) and not re.search(r"SC-\d", text_of(WORKFLOW))
+    assert commands.index("::add-mask::$address") < commands.index("switch.py variables")
+
+
+def test_the_live_tests_do_not_look_at_what_the_draw_decided():
+    for path in (ZONE_C / "live").glob("*.py"):
+        assert "SC-33" not in text_of(path) and "sc33" not in text_of(path).lower() and "clusterrolebinding" not in text_of(path).lower()
+
+
+def test_the_build_machine_loses_its_access_even_after_a_failure():
+    names = [step.get("name") for step in steps()]
+    closing = steps()[names.index("Take the runner's access away")]
+    assert closing["if"] == "always()" and "switch.py lock-down" in closing["run"]
+    assert names.index("Take the runner's access away") < names.index("An address outside the allowlist is refused")
+    assert steps()[names.index("Remove the private files")]["if"] == "always()"
+
+
+def test_zone_c_goes_off_every_night_whatever_waits_for_approval():
+    on, off = workflow(), workflow(OFF_WORKFLOW)
+    assert len(off["on"]["schedule"]) == 2 and off["on"]["workflow_call"]["inputs"]["session_of"]["default"] == ""
+    assert off["concurrency"]["group"] != on["concurrency"]["group"]
+    names = [step.get("name") for step in off["jobs"]["off"]["steps"]]
+    assert "switch.py wait off" in off["jobs"]["off"]["steps"][names.index(switch.WAITING_STEP)]["run"]
+
+
+def test_every_session_ends_by_itself():
+    session = workflow(SESSION_WORKFLOW)
+    assert session["on"]["workflow_run"] == {"workflows": [workflow()["name"]], "types": ["completed"]}
+    assert session["jobs"]["time-is-up"]["environment"] == "zone-c-session" and "conclusion == 'success'" in session["jobs"]["time-is-up"]["if"]
+    assert session["jobs"]["off"]["uses"] == "./.github/workflows/zone-c-off.yml" and session["jobs"]["off"]["with"] == {"session_of": "${{ github.event.workflow_run.id }}"}
+    assert "|| github.run_id }}" in session["concurrency"]["group"]
+
+
+def test_a_failed_or_cancelled_build_is_switched_off():
+    job, asking = workflow()["jobs"]["off"], workflow()["jobs"]["started"]
+    assert job["uses"] == "./.github/workflows/zone-c-off.yml" and job["needs"] == "started" and "always()" in job["if"]
+    assert asking["needs"] == "on" and all(word in asking["if"] for word in ("always()", "failure", "cancelled"))
+
+
+def test_the_zone_runs_the_images_the_application_workflow_signs():
+    published = {item["service"] for item in workflow(APPLICATION_WORKFLOW)["jobs"]["publish"]["strategy"]["matrix"]["include"]}
+    pinned = next(step["run"] for step in steps() if "attestation verify" in step.get("run", ""))
+    assert published == set(switch.SERVICES) == set(re.search(r"for service in (.*); do", pinned)[1].split())
+    assert "orvessapay.yml" in pinned and "--source-ref refs/heads/main" in pinned
+
+
+def test_the_local_cluster_and_the_zone_run_the_same_kubernetes():
+    cluster = yaml.safe_load(text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "kubernetes" / "kind" / "cluster.yaml"))
+    version = re.search(r'variable "kubernetes_version" \{[^}]*default\s+= "([\d.]+)"', text_of(ZONE_C / "variables.tf"))[1]
+    assert re.search(r"node:v([\d.]+)@sha256", cluster["nodes"][0]["image"])[1].startswith(version + ".")
+    assert cluster["networking"]["serviceSubnet"] in text_of(ZONE_C / "running.tf")
+
+
+def later_runs(*items):
+    return lambda command, cwd=None, env=None: answer(out={"workflow_runs": [{"id": run, "status": status, "conclusion": conclusion} for run, status, conclusion in items]})
+
+
+@pytest.mark.parametrize("items,kept", [
+    ([(9, "completed", "success")], False), ([(11, "completed", "success")], True), ([(11, "waiting", None)], False), ([(11, "completed", "failure")], False),
+    ([(12, "waiting", None), (11, "completed", "success")], True)])
+def test_a_session_ends_unless_a_later_switch_on_built_the_zone_again(monkeypatch, clock, tmp_path, items, kept):
+    removed, summary = [], tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/name")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(switch, "call", later_runs(*items))
+    monkeypatch.setattr(switch, "switch_off", lambda: removed.append(True))
+    assert switch.main(["off", "--session-of", "10"]) == 0
+    assert bool(removed) != kept and ("nothing was removed" in summary.read_text(encoding="utf-8")) == kept
+
+
+@pytest.mark.parametrize("status,waits", [("waiting", False), ("queued", False), ("in_progress", True)])
+def test_off_waits_only_for_a_build_that_is_running(monkeypatch, clock, status, waits):
+    def github(command, cwd=None, env=None):
+        if "/jobs" in command[2]:
+            return answer(out={"jobs": [{"name": "on", "status": status, "steps": []}]})
+        return answer(out={"workflow_runs": [{"id": 1, "status": "in_progress"}]})
+
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/name")
+    monkeypatch.setattr(switch, "call", github)
+    assert switch.main(["wait", "off"]) == 0 and (clock["t"] > 0) == waits

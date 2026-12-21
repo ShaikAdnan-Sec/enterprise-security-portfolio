@@ -1,0 +1,131 @@
+# Zone C: OrvessaPay on AWS
+
+!!! abstract "What this demonstrates"
+    - **Skills:** Amazon EKS platform design in Terraform across two accounts, workload identity for pods and pipelines, private networking without a NAT gateway, end-to-end TLS, environments that exist only while they are used, proving a deployment on a local cluster before paying for the real one
+    - **Standards:** MITRE ATT&CK T1098.003, T1530 and T1552.007, CIS Controls v8.1 safeguards 3.3, 3.10, 4.4, 5.4 and 8.9, PCI DSS 4.0.1 requirements 1.4 and 4.2, SLSA build provenance
+    - **Evidence:** [network](network.tf), [identities](identity.tf), [what runs](running.tf), [logs](logs.tf), [on/off script](switch.py), [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl), [script and workflow tests](../../test_zone_c.py), [Kubernetes manifests and deployment](../../../applications/orvessapay/README.md#on-kubernetes), workflows for [on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c.yml) and [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-off.yml)
+
+OrvessaPay is the group's digital wallet. This stack builds its production environment in its own AWS account in Malaysia and runs the [OrvessaPay platform](../../../applications/orvessapay/README.md) on it, with the weaknesses the assessment is meant to find.
+
+**Status:** code and offline tests are done; nothing has been built in AWS yet. The same manifests, images and tests run on a local Kubernetes cluster in CI. [Not proven yet](#not-proven-yet) lists what only AWS can show.
+
+## What is built
+
+```mermaid
+flowchart LR
+    staff[Allowlisted clients] -->|HTTPS| alb
+    subgraph production["Production account"]
+        alb[Load balancer]
+        subgraph eks["EKS 1.37, two worker nodes in two zones"]
+            gw[Gateway] --> apps[Services and web applications]
+            gw --> kc[Keycloak]
+        end
+        db[(RDS PostgreSQL 18)]
+        s3[(KYC documents<br/>and exports)]
+        out[Gateway instance]
+        alb -->|HTTPS| gw
+        apps -->|TLS| db
+        kc -->|TLS| db
+        apps --> s3
+        eks --> out
+    end
+    out -->|updates and images| internet[Internet]
+    subgraph security["Security account"]
+        logs[(Log archive)]
+    end
+    production -->|CloudTrail, flow logs, access logs| logs
+```
+
+| Part | Holds | While off |
+|---|---|---|
+| Kept: [network](network.tf), [storage](storage.tf), [logs](logs.tf), [identities](identity.tf), [certificate](certificate.tf) | Network and security groups, KYC buckets, the CloudTrail trail, roles, the lab certificate authority, and the log archive in the security account | Kept; free or a few cents |
+| Hourly: [running.tf](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer, t4g.nano gateway instance | Deleted |
+
+## Switching on and off
+
+It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **Zone C on** runs in the `aws-apply` environment, which requires a reviewer. **Zone C off** runs on request, after a failed or cancelled build, five hours after every successful switch-on, and twice every night from 23:17 Malaysia time, in the `aws-off` environment, which has no reviewer so that it can run unattended.
+
+| Step of on | What it ensures |
+|---|---|
+| Approval | The environment has a reviewer, the session limit is set, the build and switch-off environments accept `main` only, a draw is sealed and the accounts are configured |
+| Images | All twelve are public, resolved to a digest, and carry an attestation from the OrvessaPay workflow on `main` |
+| Build | `switch.py apply` builds the kept, free part first and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
+| Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build inside the cluster, creates the databases, and starts the services |
+| Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
+| Live tests | [check_open.py](live/check_open.py) while the build machine is let in; then its access is removed and [check_closed.py](live/check_closed.py) must be refused |
+
+The build machine's address is one Terraform variable. Taking it away changes only the three resources that name it, so closing access after a failed build cannot go on to build the rest.
+
+**Off** lists everything in the production account that is charged by the hour, and what carries this zone's tag in the security account, and deletes it in an order AWS accepts until nothing is left. It fails if anything remains after 50 minutes or is of a kind it has no rule for. Its role can describe those resources and delete the ones tagged `lab-switch = zone-c`, and do nothing else.
+
+## Cost
+
+List prices for Malaysia (ap-southeast-5) from the AWS price list, in US dollars before tax.
+
+| While on | Per hour |
+|---|---|
+| Two t3.large worker nodes | 0.190 |
+| EKS control plane, standard support | 0.100 |
+| Load balancer, with one capacity unit | 0.031 |
+| PostgreSQL, db.t4g.micro, with 20 GB | 0.026 |
+| Three public addresses, two of the load balancer and one of the gateway instance | 0.015 |
+| Disks of the nodes and the gateway instance, 68 GB | 0.008 |
+| Gateway instance, t4g.nano | 0.005 |
+| **Total of this stack** | **0.38** |
+
+Elastic Security, the next part of the zone, adds a t3.xlarge server with a 100 GB disk and one address, about 0.21 an hour, which brings the zone to about US$0.59. Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works above its baseline for long is charged up to US$0.05 per processor hour more, a few cents for a start and a load.
+
+| While off | Per month |
+|---|---|
+| Buckets for documents, exports and logs, well under 5 GB | under 0.15 |
+| Stored cluster and database logs | under 0.10 |
+| CloudTrail (the first trail is free), network, roles, imported certificate | 0.00 |
+| **Total** | **under 1** |
+
+## Seeded conditions
+
+| ID | Where | Weakness | Held in place by |
+|---|---|---|---|
+| SC-30 | [identity.tf](identity.tf) | The notifications pod may create Lambda functions and pass them any OrvessaPay role, among them `orvessapay-platform-automation`, which is an administrator. Whoever controls that pod can run code as administrator of the production account | Terraform test, [live test](live/check_open.py) |
+| SC-31 | [storage.tf](storage.tf) | The bucket with exported identity documents allows anyone to list and read it, with S3's block on public access switched off. The lab's allowlist is the only limit | Terraform test, [live test](live/check_open.py) |
+| SC-33 | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) | A variant. Whether it is in the build is decided by the sealed draw and is not stated before the reveal; both outcomes are tested on the local cluster | [Offline test](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/test_kubernetes.py) and cluster test of both outcomes |
+
+The weaknesses in the application itself, such as SC-34 and SC-62, come with the [OrvessaPay platform](../../../applications/orvessapay/README.md#seeded-conditions).
+
+## What keeps it safe
+
+| Area | Implementation |
+|---|---|
+| Reach | The load balancer and the cluster's API accept only single allowlisted addresses; ranges are refused by the variable itself. The database has no public address. The back office and Keycloak's administration console are not published on the load balancer |
+| Encryption | Clients to load balancer, load balancer to gateway, and every service to PostgreSQL use TLS; the services verify the database's certificate and name. Disks, database, buckets and the cluster's stored objects are encrypted |
+| Secrets | Generated for each build inside the cluster, one Kubernetes secret per service, so a pod holds only its own. RDS generates and keeps the master password. No secret is in the repository or in a workflow variable |
+| Inside the cluster | Network policies refuse every connection that is not named; no pod mounts a cluster credential unless the draw says so; pods cannot reach the nodes' own AWS identity |
+| Pipeline | GitHub signs in without stored keys. The build role manages only identities that start with `orvessapay-` or `orvessa-monitoring-`, so it cannot change the roles that switch the zone off |
+| The draw | It reaches the cluster only. The state in S3 does not record it, and its values are never printed. The cluster and its audit log could show it; not looking before the reveal is a discipline, not a control |
+
+## First build, for the owner
+
+1. `deploy.py aws-bootstrap` again, which adds the two roles GitHub uses for this zone.
+2. `deploy.py aws-seeding` again, which lets the build read the sealed draw.
+3. `deploy.py aws-zone-c-identity`, which creates the build and the switch-off role in the production and the security account and prints their account numbers.
+4. In GitHub: the repository variables `AWS_ZONE_C_ROLE_ARN`, `AWS_ZONE_C_OFF_ROLE_ARN`, `AWS_PRODUCTION_ACCOUNT_ID` and `AWS_SECURITY_ACCOUNT_ID`; the secret `LAB_ALLOWLIST` in `aws-apply`; an `aws-off` environment without a reviewer and a `zone-c-session` environment with a wait timer of 300 minutes, each limited to `main`; and the `orvessapay` container package set to public.
+5. Run **Zone C on** and approve it.
+
+## Not proven yet
+
+- Everything that needs AWS: the build, the load balancer in front of the cluster, pod identities, the database's own TLS, the switch-off of a running zone, and the measured cost
+- Monitoring in the security account; the logs arrive there but nothing reads them yet
+- The staging environment and the pipeline conditions, which follow production
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| The platform runs on a local cluster in CI first, with the same Kubernetes version, manifests, images, network policies, TLS and tests | A mistake found there costs nothing. PostgreSQL and object storage are stand-ins there; the stand-in database refuses unencrypted connections and creates the databases through a restricted master user, as RDS does |
+| A gateway instance instead of a NAT gateway | The lab's guardrails forbid NAT gateways because of their fixed price. The instance forwards for the worker subnets only and accepts nothing from the internet |
+| The load balancer is created by Terraform and points at fixed node ports, rather than by a controller in the cluster | The switch-off then never has to look for load balancers and network interfaces that a deleted cluster left behind |
+| Names under `orvessapay.example` with a certificate from the lab's own authority | The lab does not own a public domain yet. `.example` can never belong to anyone, so clients name the load balancer's address themselves |
+| The database is rebuilt for every session, without backups | It holds synthetic data that the loader can write again in minutes, and a stopped database restarts by itself after seven days and is charged |
+| Images come from GitHub's registry by digest | One public package with twelve tags holds images whose origin is signed; a second copy in AWS would be charged and prove nothing more |
+| What the draw decides is applied to the cluster, not through Terraform | The Terraform state and output then hold no trace of it, so build errors can be shown in full |
+| One database instance, one Keycloak and one replica of each service | The sessions last hours. A production system would run at least two of each |

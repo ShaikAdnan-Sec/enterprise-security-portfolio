@@ -4,7 +4,8 @@ data "aws_partition" "current" {}
 
 locals {
   zone_d_state  = "azure/zone-d.tfstate"
-  sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate"]
+  zone_c_state  = "aws/zone-c.tfstate"
+  sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate", local.zone_c_state]
 
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "orvessa-lab-tfstate-${local.account_id}"
@@ -30,7 +31,7 @@ data "aws_iam_policy_document" "state_key" {
 
     principals {
       type        = "AWS"
-      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn]
+      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn, aws_iam_role.zone_c["build"].arn]
     }
   }
 }
@@ -342,4 +343,123 @@ resource "aws_iam_role_policy" "zone_d" {
   name   = "zone-d-builds"
   role   = aws_iam_role.zone_d.id
   policy = data.aws_iam_policy_document.zone_d.json
+}
+
+data "aws_organizations_organization" "current" {}
+
+locals {
+  zone_c_roles = {
+    build = {
+      name        = "lab-github-zone-c"
+      environment = var.zone_c_environment
+      description = "Holds the Zone C state, reads the sealed draw and builds Zone C in its accounts"
+    }
+    off = {
+      name        = "lab-github-zone-c-off"
+      environment = var.zone_c_off_environment
+      description = "Switches Zone C off without a reviewer and can do nothing else"
+    }
+  }
+}
+
+data "aws_iam_policy_document" "zone_c_trust" {
+  for_each = local.zone_c_roles
+
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_sub}:environment:${each.value.environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "zone_c" {
+  for_each = local.zone_c_roles
+
+  name                 = each.value.name
+  description          = each.value.description
+  assume_role_policy   = data.aws_iam_policy_document.zone_c_trust[each.key].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "zone_c_accounts" {
+  for_each = local.zone_c_roles
+
+  statement {
+    sid       = "ActInTheZoneAccounts"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-zone-c-${each.key}"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceOrgID"
+      values   = [data.aws_organizations_organization.current.id]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "zone_c_accounts" {
+  for_each = local.zone_c_roles
+
+  name   = "zone-c-accounts"
+  role   = aws_iam_role.zone_c[each.key].id
+  policy = data.aws_iam_policy_document.zone_c_accounts[each.key].json
+}
+
+data "aws_iam_policy_document" "zone_c_state" {
+  statement {
+    sid       = "ListZoneCState"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.zone_c_state}*"]
+    }
+  }
+
+  statement {
+    sid       = "KeepZoneCState"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_c_state}"]
+  }
+
+  statement {
+    sid       = "LockZoneCState"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_c_state}.tflock"]
+  }
+
+  statement {
+    sid       = "UseStateKey"
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+    resources = [aws_kms_key.state.arn]
+  }
+
+  statement {
+    sid       = "ReadTheSealedDraw"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::${local.account_id}:role/lab-seed-reader"]
+  }
+}
+
+resource "aws_iam_role_policy" "zone_c_state" {
+  name   = "zone-c-builds"
+  role   = aws_iam_role.zone_c["build"].id
+  policy = data.aws_iam_policy_document.zone_c_state.json
 }

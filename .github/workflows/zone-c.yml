@@ -1,0 +1,198 @@
+name: Zone C on
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-c-on
+
+jobs:
+  approval:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: The build environment requires a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/aws-apply" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then
+            echo "Add a required reviewer to the aws-apply environment before switching Zone C on"
+            exit 1
+          fi
+      - name: The build and switch-off environments accept main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for environment in aws-apply aws-off; do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+            if [ "$branches" != main ]; then
+              echo "Limit the $environment environment to the main branch before switching Zone C on"
+              exit 1
+            fi
+          done
+      - name: The session limit is in place
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          minutes=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-c-session" \
+            --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | max // 0')
+          if [ "$minutes" -lt 30 ] || [ "$minutes" -gt 360 ]; then
+            echo "Give the zone-c-session environment a wait timer of 30 to 360 minutes before switching Zone C on"
+            exit 1
+          fi
+      - name: A draw is sealed
+        run: |
+          if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
+            echo "Seal the first draw with the Seeding workflow before switching Zone C on"
+            exit 1
+          fi
+      - name: The accounts are set up
+        env:
+          ROLES: ${{ vars.AWS_ZONE_C_ROLE_ARN && vars.AWS_ZONE_C_OFF_ROLE_ARN && 'yes' }}
+          ACCOUNTS: ${{ vars.AWS_PRODUCTION_ACCOUNT_ID && vars.AWS_SECURITY_ACCOUNT_ID && 'yes' }}
+        run: test "$ROLES" = yes && test "$ACCOUNTS" = yes
+
+  on:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: aws-apply
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_production_account_id: ${{ vars.AWS_PRODUCTION_ACCOUNT_ID }}
+      TF_VAR_security_account_id: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r lab/infrastructure/requirements-test.txt -r lab/seeding/requirements.txt
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - name: Wait for a switch-off that is under way
+        run: python lab/infrastructure/aws/zone-c/switch.py wait on
+      - name: The images are public, pinned and were built by this repository
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/orvessapay"
+          echo '{}' > "$RUNNER_TEMP/images.json"
+          for service in identity wallet-api kyc notifications ledger promotions merchant-api telco-sim merchant-dashboard back-office loader tests; do
+            digest="$(docker buildx imagetools inspect "$image:$service" --format '{{json .Manifest}}' | jq -r .digest)"
+            gh attestation verify "oci://$image@$digest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/orvessapay.yml" --source-ref refs/heads/main
+            jq --arg name "$service" --arg image "$image@$digest" '.[$name] = $image' "$RUNNER_TEMP/images.json" > "$RUNNER_TEMP/next.json"
+            mv "$RUNNER_TEMP/next.json" "$RUNNER_TEMP/images.json"
+          done
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_C_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Read the sealed draw without showing it
+        env:
+          LAB_ALLOWLIST: ${{ secrets.LAB_ALLOWLIST }}
+        run: |
+          umask 077
+          for one in ${LAB_ALLOWLIST//,/ }; do echo "::add-mask::$one"; echo "::add-mask::${one%/32}"; done
+          address="$(curl -fsS --retry 5 https://api.ipify.org)"
+          echo "::add-mask::$address"
+          python lab/seeding/seed.py select --zone C --out "$RUNNER_TEMP/selection.json"
+          python lab/infrastructure/aws/zone-c/switch.py variables --runner "$address" --out "$RUNNER_TEMP/building.tfvars.json"
+          python lab/infrastructure/aws/zone-c/switch.py variables --out "$RUNNER_TEMP/closed.tfvars.json"
+      - name: Build Zone C
+        run: |
+          echo "ZONE_C_BUILT_FROM=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          python lab/infrastructure/aws/zone-c/switch.py apply --variables "$RUNNER_TEMP/building.tfvars.json"
+      - name: Sign in again, because the build can outlast the first session
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_C_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Save the state if Terraform could not
+        if: always()
+        run: python lab/infrastructure/aws/zone-c/switch.py save-state
+      - name: Start OrvessaPay on the cluster
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: |
+          umask 077
+          python lab/infrastructure/aws/zone-c/switch.py settings --images "$RUNNER_TEMP/images.json" --out "$RUNNER_TEMP/settings.json"
+          python lab/infrastructure/aws/zone-c/switch.py cluster-access --out "$KUBECONFIG"
+          python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" up --variants "$RUNNER_TEMP/selection.json"
+          rm -f "$RUNNER_TEMP/selection.json"
+      - name: Load the synthetic population
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" load
+      - name: Sign in again, because the load can outlast the second session
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_C_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: One merchant payment through the ledger, and the platform's own tests
+        env:
+          KUBECONFIG: ${{ runner.temp }}/kubeconfig
+        run: python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" test tests
+      - name: Live tests while this runner is let in
+        run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_open.py
+      - name: Take the runner's access away
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/closed.tfvars.json" ]; then
+            python lab/infrastructure/aws/zone-c/switch.py lock-down --variables "$RUNNER_TEMP/closed.tfvars.json"
+          fi
+      - name: Remove the private files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json
+      - name: An address outside the allowlist is refused
+        run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_closed.py
+      - name: Say what is running
+        run: echo "Zone C is on. It goes off five hours from now or in the night, whichever comes first, or earlier with the Zone C off workflow. Switching it on again starts the five hours afresh." >> "$GITHUB_STEP_SUMMARY"
+
+  started:
+    needs: "on"
+    if: always() && (needs.on.result == 'failure' || needs.on.result == 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      "on": ${{ steps.ask.outputs.on }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: A build that was rejected before it began leaves a running zone alone
+        id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 lab/infrastructure/aws/zone-c/switch.py started --run "$GITHUB_RUN_ID" | tee -a "$GITHUB_OUTPUT"
+
+  off:
+    needs: started
+    if: always() && needs.started.outputs.on == 'true'
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zone-c-off.yml

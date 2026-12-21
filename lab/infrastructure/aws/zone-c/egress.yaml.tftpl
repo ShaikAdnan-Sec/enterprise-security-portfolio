@@ -1,0 +1,23 @@
+#cloud-config
+write_files:
+  - path: /etc/sysctl.d/90-forwarding.conf
+    content: |
+      net.ipv4.ip_forward = 1
+  - path: /etc/nftables.conf
+    content: |
+      flush ruleset
+      table inet gateway {
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+          ct state established,related accept
+          ip saddr ${network} accept
+        }
+        chain leaving {
+          type nat hook postrouting priority srcnat;
+          ip saddr ${network} ip daddr != ${network} masquerade
+        }
+      }
+runcmd:
+  - sysctl --system
+  - systemctl enable nftables
+  - systemctl restart nftables

@@ -20,6 +20,7 @@ STACKS = {
     "aws-bootstrap": ROOT / "aws" / "bootstrap",
     "aws-organization": ROOT / "aws" / "organization",
     "aws-seeding": ROOT / "aws" / "seeding",
+    "aws-zone-c-identity": ROOT / "aws" / "zone-c-identity",
     "azure-foundation": ROOT / "azure" / "foundation",
     "azure-europe-identity": ROOT / "azure" / "europe-identity",
 }
@@ -188,6 +189,13 @@ def deploy_seeding(args):
     terraform_action(stack, [], args.plan_only, args.auto_approve)
 
 
+def deploy_zone_c_identity(args):
+    stack = STACKS["aws-zone-c-identity"]
+    check_aws()
+    run(["terraform", "init", "-input=false"] + backend_args(), cwd=stack)
+    terraform_action(stack, [], args.plan_only)
+
+
 def deploy_azure_foundation(args):
     stack = STACKS["azure-foundation"]
     variables = [
@@ -243,6 +251,8 @@ def parse_args(argv):
     seeding = sub.add_parser("aws-seeding", help="Sealed store for the blind seeding seed")
     seeding.add_argument("--auto-approve", action="store_true", help="Apply without asking; used by the seeding workflow")
 
+    zone_c = sub.add_parser("aws-zone-c-identity", help="Build and switch-off roles in the accounts of Zone C")
+
     azure = sub.add_parser("azure-foundation", help="Resource groups, guardrail policies, GitHub identities and budget")
     azure.add_argument("--subscription-id", required=True)
     azure.add_argument("--budget", type=int, required=True, help="Monthly limit in the subscription's billing currency")
@@ -254,7 +264,7 @@ def parse_args(argv):
     identity.add_argument("--contractor-reader", required=True, help="Contractor account invited as a guest with Reader")
     identity.add_argument("--open-contractor-sign-in", action="store_true", help="Let the guests sign in for an exercise; run again without it afterwards")
 
-    for stack_parser in (bootstrap, organization, seeding, azure, identity):
+    for stack_parser in (bootstrap, organization, seeding, zone_c, azure, identity):
         stack_parser.add_argument("--plan-only", action="store_true", help="Show the plan without applying it")
 
     return parser.parse_args(argv)
@@ -264,6 +274,7 @@ HANDLERS = {
     "aws-bootstrap": deploy_bootstrap,
     "aws-organization": deploy_organization,
     "aws-seeding": deploy_seeding,
+    "aws-zone-c-identity": deploy_zone_c_identity,
     "azure-foundation": deploy_azure_foundation,
     "azure-europe-identity": deploy_europe_identity,
 }

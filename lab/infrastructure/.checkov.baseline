@@ -22,6 +22,35 @@
             ]
         },
         {
+            "file": "/aws/modules/zone-roles/main.tf",
+            "findings": [
+                {
+                    "resource": "module.production.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.production.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.security.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.security.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/aws/seeding/main.tf",
             "findings": [
                 {
@@ -29,6 +58,118 @@
                     "check_ids": [
                         "CKV2_AWS_57",
                         "CKV_AWS_149"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c/logs.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudtrail.production",
+                    "check_ids": [
+                        "CKV2_AWS_10",
+                        "CKV_AWS_252",
+                        "CKV_AWS_35"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.logs",
+                    "check_ids": [
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_availability_zones.available",
+                    "check_ids": [
+                        "CKV_AWS_394"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c/running.tf",
+            "findings": [
+                {
+                    "resource": "aws_autoscaling_attachment.gateway",
+                    "check_ids": [
+                        "CKV2_AWS_15"
+                    ]
+                },
+                {
+                    "resource": "aws_cloudwatch_log_group.production[\"cluster\"]",
+                    "check_ids": [
+                        "CKV_AWS_158"
+                    ]
+                },
+                {
+                    "resource": "aws_cloudwatch_log_group.production[\"database\"]",
+                    "check_ids": [
+                        "CKV_AWS_158"
+                    ]
+                },
+                {
+                    "resource": "aws_db_instance.production",
+                    "check_ids": [
+                        "CKV_AWS_118",
+                        "CKV_AWS_133",
+                        "CKV_AWS_157",
+                        "CKV_AWS_161",
+                        "CKV_AWS_293",
+                        "CKV_AWS_353"
+                    ]
+                },
+                {
+                    "resource": "aws_eks_cluster.production",
+                    "check_ids": [
+                        "CKV_AWS_339",
+                        "CKV_AWS_38",
+                        "CKV_AWS_39",
+                        "CKV_AWS_58"
+                    ]
+                },
+                {
+                    "resource": "aws_instance.egress",
+                    "check_ids": [
+                        "CKV_AWS_126",
+                        "CKV_AWS_88"
+                    ]
+                },
+                {
+                    "resource": "aws_lb.production",
+                    "check_ids": [
+                        "CKV2_AWS_28",
+                        "CKV_AWS_150"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c/storage.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket.kyc",
+                    "check_ids": [
+                        "CKV2_AWS_6",
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket_public_access_block.kyc",
+                    "check_ids": [
+                        "CKV_AWS_54",
+                        "CKV_AWS_56"
                     ]
                 }
             ]
@@ -71,6 +212,12 @@
                     ]
                 },
                 {
+                    "resource": "azurerm_storage_container.ledger",
+                    "check_ids": [
+                        "CKV2_AZURE_21"
+                    ]
+                },
+                {
                     "resource": "azurerm_storage_container.settlement[\"bank-status\"]",
                     "check_ids": [
                         "CKV2_AZURE_21"
@@ -90,12 +237,6 @@
                 },
                 {
                     "resource": "azurerm_storage_container.settlement[\"payments\"]",
-                    "check_ids": [
-                        "CKV2_AZURE_21"
-                    ]
-                },
-                {
-                    "resource": "azurerm_storage_container.ledger",
                     "check_ids": [
                         "CKV2_AZURE_21"
                     ]
