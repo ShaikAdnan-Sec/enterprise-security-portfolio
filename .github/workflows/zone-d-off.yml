@@ -33,12 +33,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Let a build that is under way finish
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 lab/infrastructure/azure/zone-d/switch.py wait off
-      - uses: azure/login@v3
+      - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3
         with:
           client-id: ${{ vars.AZURE_OFF_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}

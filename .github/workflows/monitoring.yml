@@ -24,10 +24,10 @@ jobs:
     env:
       KIND_VERSION: "0.33.0"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install PyYAML==6.0.5
       - run: shellcheck lab/monitoring/*.sh
       - name: Install kind and check it against its published checksum

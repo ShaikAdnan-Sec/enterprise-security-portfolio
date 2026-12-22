@@ -32,10 +32,10 @@ jobs:
       run:
         working-directory: lab/applications/payment-switch/simulators
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install -r requirements.txt -r requirements-test.txt
       - run: python -m pytest -q tests
         env:
@@ -47,8 +47,8 @@ jobs:
       run:
         working-directory: lab/applications/payment-switch/switch
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "25"
@@ -62,10 +62,10 @@ jobs:
       run:
         working-directory: lab/applications/payment-switch
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - name: Generate per-build secrets
         run: python scripts/new-env.py --scale small
       - name: Build and start the switch, HSM and card network

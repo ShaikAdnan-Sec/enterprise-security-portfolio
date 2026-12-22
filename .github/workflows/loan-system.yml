@@ -23,8 +23,8 @@ jobs:
       run:
         working-directory: lab/applications/loan-system
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: lab/applications/loan-system/global.json
       - name: Build with analyzers and NuGet vulnerability audit as errors
@@ -38,10 +38,10 @@ jobs:
       run:
         working-directory: lab/applications/loan-system/tools
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install -r requirements.txt -r requirements-test.txt
       - run: python -m pytest -q tests
 
@@ -51,8 +51,8 @@ jobs:
       run:
         working-directory: lab/applications/loan-system/browser
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "26"
           cache: npm
@@ -66,10 +66,10 @@ jobs:
       run:
         working-directory: lab/applications/loan-system
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - name: Generate per-build secrets
         run: python scripts/new-env.py --scale small
       - name: Build and start SQL Server, the loan system, the bureau and the gateway
@@ -103,7 +103,7 @@ jobs:
         run: mkdir -p .lab && docker run --rm -v loan-system_browser-out:/out:ro -v "$PWD/.lab:/copy" alpine cp -r /out /copy/browser
       - name: Keep browser screenshots and the test report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: loan-system-browser-tests
           path: lab/applications/loan-system/.lab/browser
