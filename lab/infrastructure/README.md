@@ -60,7 +60,7 @@ The `lab-guardrails` service control policy applies to every member account.
 | `DenyLargeInstances` | EC2 is limited to T3 and T4g | The sizes the architecture needs; ap-southeast-5 offers T3 and T4g but not T3a |
 | `DenyLargeDatabases` | RDS is limited to `db.t3` and `db.t4g` | Same reason |
 | `DenyFixedCostNetworking` | No NAT gateways or Transit Gateways | The architecture uses a WireGuard gateway and VPC peering instead |
-| `DenyChangesToLabRoles` | In a member account only `OrganizationAccountAccessRole` changes the roles named `lab-*` and itself | A compromised build must not be able to disable what switches a zone off |
+| `DenyChangesToLabRoles` | In a member account only `OrganizationAccountAccessRole` changes the roles named `lab-*` and itself | A compromised build must not be able to change the identity that switches a zone off |
 | `DenyLongTermCommitments` | No Reserved Instances, Savings Plans or Dedicated Hosts | A lab must never commit to a year of spend |
 
 The `lab-tags` tag policy reports resources whose `lab-zone` tag is outside `shared`, `a`, `b`, `c` and `d`, and standardises `lab-phase`; it reports rather than enforces, so a mistagged resource is visible in cost reports without breaking a build.

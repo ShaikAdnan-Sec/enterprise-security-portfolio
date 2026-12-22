@@ -106,19 +106,23 @@ def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
             assert '"Interface"' not in text_of(path)
 
 
-@pytest.mark.parametrize("found,changed,code", [(None, False, 0), ("CREATING", False, 0), ("ACTIVE", True, 0), ("CLOSED", False, 0), ("STUCK", True, 1)])
+@pytest.mark.parametrize("found,changed,code", [(None, False, 0), ("CREATING", False, 0), ("ACTIVE", True, 0), ("CLOSED", False, 0), ("STUCK", True, 1), ("SILENT", True, 0)])
 def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, monkeypatch, tmp_path, found, changed, code):
-    done, asked = runs(), []
-    cluster = {"status": "ACTIVE" if found in ("CLOSED", "STUCK") else found, "resourcesVpcConfig": {"publicAccessCidrs": ["8.8.8.8/32"] if found == "CLOSED" else ["8.8.8.8/32", "9.9.9.9/32"]}}
+    done, asked, polls = runs(), [], []
+    cluster = {"status": "ACTIVE" if found in ("CLOSED", "STUCK", "SILENT") else found, "resourcesVpcConfig": {"publicAccessCidrs": ["8.8.8.8/32"] if found == "CLOSED" else ["8.8.8.8/32", "9.9.9.9/32"]}}
 
     def eks(command, cwd=None, env=None):
         assert env == {"ROLE": "build"} and command[1] == "eks" and command[command.index("--name") + 1] == "orvessapay-prod"
         if command[2] == "describe-cluster":
             return answer(254, err="An error occurred (ResourceNotFoundException)") if found is None else answer(out={"cluster": cluster})
+        if command[2] == "describe-update":
+            polls.append(command[command.index("--update-id") + 1])
+            if found == "SILENT" and len(polls) == 2:
+                return answer(255, err="Could not connect to the endpoint URL")
+            return answer(out={"update": {"status": "Successful" if found != "STUCK" and len(polls) > 3 else "InProgress"}})
         asked.append(json.loads(command[command.index("--resources-vpc-config") + 1]))
-        if found != "STUCK":
-            cluster["resourcesVpcConfig"] = asked[-1]
-        return answer(out={"update": {"id": "1"}})
+        cluster["resourcesVpcConfig"] = asked[-1]
+        return answer(out={"update": {"id": "u-1"}})
 
     monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
     monkeypatch.setattr(switch, "assume", lambda account, role: {"ROLE": role})
@@ -129,6 +133,7 @@ def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, m
     targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
     assert len(done) == 1 and targets == {"aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"}
     assert asked == ([{"publicAccessCidrs": ["8.8.8.8/32"]}] if changed else [])
+    assert set(polls) == ({"u-1"} if changed else set()) and (not changed or len(polls) > 3)
     assert f'name      = "{switch.CLUSTER}"' in text_of(ZONE_C / "main.tf")
 
 
@@ -268,6 +273,27 @@ def test_off_asks_again_when_aws_does_not_answer_for_a_while(monkeypatch, clock,
     cloud = Cloud(silent=7)
     assert switch_off(monkeypatch, cloud) == 0
     assert not cloud.clusters and capsys.readouterr().out.count("asking again") == 7
+
+
+def test_off_signs_in_again_when_aws_refuses_at_first(monkeypatch, clock):
+    cloud, refused = Cloud(), []
+
+    def assume(account, role):
+        if len(refused) < 3:
+            refused.append(account)
+            raise switch.SwitchError("ServiceUnavailable")
+        return {"ACCOUNT": account, "ROLE": role}
+
+    for name in ("production", "security"):
+        monkeypatch.setenv(f"TF_VAR_{name}_account_id", name)
+    monkeypatch.setattr(switch, "assume", assume)
+    monkeypatch.setattr(switch, "call", cloud)
+    assert switch.main(["off"]) == 0 and len(refused) == 3 and not cloud.clusters
+
+
+def test_the_collector_does_not_read_the_cluster_logs_of_earlier_sessions():
+    inputs = yaml.safe_load(text_of(REPOSITORY / "lab" / "monitoring" / "collector.yaml"))["inputs"]
+    assert next(item for item in inputs if item["id"] == "cluster")["streams"][0]["start_position"] == "end"
 
 
 def test_off_says_when_production_is_charged_in_another_region(monkeypatch, clock, capsys):

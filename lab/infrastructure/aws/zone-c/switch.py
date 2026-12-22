@@ -135,6 +135,18 @@ def init():
     clear_stale_lock(bucket)
 
 
+def persist(action, minutes=10, wait=20):
+    deadline = time.monotonic() + minutes * 60
+    while True:
+        try:
+            return action()
+        except SwitchError as error:
+            if time.monotonic() > deadline:
+                raise
+            print(f"asking again: {error}", flush=True)
+        time.sleep(wait)
+
+
 def free_resources():
     return [f"-target={kind}.{name}" for path in sorted(HERE.glob("*.tf")) if path.name != HOURLY for kind, name in DECLARED.findall(path.read_text(encoding="utf-8"))]
 
@@ -149,24 +161,32 @@ def apply(variables):
 
 
 def close_cluster(allowlist, minutes=15, wait=10):
-    env = assume(os.environ["TF_VAR_production_account_id"], "build")
     deadline = time.monotonic() + minutes * 60
-    asked = False
+    env = persist(lambda: assume(os.environ["TF_VAR_production_account_id"], "build"))
+    update = None
     while True:
-        found = unless_gone(["eks", "describe-cluster", "--name", CLUSTER], env)
-        if found is None:
-            return
-        cluster = found["cluster"]
-        if cluster["status"] not in ("ACTIVE", "UPDATING"):
-            print(f"The cluster is {cluster['status'].lower()} and is left to the switch-off")
-            return
-        if cluster["status"] == "ACTIVE" and set(cluster["resourcesVpcConfig"]["publicAccessCidrs"]) == set(allowlist):
-            return
+        try:
+            found = unless_gone(["eks", "describe-cluster", "--name", CLUSTER], env)
+            if found is None:
+                return
+            cluster = found["cluster"]
+            if cluster["status"] not in ("ACTIVE", "UPDATING"):
+                print(f"The cluster is {cluster['status'].lower()} and is left to the switch-off")
+                return
+            if update:
+                outcome = aws(["eks", "describe-update", "--name", CLUSTER, "--update-id", update], env)["update"]["status"]
+                if outcome == "Successful":
+                    return
+                if outcome != "InProgress":
+                    update = None
+            elif cluster["status"] == "ACTIVE":
+                if set(cluster["resourcesVpcConfig"]["publicAccessCidrs"]) == set(allowlist):
+                    return
+                update = aws(["eks", "update-cluster-config", "--name", CLUSTER, "--resources-vpc-config", json.dumps({"publicAccessCidrs": allowlist})], env)["update"]["id"]
+        except SwitchError as error:
+            print(f"asking again: {error}", flush=True)
         if time.monotonic() > deadline:
-            raise SwitchError(f"After {minutes} minutes the cluster still lets the build machine in")
-        if cluster["status"] == "ACTIVE" and not asked:
-            aws(["eks", "update-cluster-config", "--name", CLUSTER, "--resources-vpc-config", json.dumps({"publicAccessCidrs": allowlist})], env)
-            asked = True
+            raise SwitchError(f"After {minutes} minutes the cluster has not confirmed that the build machine is shut out")
         time.sleep(wait)
 
 
@@ -415,7 +435,7 @@ def off(production, security, minutes=OFF_MINUTES, wait=20):
 
 def switch_off():
     accounts = {name: os.environ[f"TF_VAR_{name}_account_id"] for name in ("production", "security")}
-    off(*(assume(accounts[name], "off") for name in ("production", "security")))
+    off(*[persist(lambda: assume(accounts[name], "off")) for name in ("production", "security")])
 
 
 def main(argv=None):

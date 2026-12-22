@@ -15,7 +15,7 @@ Elastic Security 9.6 for the group's AWS zones. It runs on one server in the sec
 | CloudTrail of the production account | Log archive bucket, announced through a queue | `logs-aws.cloudtrail` |
 | Network flow logs | Log archive bucket, announced through a queue | `logs-aws.vpcflow` |
 | Load balancer access logs | Log archive bucket, announced through a queue | `logs-aws.elb_logs` |
-| EKS audit, API and sign-in logs | Read from the production account's log group through a role that can read that group only | `logs-aws.cloudwatch_logs` |
+| EKS audit, API and sign-in logs | Read from the production account's log group, from the moment this server starts, through a role that can read that group only | `logs-aws.cloudwatch_logs` |
 
 The archive in S3 keeps CloudTrail, flow and load balancer logs for a year whether this server runs or not. EKS and database logs are kept for a year as well, but in the production account itself, where an administrator of that account could delete them; database logs are not collected here yet. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
 

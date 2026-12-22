@@ -63,5 +63,6 @@ inputs:
           type: logs
         log_group_arn: ${env.CLUSTER_LOG_GROUP}
         role_arn: ${env.READER_ROLE}
-        start_position: beginning
+        start_position: end
         scan_frequency: 30s
+        latency: 1m
