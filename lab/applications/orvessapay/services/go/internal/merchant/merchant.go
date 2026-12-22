@@ -419,6 +419,7 @@ func (a *API) notify(m Merchant, eventType, paymentRequestID string, data map[st
 			if code >= 200 && code < 300 {
 				return
 			}
+			a.Logger.Warn("webhook delivery failed", "merchant_id", m.MerchantID, "event_id", eventID, "attempt", attempt, "status", code, "error", errText)
 			select {
 			case <-a.deliveryCtx.Done():
 				return

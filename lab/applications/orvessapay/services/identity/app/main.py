@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import db, logs
@@ -101,6 +102,11 @@ def create_app(pool=None, keycloak=None, notifier=None, sealer=None, tokens=None
 
     app = FastAPI(title="OrvessaPay identity", version="3.11.0", lifespan=lifespan)
 
+    @app.exception_handler(KeycloakError)
+    def sign_in_unavailable(request, problem):
+        logs.warning("sign_in_unavailable", path=request.url.path, reason=str(problem))
+        return JSONResponse(status_code=503, content={"detail": "sign-in is temporarily unavailable"})
+
     def auth_event(event_type, request, username, customer_id=None, device_id=None):
         logs.event("auth_event", event_type=event_type, username=username, customer_id=customer_id,
                    device_id=device_id, ip=client_ip(request), user_agent=request.headers.get("user-agent"))
@@ -148,8 +154,6 @@ def create_app(pool=None, keycloak=None, notifier=None, sealer=None, tokens=None
         except InvalidCredentials:
             auth_event("LOGIN_FAILED", request, body.username, device_id=x_device_id)
             raise HTTPException(status_code=401, detail="invalid username or password")
-        except KeycloakError:
-            raise HTTPException(status_code=503, detail="login is temporarily unavailable")
         token_claims = claims(tokens["access_token"])
         user = {"username": body.username, "customer_id": token_claims.get("customer_id"), "user_id": token_claims["sub"]}
         challenge_id, code = state["challenges"].create("login", user, x_device_id, client_ip(request), tokens)

@@ -55,8 +55,9 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Build | `switch.py apply` builds the kept, free part first and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
 | Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build inside the cluster, creates the databases, and starts the services |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
+| Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
 | Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, cluster and container logs have all arrived |
-| Live tests | [check_open.py](live/check_open.py) while the build machine is let in; then its access is removed and [check_closed.py](live/check_closed.py) must be refused |
+| Closing | The build machine's access is removed and [check_closed.py](live/check_closed.py) must be refused |
 
 The build machine's address is one Terraform variable. Taking it away changes only the four resources that name it, so closing access after a failed build cannot go on to build the rest.
 

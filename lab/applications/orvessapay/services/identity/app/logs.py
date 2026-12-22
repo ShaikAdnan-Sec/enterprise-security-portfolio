@@ -31,3 +31,7 @@ def configure():
 
 def event(message, **fields):
     logging.getLogger(SERVICE).info(message, extra={"fields": fields})
+
+
+def warning(message, **fields):
+    logging.getLogger(SERVICE).warning(message, extra={"fields": fields})

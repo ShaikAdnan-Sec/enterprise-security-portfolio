@@ -18,6 +18,8 @@ NAMESPACE = "orvessapay"
 TRUST = "/etc/orvessapay"
 HOSTS = ["api", "merchants", "business", "login", "backoffice"]
 LOADED = ["customer-credentials.csv", "merchant-api-keys.csv", "merchant-users.csv", "staff-credentials.csv", "breach-corpus.txt"]
+LOGGING_JSON = ["gateway", "identity", "wallet-api", "kyc", "ledger", "promotions", "merchant-api"]
+SHOWN = ["time", "timestamp", "ts", "msg", "message", "status", "path", "reason", "attempt", "error"]
 REFERENCE = re.compile(r"\$\{(\w+)(?::[-?][^}]*)?\}")
 STAND_IN_STORE = {"S3_ENDPOINT_URL": "http://s3:5000", "AWS_ACCESS_KEY_ID": "lab", "AWS_SECRET_ACCESS_KEY": "lab", "AWS_DEFAULT_REGION": "ap-southeast-5",
                   "KYC_BUCKET": "orvessapay-kyc", "EXPORT_BUCKET": "orvessapay-kyc-exports"}
@@ -250,11 +252,38 @@ def monitor(target):
     print("Every node sends its container logs to Elastic Security")
 
 
+def troubles(text, limit=8):
+    kept = []
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or str(entry.get("level", "")).lower() not in ("warn", "warning", "error"):
+            continue
+        kept.append(json.dumps({field: str(entry[field])[-300:] for field in SHOWN if entry.get(field)}))
+    return kept[-limit:]
+
+
+def explain():
+    print("What the cluster says:")
+    print(call(["kubectl", "get", "pods", "--namespace", NAMESPACE, "--output", "wide"]).stdout.strip())
+    events = call(["kubectl", "get", "events", "--namespace", NAMESPACE, "--field-selector", "type=Warning", "--output", "json"]).stdout
+    for event in json.loads(events or "{}").get("items", []):
+        about = event["involvedObject"]["name"]
+        if not about.startswith("merchant-api"):
+            print(f"{about}: {event.get('count') or 1} x {event['reason']}: {event['message'][:300]}")
+    for name in LOGGING_JSON:
+        for line in troubles(call(["kubectl", "logs", f"deployment/{name}", "--namespace", NAMESPACE, "--since", "10m"]).stdout):
+            print(f"{name}: {line}")
+
+
 def test(name, images, minutes=20):
     job(name, images)
     passed = job_ended(name, minutes)
     print(logs(name).strip())
     if not passed:
+        explain()
         raise DeployError(f"{name} failed")
 
 

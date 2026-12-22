@@ -73,6 +73,7 @@ metadata:
   name: tests
   namespace: orvessapay
 spec:
+  clusterIP: None
   selector:
     app: tests
   ports:

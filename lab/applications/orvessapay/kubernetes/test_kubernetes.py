@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("orvessapay_deploy", HERE / "deplo
 deploy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy)
 
-EXTRA = {"keycloak": {"KC_DB_POOL_MAX_SIZE", "KC_HTTP_POOL_MAX_THREADS", "KC_CACHE", "KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "KC_PROXY_HEADERS"}, "merchant-dashboard": {"NODE_EXTRA_CA_CERTS"},
+EXTRA = {"keycloak": {"KC_DB_POOL_INITIAL_SIZE", "KC_DB_POOL_MIN_SIZE", "KC_DB_POOL_MAX_SIZE", "KC_HTTP_POOL_MAX_THREADS", "KC_CACHE", "KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "KC_PROXY_HEADERS"}, "merchant-dashboard": {"NODE_EXTRA_CA_CERTS"},
          "back-office": {"NODE_EXTRA_CA_CERTS"}, "tests": {"SSL_CERT_FILE"}, "browser-tests": {"NODE_EXTRA_CA_CERTS", "ACCEPT_LAB_CERTIFICATE"}}
 
 
@@ -144,3 +144,28 @@ def test_a_failed_job_fails_the_run(monkeypatch):
 def test_keycloak_cannot_run_out_of_database_connections_under_load():
     settings = {item["name"]: item["value"] for item in container("keycloak")["env"]}
     assert int(settings["KC_DB_POOL_MAX_SIZE"]) > 2 * int(settings["KC_HTTP_POOL_MAX_THREADS"])
+
+
+def test_keycloak_opens_every_database_connection_before_the_first_sign_in():
+    settings = {item["name"]: item["value"] for item in container("keycloak")["env"]}
+    assert settings["KC_DB_POOL_INITIAL_SIZE"] == settings["KC_DB_POOL_MIN_SIZE"] == settings["KC_DB_POOL_MAX_SIZE"]
+
+
+def test_the_name_of_the_test_pod_exists_only_once_it_can_be_reached():
+    service = next(document for document in documents("jobs") if document["kind"] == "Service" and document["metadata"]["name"] == "tests")
+    assert service["spec"]["clusterIP"] == "None" and not service["spec"].get("publishNotReadyAddresses")
+
+
+def test_a_failed_job_says_what_went_wrong_and_nothing_about_the_draw(monkeypatch, capsys):
+    events = {"items": [{"involvedObject": {"name": name}, "reason": "Unhealthy", "message": f"probe of {name} timed out", "count": 3} for name in ("keycloak-1", "merchant-api-1")]}
+    lines = ['{"level": "info", "msg": "quiet"}', "not json", '{"level": "error", "msg": "dial tcp: refused", "status": 502, "request": {"headers": {"Authorization": "opk_live_1"}}}']
+
+    def answer(command, stdin=None, timeout=None):
+        shown = {"pods": "keycloak-1 0/1 Running", "events": json.dumps(events)}.get(command[2], "\n".join(lines) if command[1] == "logs" else "")
+        return subprocess.CompletedProcess([], 0, stdout=shown, stderr="")
+
+    monkeypatch.setattr(deploy, "call", answer)
+    deploy.explain()
+    shown = capsys.readouterr().out
+    assert "keycloak-1: 3 x Unhealthy" in shown and "dial tcp: refused" in shown and "502" in shown
+    assert "merchant-api-1" not in shown and "opk_live" not in shown and "quiet" not in shown

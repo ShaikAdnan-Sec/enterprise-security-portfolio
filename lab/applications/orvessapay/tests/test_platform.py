@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import httpx
 
-from helpers import API, KYC, MERCHANT, headers, inbox, wait_for_code
+from helpers import API, KYC, MERCHANT, headers, inbox, wait_for_code, wait_until_named
 
 
 def test_login_issues_tokens_only_after_the_sms_code(credentials):
@@ -84,6 +84,7 @@ def test_merchant_payment_signed_webhook_and_refund(pool, merchant_keys):
     server = HTTPServer(("0.0.0.0", 9000), Receiver)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
+        wait_until_named("tests")
         key, created = None, None
         for row in merchant_keys:
             attempt = httpx.post(f"{MERCHANT}/v1/payment-requests", json={"amount": "18.40", "reference": "E2E-1"},

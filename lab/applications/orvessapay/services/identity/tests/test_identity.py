@@ -3,12 +3,13 @@ import json
 import logging
 import secrets
 
+import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from app.challenges import MAX_ATTEMPTS, Sealer
-from app.keycloak import InvalidCredentials, PasswordRejected
+from app.keycloak import InvalidCredentials, Keycloak, PasswordRejected
 from app.main import create_app, masked
 
 PHONE = "+60012345678"
@@ -178,3 +179,21 @@ def test_back_office_can_list_a_customers_devices(stack):
     assert client.get("/internal/customers/C0000001/devices").status_code == 401
     devices = client.get("/internal/customers/C0000001/devices", headers={"Authorization": "Bearer office-token"}).json()["devices"]
     assert [d["device_id"] for d in devices] == ["dev-77"]
+
+
+@pytest.mark.parametrize("path,body", [
+    ("/v1/auth/login", {"username": PHONE, "password": PASSWORD}),
+    ("/v1/auth/token/refresh", {"refresh_token": "refresh-1"}),
+    ("/v1/auth/logout", {"refresh_token": "refresh-1"}),
+    ("/v1/auth/recovery", {"username": PHONE}),
+])
+@pytest.mark.parametrize("problem", [httpx.ConnectError, httpx.ReadTimeout, httpx.RemoteProtocolError])
+def test_every_sign_in_route_says_so_when_keycloak_does_not_answer(pool, path, body, problem):
+    def no_answer(request):
+        raise problem("no answer", request=request)
+
+    silent = Keycloak("http://keycloak", "orvessapay", "identity-service", "x", client=httpx.Client(transport=httpx.MockTransport(no_answer)))
+    with TestClient(create_app(pool, silent, FakeNotifier(), Sealer(KEY), {})) as client:
+        response = client.post(path, json=body)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "sign-in is temporarily unavailable"}

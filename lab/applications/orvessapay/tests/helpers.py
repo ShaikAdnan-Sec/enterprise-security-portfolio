@@ -1,6 +1,7 @@
 import csv
 import os
 import re
+import socket
 import time
 import uuid
 from dataclasses import dataclass
@@ -51,6 +52,16 @@ def wait_for_code(sim, seen, timeout=20):
                 return match.group(1)
         time.sleep(0.3)
     raise AssertionError(f"no code reached {sim}")
+
+
+def wait_until_named(name, timeout=180):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            return socket.getaddrinfo(name, None)
+        except socket.gaierror:
+            time.sleep(3)
+    raise AssertionError(f"the name {name} was not published within {timeout} seconds")
 
 
 def headers(token=None, device=None):

@@ -7,4 +7,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 USER 10001
 
-CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "."]
+CMD ["python", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider", "."]

@@ -288,6 +288,13 @@ def test_the_build_waits_for_every_log_source_the_platform_collects():
     assert collected == set(re.findall(r"(?:aws|kubernetes)\.\w+", command)) and len(collected) == 5
 
 
+def test_the_load_balancer_has_served_requests_before_its_log_is_awaited():
+    commands = [step.get("run", "") for step in steps()]
+    serving = next(number for number, command in enumerate(commands) if "live/check_open.py" in command)
+    waiting = next(number for number, command in enumerate(commands) if "aws.elb_logs" in command)
+    assert serving < waiting and "gateway(" in (HERE / "aws" / "zone-c" / "live" / "check_open.py").read_text(encoding="utf-8")
+
+
 def test_a_build_and_a_switch_off_use_different_identities():
     on, off = workflow()["jobs"], workflow(OFF_WORKFLOW)["jobs"]
     assert on["on"]["environment"] == "aws-apply" and "approval" in on["on"]["needs"] and off["off"]["environment"] == "aws-off"

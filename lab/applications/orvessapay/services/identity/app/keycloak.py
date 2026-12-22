@@ -30,8 +30,14 @@ class Keycloak:
     def token_url(self):
         return f"{self.base}/realms/{self.realm}/protocol/openid-connect/token"
 
+    def _call(self, method, url, **options):
+        try:
+            return self.http.request(method, url, **options)
+        except httpx.HTTPError as problem:
+            raise KeycloakError(f"no answer: {type(problem).__name__}") from problem
+
     def _token(self, data):
-        response = self.http.post(self.token_url, data={"client_id": self.client_id, "client_secret": self.client_secret, **data})
+        response = self._call("POST", self.token_url, data={"client_id": self.client_id, "client_secret": self.client_secret, **data})
         if response.status_code in (400, 401) and response.json().get("error") in ("invalid_grant", "unauthorized_client"):
             raise InvalidCredentials()
         if response.status_code != 200:
@@ -45,8 +51,8 @@ class Keycloak:
         return self._token({"grant_type": "refresh_token", "refresh_token": refresh_token})
 
     def logout(self, refresh_token):
-        self.http.post(
-            f"{self.base}/realms/{self.realm}/protocol/openid-connect/logout",
+        self._call(
+            "POST", f"{self.base}/realms/{self.realm}/protocol/openid-connect/logout",
             data={"client_id": self.client_id, "client_secret": self.client_secret, "refresh_token": refresh_token},
         )
 
@@ -58,8 +64,8 @@ class Keycloak:
         return {"Authorization": f"Bearer {self._admin_token}"}
 
     def find_user(self, username):
-        response = self.http.get(
-            f"{self.base}/admin/realms/{self.realm}/users",
+        response = self._call(
+            "GET", f"{self.base}/admin/realms/{self.realm}/users",
             params={"username": username, "exact": "true", "briefRepresentation": "false"},
             headers=self.admin_headers(),
         )
@@ -73,8 +79,8 @@ class Keycloak:
         return {"user_id": user["id"], "username": user["username"], "customer_id": customer_id}
 
     def reset_password(self, user_id, password):
-        response = self.http.put(
-            f"{self.base}/admin/realms/{self.realm}/users/{user_id}/reset-password",
+        response = self._call(
+            "PUT", f"{self.base}/admin/realms/{self.realm}/users/{user_id}/reset-password",
             json={"type": "password", "value": password, "temporary": False},
             headers=self.admin_headers(),
         )
