@@ -166,6 +166,15 @@ run "only_the_allowlist_reaches_the_zone" {
   }
 }
 
+run "pods_cannot_borrow_the_identity_of_their_node" {
+  command = apply
+
+  assert {
+    condition     = aws_launch_template.nodes.metadata_options[0].http_tokens == "required" && aws_launch_template.nodes.metadata_options[0].http_put_response_hop_limit == 1
+    error_message = "The answer of the metadata service must not travel further than the node."
+  }
+}
+
 run "whole_ranges_are_refused" {
   command = plan
 

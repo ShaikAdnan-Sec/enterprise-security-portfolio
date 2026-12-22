@@ -20,6 +20,20 @@ HOSTS = ["api", "merchants", "business", "login", "backoffice"]
 LOADED = ["customer-credentials.csv", "merchant-api-keys.csv", "merchant-users.csv", "staff-credentials.csv", "breach-corpus.txt"]
 LOGGING_JSON = ["gateway", "identity", "wallet-api", "kyc", "ledger", "promotions", "merchant-api"]
 SHOWN = ["time", "timestamp", "ts", "msg", "message", "status", "path", "reason", "attempt", "error"]
+WALLS = {"keycloak:8180": True, "promotions:8000": False, "kubernetes.default.svc.cluster.local:443": False, "169.254.169.254:80": False}
+KNOCK = """
+import json, socket, sys
+answers = {}
+for place in sys.argv[1:]:
+    host, port = place.rsplit(":", 1)
+    address = socket.gethostbyname(host)
+    try:
+        socket.create_connection((address, int(port)), timeout=5).close()
+        answers[place] = True
+    except OSError:
+        answers[place] = False
+print(json.dumps(answers))
+"""
 REFERENCE = re.compile(r"\$\{(\w+)(?::[-?][^}]*)?\}")
 STAND_IN_STORE = {"S3_ENDPOINT_URL": "http://s3:5000", "AWS_ACCESS_KEY_ID": "lab", "AWS_SECRET_ACCESS_KEY": "lab", "AWS_DEFAULT_REGION": "ap-southeast-5",
                   "KYC_BUCKET": "orvessapay-kyc", "EXPORT_BUCKET": "orvessapay-kyc-exports"}
@@ -122,6 +136,8 @@ def with_images(documents, images):
         pod = (((document.get("spec") or {}).get("template") or {}).get("spec")) or {}
         for container in [*pod.get("initContainers", []), *pod.get("containers", [])]:
             container["image"] = images.get(container["image"], container["image"])
+            if images and "@sha256:" not in container["image"]:
+                raise DeployError(f"{container['image']} is not pinned by digest")
     return documents
 
 
@@ -278,6 +294,14 @@ def explain():
             print(f"{name}: {line}")
 
 
+def walls():
+    answers = json.loads(kubectl("exec", "deployment/identity", "--namespace", NAMESPACE, "--", "python", "-c", KNOCK, *WALLS, what="Trying the network policies from a pod"))
+    wrong = [place for place, expected in WALLS.items() if answers[place] is not expected]
+    if wrong:
+        raise DeployError("The network policies do not hold for: " + ", ".join(wrong))
+    print("The identity pod reaches Keycloak, and neither another service, the cluster's API nor the node's AWS identity")
+
+
 def test(name, images, minutes=20):
     job(name, images)
     passed = job_ended(name, minutes)
@@ -314,6 +338,7 @@ def main(argv=None):
             elif args.command == "load":
                 load(images)
             else:
+                walls()
                 test(args.suite, images)
     except DeployError as error:
         print(f"error: {error}", file=sys.stderr)

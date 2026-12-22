@@ -9,6 +9,12 @@
 	}
 }
 
+(to) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
 (certificate) {
 	tls /etc/orvessapay/certificate/tls.crt /etc/orvessapay/certificate/tls.key
 	log {
@@ -28,16 +34,16 @@ https://api.orvessapay.example:8443 {
 		respond "ok" 200
 	}
 	handle /v1/auth/* {
-		reverse_proxy identity:8000
+		import to identity:8000
 	}
 	handle /v1/kyc/* {
 		request_body {
 			max_size 11MB
 		}
-		reverse_proxy kyc:8000
+		import to kyc:8000
 	}
 	handle /v1/* {
-		reverse_proxy wallet-api:8000
+		import to wallet-api:8000
 	}
 	handle {
 		respond "not found" 404
@@ -47,7 +53,7 @@ https://api.orvessapay.example:8443 {
 https://merchants.orvessapay.example:8443 {
 	import certificate
 	handle /v1/* {
-		reverse_proxy merchant-api:8000
+		import to merchant-api:8000
 	}
 	handle {
 		respond "not found" 404
@@ -56,14 +62,14 @@ https://merchants.orvessapay.example:8443 {
 
 https://business.orvessapay.example:8443 {
 	import certificate
-	reverse_proxy merchant-dashboard:3000
+	import to merchant-dashboard:3000
 }
 
 https://login.orvessapay.example:8443 {
 	import certificate
 	@published path /realms/orvessapay/* /realms/orvessapay-merchants/* /realms/orvessa-staff/* /resources/*
 	handle @published {
-		reverse_proxy keycloak:8180
+		import to keycloak:8180
 	}
 	handle {
 		respond "not found" 404
@@ -72,7 +78,7 @@ https://login.orvessapay.example:8443 {
 
 https://backoffice.orvessapay.example:9443 {
 	import certificate
-	reverse_proxy back-office:3000
+	import to back-office:3000
 }
 
 :8443, :9443 {

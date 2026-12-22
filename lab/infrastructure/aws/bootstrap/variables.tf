@@ -66,9 +66,14 @@ variable "zone_d_environment" {
 }
 
 variable "zone_c_environment" {
-  description = "GitHub environment whose jobs build Zone C. It requires a reviewer."
+  description = "GitHub environment whose jobs build Zone C. It requires a reviewer and is not the one the apply role trusts."
   type        = string
-  default     = "aws-apply"
+  default     = "zone-c-apply"
+
+  validation {
+    condition     = var.zone_c_environment != var.apply_environment
+    error_message = "A Zone C job could otherwise take the administrator role of the management account."
+  }
 }
 
 variable "zone_c_off_environment" {

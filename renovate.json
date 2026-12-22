@@ -4,7 +4,15 @@
   "labels": ["dependencies"],
   "schedule": ["before 9am on monday"],
   "timezone": "Asia/Kuala_Lumpur",
+  "kubernetes": {
+    "managerFilePatterns": ["/^lab/applications/.+/kubernetes/.+\\.yaml$/"]
+  },
   "packageRules": [
+    {
+      "matchManagers": ["kubernetes"],
+      "matchPackageNames": ["/^orvessapay-/"],
+      "enabled": false
+    },
     {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"

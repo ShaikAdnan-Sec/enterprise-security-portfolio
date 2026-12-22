@@ -15,6 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[3]
 REGION = "ap-southeast-5"
+OTHER_REGIONS = ("ap-southeast-1", "us-east-1")
 STATE = "aws/zone-c.tfstate"
 SWITCH = "zone-c"
 WAITING_STEP = "Let a build that is under way finish"
@@ -22,7 +23,7 @@ OFF_WORKFLOWS = ("zone-c-off.yml", "zone-c-session.yml", "zone-c.yml")
 LOCK_MINUTES = 185
 OFF_MINUTES = 50
 HOURLY = "running.tf"
-CLUSTER = "aws_eks_cluster.production"
+CLUSTER = "orvessapay-prod"
 NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
@@ -31,6 +32,10 @@ GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound
 
 
 class SwitchError(Exception):
+    pass
+
+
+class Gone(SwitchError):
     pass
 
 
@@ -83,11 +88,19 @@ def terraform(arguments, what):
         raise SwitchError(f"{what} failed")
 
 
-def aws(arguments, env=None, parse=True):
-    result = call(["aws", *arguments, "--region", REGION, "--output", "json"], env=env)
+def aws(arguments, env=None, region=REGION):
+    result = call(["aws", *arguments, "--region", region, "--output", "json"], env=env)
     if result.returncode != 0:
-        raise SwitchError(redact(result.stderr.strip()) or f"aws {' '.join(arguments[:2])} failed")
-    return json.loads(result.stdout) if parse and result.stdout.strip() else None
+        kind = Gone if any(code in result.stderr for code in GONE) else SwitchError
+        raise kind(redact(result.stderr.strip()) or f"aws {' '.join(arguments[:2])} failed")
+    return json.loads(result.stdout) if result.stdout.strip() else None
+
+
+def unless_gone(arguments, env=None, region=REGION):
+    try:
+        return aws(arguments, env, region)
+    except Gone:
+        return None
 
 
 def abandoned(lock, now=None):
@@ -135,16 +148,36 @@ def apply(variables):
     print("Zone C is built")
 
 
+def close_cluster(allowlist, minutes=15, wait=10):
+    env = assume(os.environ["TF_VAR_production_account_id"], "build")
+    deadline = time.monotonic() + minutes * 60
+    asked = False
+    while True:
+        found = unless_gone(["eks", "describe-cluster", "--name", CLUSTER], env)
+        if found is None:
+            return
+        cluster = found["cluster"]
+        if cluster["status"] not in ("ACTIVE", "UPDATING"):
+            print(f"The cluster is {cluster['status'].lower()} and is left to the switch-off")
+            return
+        if cluster["status"] == "ACTIVE" and set(cluster["resourcesVpcConfig"]["publicAccessCidrs"]) == set(allowlist):
+            return
+        if time.monotonic() > deadline:
+            raise SwitchError(f"After {minutes} minutes the cluster still lets the build machine in")
+        if cluster["status"] == "ACTIVE" and not asked:
+            aws(["eks", "update-cluster-config", "--name", CLUSTER, "--resources-vpc-config", json.dumps({"publicAccessCidrs": allowlist})], env)
+            asked = True
+        time.sleep(wait)
+
+
 def lock_down(variables):
-    if json.loads(Path(variables).read_text(encoding="utf-8"))["runner"]:
+    wanted = json.loads(Path(variables).read_text(encoding="utf-8"))
+    if wanted["runner"]:
         raise SwitchError("These variables still name the build machine")
     init()
-    recorded = call(["terraform", "state", "list", "-no-color"], cwd=HERE)
-    if recorded.returncode != 0:
-        raise SwitchError("The state could not be read")
-    targets = [*NAMES_THE_RUNNER, *([CLUSTER] if CLUSTER in recorded.stdout.split() else [])]
-    terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", *(f"-target={target}" for target in targets)],
+    terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", *(f"-target={target}" for target in NAMES_THE_RUNNER)],
               "Taking the build machine's access away")
+    close_cluster(wanted["allowlist"])
     print("Only the allowlist reaches Zone C now")
 
 
@@ -279,42 +312,47 @@ def tagged(item):
     return any(tag["Key"] == "lab-switch" and tag["Value"] == SWITCH for tag in item.get("Tags") or [])
 
 
-def servers(env, own_account):
+def servers(env, own_account, region=REGION):
     found = []
-    reservations = aws(["ec2", "describe-instances", "--filters", "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"], env)["Reservations"]
+    reservations = aws(["ec2", "describe-instances", "--filters", "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down"], env, region)["Reservations"]
     for instance in (instance for reservation in reservations for instance in reservation["Instances"]):
         if own_account or tagged(instance):
             node = any(tag["Key"] == "eks:cluster-name" for tag in instance.get("Tags") or [])
             found.append({"kind": "node" if node else "server", "name": instance["InstanceId"], "leaving": instance["State"]["Name"] == "shutting-down",
                           "delete": ["ec2", "terminate-instances", "--instance-ids", instance["InstanceId"]]})
-    for volume in aws(["ec2", "describe-volumes"], env)["Volumes"]:
+    for volume in aws(["ec2", "describe-volumes"], env, region)["Volumes"]:
         if own_account or tagged(volume):
             found.append({"kind": "disk", "name": volume["VolumeId"], "leaving": volume["State"] in ("in-use", "deleting"),
                           "delete": ["ec2", "delete-volume", "--volume-id", volume["VolumeId"]]})
-    for address in aws(["ec2", "describe-addresses"], env)["Addresses"]:
+    for address in aws(["ec2", "describe-addresses"], env, region)["Addresses"]:
         if own_account or tagged(address):
             found.append({"kind": "address", "name": address["AllocationId"], "leaving": False, "delete": ["ec2", "release-address", "--allocation-id", address["AllocationId"]]})
     return found
 
 
-def platform(env):
+def platform(env, region=REGION):
     found = []
-    for name in aws(["eks", "list-clusters"], env)["clusters"]:
-        groups = aws(["eks", "list-nodegroups", "--cluster-name", name], env)["nodegroups"]
+    for name in aws(["eks", "list-clusters"], env, region)["clusters"]:
+        listed = unless_gone(["eks", "list-nodegroups", "--cluster-name", name], env, region)
+        groups = listed["nodegroups"] if listed else []
         for group in groups:
-            status = aws(["eks", "describe-nodegroup", "--cluster-name", name, "--nodegroup-name", group], env)["nodegroup"]["status"]
-            found.append({"kind": "node group", "name": group, "leaving": status == "DELETING", "delete": ["eks", "delete-nodegroup", "--cluster-name", name, "--nodegroup-name", group]})
-        status = aws(["eks", "describe-cluster", "--name", name], env)["cluster"]["status"]
-        found.append({"kind": "cluster", "name": name, "leaving": status == "DELETING" or bool(groups), "delete": ["eks", "delete-cluster", "--name", name]})
-    for database in aws(["rds", "describe-db-instances"], env)["DBInstances"]:
+            described = unless_gone(["eks", "describe-nodegroup", "--cluster-name", name, "--nodegroup-name", group], env, region)
+            if described is None:
+                continue
+            found.append({"kind": "node group", "name": group, "leaving": described["nodegroup"]["status"] == "DELETING", "delete": ["eks", "delete-nodegroup", "--cluster-name", name, "--nodegroup-name", group]})
+        described = unless_gone(["eks", "describe-cluster", "--name", name], env, region)
+        if described is None:
+            continue
+        found.append({"kind": "cluster", "name": name, "leaving": described["cluster"]["status"] == "DELETING" or bool(groups), "delete": ["eks", "delete-cluster", "--name", name]})
+    for database in aws(["rds", "describe-db-instances"], env, region)["DBInstances"]:
         found.append({"kind": "database", "name": database["DBInstanceIdentifier"], "leaving": database["DBInstanceStatus"] == "deleting",
                       "delete": ["rds", "delete-db-instance", "--db-instance-identifier", database["DBInstanceIdentifier"], "--skip-final-snapshot", "--delete-automated-backups"]})
-    for balancer in aws(["elbv2", "describe-load-balancers"], env)["LoadBalancers"]:
+    for balancer in aws(["elbv2", "describe-load-balancers"], env, region)["LoadBalancers"]:
         found.append({"kind": "load balancer", "name": balancer["LoadBalancerName"], "leaving": False,
                       "delete": ["elbv2", "delete-load-balancer", "--load-balancer-arn", balancer["LoadBalancerArn"]]})
-    for gateway in aws(["ec2", "describe-nat-gateways", "--filter", "Name=state,Values=pending,available"], env)["NatGateways"]:
+    for gateway in aws(["ec2", "describe-nat-gateways", "--filter", "Name=state,Values=pending,available"], env, region)["NatGateways"]:
         found.append({"kind": "NAT gateway", "name": gateway["NatGatewayId"], "leaving": False, "delete": None})
-    for endpoint in aws(["ec2", "describe-vpc-endpoints", "--filters", "Name=vpc-endpoint-type,Values=Interface"], env)["VpcEndpoints"]:
+    for endpoint in aws(["ec2", "describe-vpc-endpoints", "--filters", "Name=vpc-endpoint-type,Values=Interface"], env, region)["VpcEndpoints"]:
         found.append({"kind": "interface endpoint", "name": endpoint["VpcEndpointId"], "leaving": False, "delete": None})
     return found
 
@@ -330,6 +368,10 @@ def remaining(production, security):
     return left
 
 
+def elsewhere(production):
+    return [f"{item['kind']} {item['name']} in {region}" for region in OTHER_REGIONS for item in [*platform(production, region), *servers(production, True, region)]]
+
+
 def remove(item, env):
     result = call(["aws", *item["delete"], "--region", REGION, "--output", "json"], env=env)
     if result.returncode == 0 or any(code in result.stderr for code in GONE):
@@ -343,7 +385,17 @@ def off(production, security, minutes=OFF_MINUTES, wait=20):
     deadline = time.monotonic() + minutes * 60
     asked = {}
     while True:
-        left = remaining(production, security)
+        try:
+            left = remaining(production, security)
+            strangers = [] if left else elsewhere(production)
+        except SwitchError as error:
+            if time.monotonic() > deadline:
+                raise SwitchError(f"After {minutes} minutes AWS still cannot say what is left: {error}") from None
+            print(f"asking again: {error}", flush=True)
+            time.sleep(wait)
+            continue
+        if strangers:
+            raise SwitchError("Zone C is gone, but production is charged by the hour in a region it does not use: " + ", ".join(strangers))
         if not left:
             print("Nothing in Zone C is charged by the hour")
             return

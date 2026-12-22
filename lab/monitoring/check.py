@@ -45,12 +45,15 @@ def search(target, dataset, body):
     return json.loads(text).get("hits", {"total": {"value": 0}, "hits": []})
 
 
-def arrived(target, dataset, minutes, query=None, wait=10):
-    deadline = time.monotonic() + minutes * 60
+def happened_since(moment):
+    return {"bool": {"filter": [{"range": {"@timestamp": {"gte": moment}}}], "must_not": [{"exists": {"field": "error.message"}}]}}
+
+
+def arrived(target, dataset, deadline, query, wait=10):
     shown = ""
     while True:
         try:
-            total = search(target, dataset, {"size": 0, "track_total_hits": True, "query": query or {"match_all": {}}})["total"]["value"]
+            total = search(target, dataset, {"size": 0, "track_total_hits": True, "query": query})["total"]["value"]
         except (Refused, OSError, http.client.HTTPException, ValueError) as error:
             total = 0
             if str(error) != shown:
@@ -62,16 +65,17 @@ def arrived(target, dataset, minutes, query=None, wait=10):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Wait until each kind of log has reached Elastic Security")
+    parser = argparse.ArgumentParser(description="Wait until each kind of log about something that happened after a given moment has reached Elastic Security")
     parser.add_argument("--target", required=True, help="JSON file with the address, authority and password")
-    parser.add_argument("--minutes", type=float, default=10)
+    parser.add_argument("--minutes", type=float, default=10, help="How long to wait for all of them together")
+    parser.add_argument("--since", required=True, help="Count only what happened at or after this moment, as 2026-01-31T12:00:00Z")
     parser.add_argument("datasets", nargs="+")
     args = parser.parse_args()
     target = json.loads(Path(args.target).read_text(encoding="utf-8"))
-    missing = []
+    missing, deadline = [], time.monotonic() + args.minutes * 60
     for dataset in args.datasets:
-        total = arrived(target, dataset, args.minutes)
-        print(f"{dataset}: {total} records", flush=True)
+        total = arrived(target, dataset, deadline, happened_since(args.since))
+        print(f"{dataset}: {total} records since {args.since}", flush=True)
         if not total:
             missing.append(dataset)
     if missing:

@@ -204,6 +204,16 @@ func TestPaymentRequestCanOnlyBeClaimedOnce(t *testing.T) {
 	}
 }
 
+func TestTheReasonAWebhookFailedDoesNotRepeatItsAddress(t *testing.T) {
+	_, err := (&http.Client{Timeout: 2 * time.Second}).Post("http://127.0.0.1:1/hook?token=merchant-secret", "application/json", nil)
+	if err == nil || !strings.Contains(err.Error(), "merchant-secret") {
+		t.Fatalf("the client's own error should name the address: %v", err)
+	}
+	if got := cause(err); got == "" || strings.Contains(got, "merchant-secret") || strings.Contains(got, "/hook") {
+		t.Errorf("cause = %q", got)
+	}
+}
+
 func TestWebhookURLsMustBePublicHTTPS(t *testing.T) {
 	api := &API{AllowedHosts: map[string]bool{"merchant-sim": true}}
 	for raw, want := range map[string]bool{

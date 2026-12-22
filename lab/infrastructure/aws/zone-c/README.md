@@ -1,7 +1,7 @@
 # Zone C: OrvessaPay on AWS
 
 !!! abstract "What this demonstrates"
-    - **Skills:** Amazon EKS platform design in Terraform across two accounts, workload identity for pods and pipelines, private networking without a NAT gateway, end-to-end TLS, environments that exist only while they are used, proving a deployment on a local cluster before paying for the real one
+    - **Skills:** Amazon EKS platform design in Terraform across two accounts, workload identity for pods and pipelines, private networking without a NAT gateway, TLS up to the gateway and to the database, environments that exist only while they are used, proving a deployment on a local cluster before paying for the real one
     - **Standards:** MITRE ATT&CK T1098.003, T1530 and T1552.007, CIS Controls v8.1 safeguards 3.3, 3.10, 4.4, 5.4 and 8.9, PCI DSS 4.0.1 requirements 1.4 and 4.2, SLSA build provenance
     - **Evidence:** [network](network.tf), [identities](identity.tf), [what runs](running.tf), [logs](logs.tf), [monitoring](monitoring.tf), [on/off script](switch.py), [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl), [script and workflow tests](../../test_zone_c.py), [Kubernetes manifests and deployment](../../../applications/orvessapay/README.md#on-kubernetes), workflows for [on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c.yml) and [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-off.yml)
 
@@ -46,7 +46,7 @@ flowchart LR
 
 ## Switching on and off
 
-It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **Zone C on** runs in the `aws-apply` environment, which requires a reviewer. **Zone C off** runs on request, after a failed or cancelled build, five hours after every successful switch-on, and twice every night from 23:17 Malaysia time, in the `aws-off` environment, which has no reviewer so that it can run unattended.
+It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **Zone C on** runs in its own `zone-c-apply` environment, which requires a reviewer and which no other cloud identity trusts. **Zone C off** runs on request, after a failed or cancelled build, five hours after every successful switch-on, and twice every night from 23:17 Malaysia time, in the `aws-off` environment, which has no reviewer so that it can run unattended.
 
 | Step of on | What it ensures |
 |---|---|
@@ -56,12 +56,12 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build inside the cluster, creates the databases, and starts the services |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
-| Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, cluster and container logs have all arrived |
+| Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, cluster and container logs about something that happened since this build began have all arrived |
 | Closing | The build machine's access is removed and [check_closed.py](live/check_closed.py) must be refused |
 
-The build machine's address is one Terraform variable. Taking it away changes only the four resources that name it, so closing access after a failed build cannot go on to build the rest.
+The build machine's address is one Terraform variable. Taking it away changes only the three kept resources that name it, and then the cluster through the EKS API if there is one, so closing access after a failed build cannot go on to build the rest.
 
-**Off** lists everything in the production account that is charged by the hour, and what carries this zone's tag in the security account, and deletes it in an order AWS accepts until nothing is left. It fails if anything remains after 50 minutes or is of a kind it has no rule for. Its role can describe those resources and delete the ones tagged `lab-switch = zone-c`, and do nothing else.
+**Off** looks for the kinds of resource this lab is charged for by the hour: servers, disks, public addresses, clusters with their node groups, databases, load balancers, NAT gateways and interface endpoints. It takes all of them in the production account, and what carries this zone's tag in the security account, and deletes them in an order AWS accepts until nothing is left. A question AWS does not answer is asked again. It fails if anything remains after 50 minutes or is of a kind it has no rule for, and, once the zone is gone, if production holds any of these in the two other regions the guardrails allow. Its role can describe those resources and delete the ones tagged `lab-switch = zone-c`, and do nothing else.
 
 ## Cost
 
@@ -103,18 +103,19 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 | Area | Implementation |
 |---|---|
 | Reach | The load balancer, Kibana and the cluster's API accept only single allowlisted addresses; ranges are refused by the variable itself. The database has no public address. The back office and Keycloak's administration console are not published on the load balancer |
-| Encryption | Clients to load balancer, load balancer to gateway, and every service to PostgreSQL use TLS; the services verify the database's certificate and name. Disks, database, buckets and the cluster's stored objects are encrypted |
-| Secrets | Generated for each build inside the cluster, one Kubernetes secret per service, so a pod holds only its own. RDS generates and keeps the master password, and the monitoring server reads its own from encrypted parameters. No secret is in the repository or in a workflow variable |
-| Inside the cluster | Network policies refuse every connection that is not named; no pod mounts a cluster credential unless the draw says so; pods cannot reach the nodes' own AWS identity |
-| Pipeline | GitHub signs in without stored keys. The build role manages only identities that start with `orvessapay-` or `orvessa-monitoring-`, so it cannot change the roles that switch the zone off |
+| Encryption | Clients to load balancer, load balancer to gateway, and every service to PostgreSQL use TLS; the services verify the database's certificate and name. Between the gateway and the services, and among the services, requests travel over HTTP inside the cluster. Disks, database, buckets and the cluster's stored objects are encrypted |
+| Secrets | The services' secrets are generated on the build machine for each build and kept only in the cluster, one Kubernetes secret per service, so a pod holds only its own. RDS generates and keeps the master password. The monitoring passwords and the lab authority's keys are generated by Terraform, stay the same between builds and are held in its encrypted state, which only the build identity and the owner's administrators can read. No secret is in the repository or in a workflow variable |
+| Inside the cluster | Network policies refuse every connection between pods that is not named, and let a pod open only the connections it needs: names, its database, the services it calls, and HTTPS for the three that call AWS or merchants. Only the short-lived jobs that load and test may open any. Before the tests, the deployment tries from a running pod that the walls hold. No pod mounts a cluster credential unless the draw says so, and the nodes' AWS identity is out of reach |
+| Images | The twelve of this platform are signed by its workflow; Caddy, Keycloak and PostgreSQL are pinned by digest, and the deployment refuses an image that is not |
+| Pipeline | GitHub signs in without stored keys. The build role manages only identities that start with `orvessapay-` or `orvessa-monitoring-`. It can still give one of those any right in the two accounts, as SC-30 needs an administrator to be built, so whoever controls the build controls both accounts. What it cannot do is change the lab's own roles: a [guardrail](../../README.md#lab-guardrails) leaves those to the owner, whatever rights a role in the account has, so the switch-off keeps working |
 | The draw | It reaches the cluster only. The state in S3 does not record it, and its values are never printed. The cluster and its audit log could show it; not looking before the reveal is a discipline, not a control |
 
 ## First build, for the owner
 
-1. `deploy.py aws-bootstrap` again, which adds the two roles GitHub uses for this zone.
+1. `deploy.py aws-bootstrap` again, which adds the two roles GitHub uses for this zone, and `deploy.py aws-organization` again, which protects the lab's roles.
 2. `deploy.py aws-seeding` again, which lets the build read the sealed draw.
 3. `deploy.py aws-zone-c-identity`, which creates the build and the switch-off role in the production and the security account and prints their account numbers.
-4. In GitHub: the repository variables `AWS_ZONE_C_ROLE_ARN`, `AWS_ZONE_C_OFF_ROLE_ARN`, `AWS_PRODUCTION_ACCOUNT_ID` and `AWS_SECURITY_ACCOUNT_ID`; the secret `LAB_ALLOWLIST` in `aws-apply`; an `aws-off` environment without a reviewer and a `zone-c-session` environment with a wait timer of 300 minutes, each limited to `main`; and the `orvessapay` container package set to public.
+4. In GitHub: the repository variables `AWS_ZONE_C_ROLE_ARN`, `AWS_ZONE_C_OFF_ROLE_ARN`, `AWS_PRODUCTION_ACCOUNT_ID` and `AWS_SECURITY_ACCOUNT_ID`; a `zone-c-apply` environment with a reviewer and the secret `LAB_ALLOWLIST`; an `aws-off` environment without a reviewer and a `zone-c-session` environment with a wait timer of 300 minutes, each limited to `main`; and the `orvessapay` container package set to public.
 5. Run **Zone C on** and approve it.
 
 ## Proven on AWS
@@ -131,17 +132,36 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 | The database is private | It has no public address and its storage is encrypted |
 | SC-30 and SC-31 are in place | AWS's policy simulator allows the notifications role to create a function and pass it the administrator role; an exported document was listed and read without signing in |
 | An address outside the allowlist is refused | The load balancer, Elastic Security, the cluster's API and the export bucket all refused the build machine once its access was removed |
-| Logs reach Elastic Security | 2,280 container, 1,684 CloudTrail, 9,989 flow and 37,574 cluster log records had arrived when the build checked |
-| Switching off removes everything charged by the hour | After [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), which failed and switched itself off, and again after run 2, a count of both accounts by hand found no instance, disk, snapshot, address, cluster, database, load balancer, endpoint, network interface or stored secret |
+| Logs reach Elastic Security | 2,280 container, 1,684 CloudTrail, 9,989 flow and 37,574 cluster log records had arrived when the build checked. The container records are from this session, as the cluster was new; the others can include records AWS kept from earlier that day, because the check did not yet look at their time |
+| Switching off removes everything charged by the hour | After [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), which failed and switched itself off, and again after run 2, the off workflow found nothing left, and a count of both accounts by hand, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, interface endpoint, network interface or stored secret |
 
 Run 1 failed on two things a local cluster does not show. EKS replaced its controller during the tests, so the webhook receiver was published 28 seconds late, and Keycloak opened most of its database connections during a rush of sign-ins, which the small database answered too slowly. [On Kubernetes](../../../applications/orvessapay/README.md#on-kubernetes) states what changed.
 
 ## Not proven yet
 
-- Load balancer access logs being searchable in Elastic Security. Run 2 reported one record, but that was the file AWS writes to try the bucket. The first real entries were written five seconds after the run ended, and the monitoring server took them from its queue before it was removed, without anyone searching for them there. The collector now ignores the trial file, so the next switch-on passes only on real entries
+- Load balancer access logs being searchable in Elastic Security. Run 2 reported one record, but that was the file AWS writes to try the bucket. The first real entries were written five seconds after the run ended, and the monitoring server took them from its queue before it was removed, without anyone searching for them there. The collector now ignores the trial file and the check counts only what happened since the build began, so the next switch-on passes only on real entries of its own
+- What the [independent review](#independent-review) changed: the limits on outgoing connections, closing access through the EKS API and the new environment run on AWS for the first time at the next switch-on. The network policies are tested on the local cluster until then
 - The switch-off after five hours, which has not been needed yet
 - The measured cost; the figures above are list prices
 - The staging environment and the pipeline conditions, which follow production
+
+## Independent review
+
+A reviewer who had not built the zone checked it on 2026-12-22, after run 2, and reported twelve findings, none critical. All were handled:
+
+| Finding | What changed |
+|---|---|
+| One unanswered question ended the switch-off | It asks again until its time is up, and a build is switched off unless it is known never to have started |
+| Closing access could create a cluster that an earlier switch-off had deleted | The cluster is closed through the EKS API and is never a target of Terraform |
+| The build role could rewrite the lab's own roles | A guardrail leaves them to the owner; [what keeps it safe](#what-keeps-it-safe) says what the build role can still do |
+| A Zone C job could also take the administrator role of the management account | The zone has its own environment, and Terraform refuses to share it with that role |
+| Logs of an earlier session counted as arrived | Only events since the build began count, tested in CI with an old and a new line of every AWS log |
+| Three images were pulled by tag | Pinned by digest, and the deployment refuses any that is not |
+| A client could choose the address recorded for its sign-ins | The gateway passes on only the address it established itself |
+| The build machine's address could stay allowed when a build ran long | It signs in again before closing access, and the wait for logs has one limit for all sources |
+| Statements about network policies, TLS and secrets went further than the code | Outgoing connections are now limited and tried from a pod; the other statements are corrected |
+| A failed webhook wrote the merchant's whole address to the log | Only the reason is logged |
+| Account numbers appear in public workflow logs, and several statements were out of date | Corrected; the [decision](#decisions) on account numbers is below |
 
 ## Decisions
 
@@ -152,6 +172,8 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 | The load balancer is created by Terraform and points at fixed node ports, rather than by a controller in the cluster | The switch-off then never has to look for load balancers and network interfaces that a deleted cluster left behind |
 | Names under `orvessapay.example` with a certificate from the lab's own authority | The lab does not own a public domain yet. `.example` can never belong to anyone, so clients name the load balancer's address themselves |
 | The database is rebuilt for every session, without backups | It holds synthetic data that the loader can write again in minutes, and a stopped database restarts by itself after seven days and is charged |
-| Images come from GitHub's registry by digest | One public package with twelve tags holds images whose origin is signed; a second copy in AWS would be charged and prove nothing more |
+| The platform's own images come from GitHub's registry by digest | One public package with twelve tags holds images whose origin is signed; a second copy in AWS would be charged and prove nothing more |
+| AWS account numbers are left out of Terraform's output but are not treated as secrets | GitHub prints the settings of every step, so they appear there and in role names. AWS does not consider them secret, and every role trusts a named identity, not whoever knows its number. The owner's address is a secret and is masked everywhere |
+| The monitoring server installs the AWS CLI from AWS's own package at its current version | It is used once, to read the server's settings. The platform's images and Elastic's parsing rules are pinned |
 | What the draw decides is applied to the cluster, not through Terraform | The Terraform state and output then hold no trace of it, so build errors can be shown in full |
 | One database instance, one Keycloak and one replica of each service | The sessions last hours. A production system would run at least two of each |

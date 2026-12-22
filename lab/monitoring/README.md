@@ -17,7 +17,7 @@ Elastic Security 9.6 for the group's AWS zones. It runs on one server in the sec
 | Load balancer access logs | Log archive bucket, announced through a queue | `logs-aws.elb_logs` |
 | EKS audit, API and sign-in logs | Read from the production account's log group through a role that can read that group only | `logs-aws.cloudwatch_logs` |
 
-The archive in S3 keeps every AWS log for a year whether this server runs or not. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
+The archive in S3 keeps CloudTrail, flow and load balancer logs for a year whether this server runs or not. EKS and database logs are kept for a year as well, but in the production account itself, where an administrator of that account could delete them; database logs are not collected here yet. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
 
 ## Running it locally
 
@@ -35,8 +35,8 @@ bash lab/monitoring/try-cluster.sh
 |---|---|
 | Transport | Elasticsearch and Kibana answer only over TLS, and every client verifies their certificate and name |
 | Log shippers | They sign in as `shipper`, which can add records to `logs-*` and can neither read nor change or delete any |
-| Secrets | In AWS, passwords and the certificate key come from encrypted parameters that only this server's role can read; the start-up instructions hold none |
-| Versions | Images are pinned by version and digest |
+| Secrets | In AWS, passwords and the certificate key come from encrypted parameters. This server's role reads them; the build identity, which creates them, and the owner's administrators can too. The start-up instructions hold none |
+| Versions | Images are pinned by version and digest, and Elastic's parsing rules by version |
 
 ## Not in place yet
 
@@ -46,6 +46,6 @@ Detection rules are not switched on, and no one is on watch: [program 13](../../
 
 | Layer | What runs |
 |---|---|
-| CI | The platform starts from an empty disk with the files AWS uses, a cluster ships its container logs to it, and they are found again through Kibana |
+| CI | The platform starts from an empty disk with the files AWS uses, a cluster ships its container logs to it, and they are found again through Kibana. An old and a new line of every AWS log are sent, and only the new one may [count as arrived](try-parsing.py) |
 | Infrastructure | [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl) that only the allowlist reaches Kibana, only worker nodes reach Elasticsearch, and no password is in the start-up instructions |
 | Live | The switch-on of Zone C waits until every source in the table above has delivered. On 2026-12-22 container, CloudTrail, flow and cluster logs were [found through Kibana](../infrastructure/aws/zone-c/README.md#proven-on-aws); real load balancer entries are [not proven yet](../infrastructure/aws/zone-c/README.md#not-proven-yet) |

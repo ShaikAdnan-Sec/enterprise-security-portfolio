@@ -19,7 +19,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: gateway
-          image: caddy:2
+          image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8443

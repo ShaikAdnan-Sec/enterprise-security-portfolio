@@ -213,6 +213,33 @@ data "aws_iam_policy_document" "lab_guardrails" {
   }
 
   statement {
+    sid    = "DenyChangesToLabRoles"
+    effect = "Deny"
+    actions = [
+      "iam:AttachRolePolicy",
+      "iam:DeleteRole",
+      "iam:DeleteRolePermissionsBoundary",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:UpdateRole",
+      "iam:UpdateRoleDescription",
+    ]
+    resources = [
+      "arn:aws:iam::*:role/lab-*",
+      "arn:aws:iam::*:role/OrganizationAccountAccessRole",
+    ]
+
+    condition {
+      test     = "ArnNotLike"
+      variable = "aws:PrincipalArn"
+      values   = ["arn:aws:iam::*:role/OrganizationAccountAccessRole"]
+    }
+  }
+
+  statement {
     sid    = "DenyLongTermCommitments"
     effect = "Deny"
     actions = [

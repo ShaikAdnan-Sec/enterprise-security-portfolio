@@ -406,9 +406,9 @@ func (a *API) notify(m Merchant, eventType, paymentRequestID string, data map[st
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("OrvessaPay-Signature", Sign(secret, time.Now().Unix(), payload))
 			resp, err := a.Webhooks.Do(req)
-			code, errText := 0, ""
+			code, errText, reason := 0, "", ""
 			if err != nil {
-				errText = err.Error()
+				errText, reason = err.Error(), cause(err)
 			} else {
 				code = resp.StatusCode
 				resp.Body.Close()
@@ -419,7 +419,7 @@ func (a *API) notify(m Merchant, eventType, paymentRequestID string, data map[st
 			if code >= 200 && code < 300 {
 				return
 			}
-			a.Logger.Warn("webhook delivery failed", "merchant_id", m.MerchantID, "event_id", eventID, "attempt", attempt, "status", code, "error", errText)
+			a.Logger.Warn("webhook delivery failed", "merchant_id", m.MerchantID, "event_id", eventID, "attempt", attempt, "status", code, "error", reason)
 			select {
 			case <-a.deliveryCtx.Done():
 				return
@@ -427,6 +427,14 @@ func (a *API) notify(m Merchant, eventType, paymentRequestID string, data map[st
 			}
 		}
 	}()
+}
+
+func cause(err error) string {
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return failed.Err.Error()
+	}
+	return err.Error()
 }
 
 func (a *API) loadMerchant(ctx context.Context, merchantID string) (Merchant, error) {

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -123,13 +124,88 @@ def test_the_public_listener_publishes_neither_internal_routes_nor_the_back_offi
 
 
 def test_every_workload_that_listens_has_a_network_policy():
-    policies = {document["metadata"]["name"] for document in BASE if document["kind"] == "NetworkPolicy"}
+    policies = {document["metadata"]["name"] for document in BASE if document["kind"] == "NetworkPolicy" and document["spec"]["policyTypes"] == ["Ingress"]}
     listening = {document["metadata"]["name"] for document in BASE if document["kind"] == "Deployment"} | {"tests"}
     assert listening | {"nothing-in-by-default"} == policies
 
 
+def chosen(selector, name):
+    if "matchLabels" in selector:
+        return selector["matchLabels"].get("app") == name
+    return all(name in rule["values"] for rule in selector.get("matchExpressions", []))
+
+
+def allowed(direction, name, other, port):
+    side = {"Ingress": "from", "Egress": "to"}[direction]
+    policies = [document["spec"] for document in BASE if document["kind"] == "NetworkPolicy" and document["spec"]["policyTypes"] == [direction]]
+    rules = [rule for policy in policies if chosen(policy["podSelector"], name) for rule in policy.get(direction.lower(), [])]
+    return any(port in [item["port"] for item in rule.get("ports", [])] and any("namespaceSelector" not in peer and "podSelector" in peer and chosen(peer["podSelector"], other) for peer in rule.get(side, []))
+               for rule in rules)
+
+
+def test_every_address_a_service_is_given_is_open_in_both_directions_and_no_other():
+    services = {document["metadata"]["name"] for document in BASE if document["kind"] == "Deployment"}
+    needed = {(name, target, int(port)) for name in services - {"gateway"} for item in container(name).get("env", []) for target, port in re.findall(r"^http://([\w-]+):(\d+)", str(item.get("value", "")))}
+    published = re.findall(r"import to ([\w-]+):(\d+)", (HERE / "base" / "Caddyfile").read_text(encoding="utf-8"))
+    needed |= {("gateway", target, int(port)) for target, port in published}
+    assert len(needed) > 15
+    for name, target, port in needed:
+        assert allowed("Egress", name, target, port) and allowed("Ingress", target, name, port), (name, target, port)
+    for name in services:
+        for target in services - {name, "gateway"}:
+            for port in (3000, 8000, 8180):
+                assert not allowed("Egress", name, target, port) or (name, target, port) in needed, (name, target, port)
+
+
+def test_pods_open_no_connection_by_default_and_only_jobs_open_any():
+    leaving = {document["metadata"]["name"]: document["spec"] for document in BASE if document["kind"] == "NetworkPolicy" and document["spec"]["policyTypes"] == ["Egress"]}
+    assert leaving["only-names-out-by-default"]["podSelector"] == {} and all({item["port"] for item in rule["ports"]} == {53} for rule in leaving["only-names-out-by-default"]["egress"])
+    assert [name for name, policy in leaving.items() if {} in policy["egress"]] == ["jobs-out"]
+    assert not {document["metadata"]["name"] for document in BASE if document["kind"] == "Deployment"} & set(leaving["jobs-out"]["podSelector"]["matchExpressions"][0]["values"])
+
+
+def test_pods_reach_the_database_in_the_subnets_terraform_puts_it_in():
+    zone = (HERE.parents[2] / "infrastructure" / "aws" / "zone-c" / "main.tf").read_text(encoding="utf-8")
+    assert 'cidr = cidrsubnet("10.50.0.0/16", 8, index + 8), table = "data"' in zone and "names, 0, 2)" in zone
+    rule = next(document["spec"]["egress"] for document in BASE if document["kind"] == "NetworkPolicy" and document["metadata"]["name"] == "database-out")
+    assert rule == [{"to": [{"ipBlock": {"cidr": "10.50.8.0/23"}}], "ports": [{"port": 5432}]}]
+
+
+def test_nothing_reaches_the_log_shippers():
+    policy = next(document for document in documents("monitoring") if document["kind"] == "NetworkPolicy")
+    assert policy["metadata"]["namespace"] == "monitoring" and policy["spec"] == {"podSelector": {}, "policyTypes": ["Ingress"]}
+
+
+@pytest.mark.parametrize("open_too_far", [None, "promotions:8000", "169.254.169.254:80"])
+def test_a_wall_that_does_not_hold_fails_the_run(monkeypatch, open_too_far):
+    answers = {place: expected or place == open_too_far for place, expected in deploy.WALLS.items()}
+    monkeypatch.setattr(deploy, "call", lambda command, stdin=None, timeout=None: subprocess.CompletedProcess([], 0, stdout=json.dumps(answers), stderr=""))
+    if open_too_far:
+        with pytest.raises(deploy.DeployError, match=re.escape(open_too_far)):
+            deploy.walls()
+    else:
+        deploy.walls()
+
+
+def test_the_gateway_passes_on_the_address_it_established_itself():
+    text = (HERE / "base" / "Caddyfile").read_text(encoding="utf-8")
+    assert text.count("reverse_proxy") == 1 and "header_up X-Forwarded-For {client_ip}" in text and "trusted_proxies_strict" in text
+
+
+def test_images_from_elsewhere_are_pinned_by_digest():
+    foreign = {item["image"] for pod in WORKLOADS.values() for item in [*pod.get("initContainers", []), *pod["containers"]] if not item["image"].startswith("orvessapay-")}
+    assert len(foreign) == 3 and all(re.search(r":[\w.]+@sha256:[0-9a-f]{64}$", image) for image in foreign)
+
+
+def test_a_real_zone_refuses_an_image_without_a_digest():
+    pod = [{"spec": {"template": {"spec": {"containers": [{"image": "caddy:2"}]}}}}]
+    with pytest.raises(deploy.DeployError, match="caddy:2 is not pinned"):
+        deploy.with_images(pod, {"orvessapay-ledger:latest": "x@sha256:0"})
+    assert deploy.with_images(pod, {}) == pod
+
+
 def test_images_are_replaced_by_name():
-    pinned = {"orvessapay-ledger:latest": "ghcr.io/example/orvessapay@sha256:" + "0" * 64}
+    pinned = {f"orvessapay-{name}:latest": f"ghcr.io/example/orvessapay-{name}@sha256:" + "0" * 64 for name in WORKLOADS}
     changed = deploy.with_images(json.loads(json.dumps([document for document in BASE if document["kind"] == "Deployment"])), pinned)
     images = [item["image"] for document in changed for item in document["spec"]["template"]["spec"]["containers"]]
     assert pinned["orvessapay-ledger:latest"] in images and "orvessapay-ledger:latest" not in images
@@ -138,6 +214,7 @@ def test_images_are_replaced_by_name():
 def test_a_failed_job_fails_the_run(monkeypatch):
     answers = {"get": json.dumps({"status": {"conditions": [{"type": "Failed", "status": "True"}]}})}
     monkeypatch.setattr(deploy, "call", lambda command, stdin=None, timeout=None: subprocess.CompletedProcess([], 0, stdout=answers.get(command[1], ""), stderr=""))
+    monkeypatch.setattr(deploy, "walls", lambda: None)
     assert deploy.main(["test", "tests"]) == 1
 
 

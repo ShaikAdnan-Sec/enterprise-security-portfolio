@@ -75,7 +75,7 @@ def test_terraforms_output_is_shown_without_addresses_and_account_numbers():
 def runs(monkeypatch):
     done = []
 
-    def prepare(fail_at=None, recorded=""):
+    def prepare(fail_at=None):
         def terraform(arguments, what):
             done.append(arguments)
             if fail_at == len(done):
@@ -83,7 +83,6 @@ def runs(monkeypatch):
 
         monkeypatch.setattr(switch, "init", lambda: None)
         monkeypatch.setattr(switch, "terraform", terraform)
-        monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: answer(out=recorded))
         return done
 
     return prepare
@@ -107,14 +106,30 @@ def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
             assert '"Interface"' not in text_of(path)
 
 
-@pytest.mark.parametrize("recorded,cluster", [("aws_vpc.production\n", False), ("aws_vpc.production\naws_eks_cluster.production\n", True)])
-def test_closing_access_after_a_failed_build_never_builds_the_rest(runs, tmp_path, recorded, cluster):
-    done = runs(recorded=recorded)
+@pytest.mark.parametrize("found,changed,code", [(None, False, 0), ("CREATING", False, 0), ("ACTIVE", True, 0), ("CLOSED", False, 0), ("STUCK", True, 1)])
+def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, monkeypatch, tmp_path, found, changed, code):
+    done, asked = runs(), []
+    cluster = {"status": "ACTIVE" if found in ("CLOSED", "STUCK") else found, "resourcesVpcConfig": {"publicAccessCidrs": ["8.8.8.8/32"] if found == "CLOSED" else ["8.8.8.8/32", "9.9.9.9/32"]}}
+
+    def eks(command, cwd=None, env=None):
+        assert env == {"ROLE": "build"} and command[1] == "eks" and command[command.index("--name") + 1] == "orvessapay-prod"
+        if command[2] == "describe-cluster":
+            return answer(254, err="An error occurred (ResourceNotFoundException)") if found is None else answer(out={"cluster": cluster})
+        asked.append(json.loads(command[command.index("--resources-vpc-config") + 1]))
+        if found != "STUCK":
+            cluster["resourcesVpcConfig"] = asked[-1]
+        return answer(out={"update": {"id": "1"}})
+
+    monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
+    monkeypatch.setattr(switch, "assume", lambda account, role: {"ROLE": role})
+    monkeypatch.setattr(switch, "call", eks)
     variables = tmp_path / "closed.json"
     variables.write_text(json.dumps({"allowlist": ["8.8.8.8/32"], "runner": []}))
-    assert switch.main(["lock-down", "--variables", str(variables)]) == 0
+    assert switch.main(["lock-down", "--variables", str(variables)]) == code
     targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
-    assert targets == {"aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"} | ({"aws_eks_cluster.production"} if cluster else set())
+    assert len(done) == 1 and targets == {"aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"}
+    assert asked == ([{"publicAccessCidrs": ["8.8.8.8/32"]}] if changed else [])
+    assert f'name      = "{switch.CLUSTER}"' in text_of(ZONE_C / "main.tf")
 
 
 def test_closing_access_covers_everything_that_names_the_build_machine():
@@ -136,7 +151,7 @@ def test_the_settings_need_every_image_pinned_by_digest(monkeypatch, tmp_path):
     monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
     monkeypatch.setattr(switch, "outputs", lambda: built)
     monkeypatch.setattr(switch, "assume", lambda account, role: {})
-    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {"SecretString": json.dumps({"password": "hidden-value"})})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None, region=None: {"SecretString": json.dumps({"password": "hidden-value"})})
     monkeypatch.setattr(switch, "download", lambda url: "bundle")
     images = tmp_path / "images.json"
     pinned = {name: f"ghcr.io/owner/orvessapay@sha256:{'0' * 64}" for name in switch.SERVICES}
@@ -163,7 +178,8 @@ TAG = [{"Key": "lab-switch", "Value": "zone-c"}]
 
 
 class Cloud:
-    def __init__(self, stuck=(), extra_in_security=False, gateway=False):
+    def __init__(self, stuck=(), extra_in_security=False, gateway=False, stranger=False, silent=0):
+        self.stranger, self.silent, self.vanishing, self.polls = stranger, silent, None, 0
         self.nodegroups, self.clusters, self.databases, self.balancers = ["group"], ["cluster"], ["database"], ["balancer"]
         self.production = {"i-node": [*TAG, {"Key": "eks:cluster-name", "Value": "cluster"}], "i-egress": TAG}
         self.security = {"i-elastic": TAG} | ({"i-other": []} if extra_in_security else {})
@@ -171,6 +187,18 @@ class Cloud:
 
     def __call__(self, command, cwd=None, env=None):
         action, account = command[2], env["ACCOUNT"]
+        self.polls += 1
+        if self.polls <= self.silent:
+            return answer(255, err="Could not connect to the endpoint URL")
+        if self.vanishing == action:
+            self.vanishing, self.nodegroups = None, []
+            self.production.pop("i-node", None)
+            if action == "describe-cluster":
+                self.clusters = []
+            return answer(254, err="An error occurred (ResourceNotFoundException) when calling the operation")
+        if command[command.index("--region") + 1] != switch.REGION:
+            assert account == "production" and action.startswith(("list", "describe"))
+            return self.abroad(action, command)
         instances = self.production if account == "production" else self.security
         named = command[command.index("--region") - 1]
         if action.startswith(("delete", "terminate", "release")):
@@ -185,6 +213,12 @@ class Cloud:
         }
         assert action in replies, (action, named)
         return answer(out=replies[action])
+
+    def abroad(self, action, command):
+        instances = [{"Instances": [{"InstanceId": "i-abroad", "State": {"Name": "running"}}]}] if self.stranger and "us-east-1" in command else []
+        kinds = {"list-clusters": "clusters", "describe-db-instances": "DBInstances", "describe-load-balancers": "LoadBalancers", "describe-nat-gateways": "NatGateways",
+                 "describe-vpc-endpoints": "VpcEndpoints", "describe-volumes": "Volumes", "describe-addresses": "Addresses"}
+        return answer(out={"Reservations": instances} if action == "describe-instances" else {kinds[action]: []})
 
     def delete(self, action, command, instances, account):
         named = command[command.index("--region") - 1]
@@ -220,6 +254,28 @@ def test_off_empties_both_accounts_in_an_order_aws_accepts(monkeypatch, clock, c
     assert order.index("group") < order.index("cluster") and order.count("cluster") == 1
     assert "i-node" not in order
     assert "Zone C is off." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("call_that_misses", ["list-nodegroups", "describe-nodegroup", "describe-cluster"])
+def test_off_goes_on_when_something_disappears_while_it_is_looked_at(monkeypatch, clock, call_that_misses):
+    cloud = Cloud()
+    cloud.vanishing = call_that_misses
+    assert switch_off(monkeypatch, cloud) == 0
+    assert cloud.vanishing is None and not (cloud.clusters or cloud.databases or cloud.balancers or cloud.production or cloud.security)
+
+
+def test_off_asks_again_when_aws_does_not_answer_for_a_while(monkeypatch, clock, capsys):
+    cloud = Cloud(silent=7)
+    assert switch_off(monkeypatch, cloud) == 0
+    assert not cloud.clusters and capsys.readouterr().out.count("asking again") == 7
+
+
+def test_off_says_when_production_is_charged_in_another_region(monkeypatch, clock, capsys):
+    cloud = Cloud(stranger=True)
+    assert switch_off(monkeypatch, cloud) == 1
+    assert not cloud.clusters and "server i-abroad in us-east-1" in capsys.readouterr().err
+    allowed = re.search(r'variable "allowed_regions" \{[^}]*default\s+= \[([^\]]+)\]', text_of(HERE / "aws" / "organization" / "variables.tf"))[1]
+    assert set(re.findall(r'"([\w-]+)"', allowed)) == {switch.REGION, *switch.OTHER_REGIONS}
 
 
 def test_off_leaves_other_tools_in_the_security_account_alone(monkeypatch, clock):
@@ -288,6 +344,15 @@ def test_the_build_waits_for_every_log_source_the_platform_collects():
     assert collected == set(re.findall(r"(?:aws|kubernetes)\.\w+", command)) and len(collected) == 5
 
 
+def test_only_logs_of_this_session_count_as_arrived():
+    building = next(step["run"] for step in steps() if step.get("name") == "Build Zone C")
+    waiting = next(step["run"] for step in steps() if "lab/monitoring/check.py" in step.get("run", ""))
+    assert building.index("ZONE_C_BUILT_FROM=") < building.index("switch.py apply") and '--since "$ZONE_C_BUILT_FROM"' in waiting
+    check = text_of(REPOSITORY / "lab" / "monitoring" / "check.py")
+    assert "match_all" not in check and '"range": {"@timestamp": {"gte": moment}}' in check
+    assert "args.minutes" in check[:check.index("for dataset in args.datasets")]
+
+
 def test_the_load_balancer_has_served_requests_before_its_log_is_awaited():
     commands = [step.get("run", "") for step in steps()]
     serving = next(number for number, command in enumerate(commands) if "live/check_open.py" in command)
@@ -305,10 +370,25 @@ def test_the_file_aws_writes_to_try_the_bucket_is_not_collected_as_a_load_balanc
 
 def test_a_build_and_a_switch_off_use_different_identities():
     on, off = workflow()["jobs"], workflow(OFF_WORKFLOW)["jobs"]
-    assert on["on"]["environment"] == "aws-apply" and "approval" in on["on"]["needs"] and off["off"]["environment"] == "aws-off"
+    assert on["on"]["environment"] == "zone-c-apply" and "approval" in on["on"]["needs"] and off["off"]["environment"] == "aws-off"
     assert "AWS_ZONE_C_OFF_ROLE_ARN" in json.dumps(off) and "AWS_ZONE_C_ROLE_ARN" not in json.dumps(off)
     variables = text_of(HERE / "aws" / "bootstrap" / "variables.tf")
-    assert re.search(r'variable "zone_c_environment" \{[^}]*default\s+= "aws-apply"', variables) and re.search(r'variable "zone_c_off_environment" \{[^}]*default\s+= "aws-off"', variables)
+    assert re.search(r'variable "zone_c_environment" \{[^}]*default\s+= "zone-c-apply"', variables) and re.search(r'variable "zone_c_off_environment" \{[^}]*default\s+= "aws-off"', variables)
+
+
+def test_a_zone_c_job_cannot_take_the_administrator_role_of_the_management_account():
+    variables = text_of(HERE / "aws" / "bootstrap" / "variables.tf")
+    administrator = re.search(r'variable "apply_environment" \{[^}]*default\s+= "([\w-]+)"', variables)[1]
+    used = {job.get("environment") for path in (WORKFLOW, OFF_WORKFLOW, SESSION_WORKFLOW) for job in workflow(path)["jobs"].values()}
+    assert administrator == "aws-apply" and administrator not in used and "var.zone_c_environment != var.apply_environment" in variables
+
+
+def test_only_the_owner_changes_the_labs_own_roles():
+    guardrails = text_of(HERE / "aws" / "organization" / "main.tf")
+    statement = guardrails[guardrails.index('sid    = "DenyChangesToLabRoles"'):guardrails.index('sid    = "DenyLongTermCommitments"')]
+    assert 'effect = "Deny"' in statement and '"arn:aws:iam::*:role/lab-*"' in statement
+    assert {"iam:AttachRolePolicy", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy", "iam:PutRolePolicy", "iam:UpdateAssumeRolePolicy"} <= set(re.findall(r'"(iam:\w+)"', statement))
+    assert 'test     = "ArnNotLike"' in statement and statement.rstrip().count("OrganizationAccountAccessRole") == 2
 
 
 def test_the_workflow_never_prints_the_draw():
@@ -330,6 +410,8 @@ def test_the_build_machine_loses_its_access_even_after_a_failure():
     names = [step.get("name") for step in steps()]
     closing = steps()[names.index("Take the runner's access away")]
     assert closing["if"] == "always()" and "switch.py lock-down" in closing["run"]
+    signing_in = steps()[names.index("Take the runner's access away") - 1]
+    assert signing_in["if"] == "always()" and signing_in["uses"].startswith("aws-actions/configure-aws-credentials@")
     assert names.index("Take the runner's access away") < names.index("An address outside the allowlist is refused")
     assert steps()[names.index("Remove the private files")]["if"] == "always()"
 
@@ -354,6 +436,7 @@ def test_a_failed_or_cancelled_build_is_switched_off():
     job, asking = workflow()["jobs"]["off"], workflow()["jobs"]["started"]
     assert job["uses"] == "./.github/workflows/zone-c-off.yml" and job["needs"] == "started" and "always()" in job["if"]
     assert asking["needs"] == "on" and all(word in asking["if"] for word in ("always()", "failure", "cancelled"))
+    assert "needs.started.result != 'skipped'" in job["if"] and "needs.started.outputs.on != 'false'" in job["if"]
 
 
 def test_the_zone_runs_the_images_the_application_workflow_signs():

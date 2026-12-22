@@ -60,6 +60,7 @@ The `lab-guardrails` service control policy applies to every member account.
 | `DenyLargeInstances` | EC2 is limited to T3 and T4g | The sizes the architecture needs; ap-southeast-5 offers T3 and T4g but not T3a |
 | `DenyLargeDatabases` | RDS is limited to `db.t3` and `db.t4g` | Same reason |
 | `DenyFixedCostNetworking` | No NAT gateways or Transit Gateways | The architecture uses a WireGuard gateway and VPC peering instead |
+| `DenyChangesToLabRoles` | In a member account only `OrganizationAccountAccessRole` changes the roles named `lab-*` and itself | A compromised build must not be able to disable what switches a zone off |
 | `DenyLongTermCommitments` | No Reserved Instances, Savings Plans or Dedicated Hosts | A lab must never commit to a year of spend |
 
 The `lab-tags` tag policy reports resources whose `lab-zone` tag is outside `shared`, `a`, `b`, `c` and `d`, and standardises `lab-phase`; it reports rather than enforces, so a mistagged resource is visible in cost reports without breaking a build.
@@ -74,7 +75,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 |---|---|---|---|
 | Plan | `lab-github-terraform-plan`: `ReadOnlyAccess` plus state bucket and key | `lab-github-terraform-plan`: Reader on the subscription | Pull requests and `main` |
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription, and the right to grant three data roles to service principals on the Orvessa Europe platform group | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
-| Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `aws-apply` |
+| Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `zone-c-apply`, which the apply role does not trust |
 | Zone C switch-off | `lab-github-zone-c-off`: `lab-zone-c-off` in the zone's two accounts, which reads what runs and deletes what carries the zone's tag | — | Only jobs in `aws-off`, which has no reviewer |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |

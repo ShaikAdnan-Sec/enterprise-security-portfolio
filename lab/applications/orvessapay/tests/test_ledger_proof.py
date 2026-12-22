@@ -15,6 +15,14 @@ def ledger(path):
     return response.json()
 
 
+def test_a_client_cannot_choose_the_address_that_is_recorded(pool):
+    session = pool()
+    response = session.http.post("/v1/topups", json={"amount": "10.00", "method": "FPX"}, headers={"X-Forwarded-For": "203.0.113.5, 198.51.100.7"})
+    assert response.status_code == 201, response.text
+    recorded = ledger(f"/v1/transactions/{response.json()['tx_id']}")["context"]["ip"]
+    assert recorded and recorded != "203.0.113.5"
+
+
 def test_one_merchant_payment_is_traced_through_the_ledger_and_reconciles(pool, merchant_keys, capsys):
     session = pool()
     session.top_up("60.00")

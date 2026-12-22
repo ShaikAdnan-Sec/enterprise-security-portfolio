@@ -46,6 +46,8 @@ jobs:
           docker compose up --detach
           docker compose wait setup
           docker compose logs setup
+      - name: Tell this session's AWS logs from older ones
+        run: python lab/monitoring/try-parsing.py --target lab/monitoring/.lab/monitoring.json
       - name: Send a cluster's container logs to it and find them again
         run: bash lab/monitoring/try-cluster.sh
       - name: What the platform says on failure

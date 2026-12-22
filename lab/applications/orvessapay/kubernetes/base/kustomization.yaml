@@ -8,6 +8,7 @@ resources:
   - keycloak.yaml
   - gateway.yaml
   - network-policies.yaml
+  - outgoing-connections.yaml
 configMapGenerator:
   - name: gateway
     files:
