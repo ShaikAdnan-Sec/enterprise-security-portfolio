@@ -141,7 +141,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 
 - Load balancer access logs being searchable in Elastic Security. Run 2 reported one record, but that was the file AWS writes to try the bucket. The first real entries were written five seconds after the run ended, and the monitoring server took them from its queue before it was removed, without anyone searching for them there. The collector now ignores the trial file and the check counts only what happened since the build began, so the next switch-on passes only on real entries of its own
 - What the [independent review](#independent-review) changed: the limits on outgoing connections, closing access through the EKS API and the new environment run on AWS for the first time at the next switch-on. The network policies are tested on the local cluster until then
-- The guardrail for the lab's roles and the trust in the `zone-c-apply` environment, which are written and tested offline and wait for the owner to apply them
+- The guardrail for the lab's roles and the trust in the `zone-c-apply` environment, both applied on 2026-12-22: no build has signed in through the new environment yet, and no role has been refused by the guardrail yet
 - The switch-off after five hours, which has not been needed yet
 - The measured cost; the figures above are list prices
 - The staging environment and the pipeline conditions, which follow production
