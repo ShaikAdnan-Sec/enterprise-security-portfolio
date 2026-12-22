@@ -7,7 +7,7 @@
 
 OrvessaPay is the group's digital wallet. This stack builds its production environment in its own AWS account in Malaysia and runs the [OrvessaPay platform](../../../applications/orvessapay/README.md) on it, with the weaknesses the assessment is meant to find.
 
-**Status:** code and offline tests are done, and the roles, GitHub environments and images are in place; nothing has been built in AWS yet. The [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806192260) signed in with its own identity on 2026-12-21, found nothing to remove in either account and finished in 37 seconds. The same manifests, images and tests run on a local Kubernetes cluster in CI. [Not proven yet](#not-proven-yet) lists what only AWS can show.
+**Status:** built on AWS and proven by its live tests. [Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22 passed every step in 27 minutes, and the [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51069055323) then removed everything charged by the hour in under 12. [Proven on AWS](#proven-on-aws) records both, and [Not proven yet](#not-proven-yet) what is still open. [Run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), earlier that day, built the zone and passed the payment proof but failed two of the platform's 15 tests, for reasons only AWS could show, and switched itself off.
 
 ## What is built
 
@@ -117,9 +117,30 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 4. In GitHub: the repository variables `AWS_ZONE_C_ROLE_ARN`, `AWS_ZONE_C_OFF_ROLE_ARN`, `AWS_PRODUCTION_ACCOUNT_ID` and `AWS_SECURITY_ACCOUNT_ID`; the secret `LAB_ALLOWLIST` in `aws-apply`; an `aws-off` environment without a reviewer and a `zone-c-session` environment with a wait timer of 300 minutes, each limited to `main`; and the `orvessapay` container package set to public.
 5. Run **Zone C on** and approve it.
 
+## Proven on AWS
+
+[Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22, at commit a739071:
+
+| What | Evidence |
+|---|---|
+| The zone is built from code | Terraform took under 12 minutes, starting the platform four, and loading the synthetic population four |
+| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch |
+| The platform works on EKS and RDS | Its 15 end-to-end tests passed inside the cluster, among them the signed webhook, a refund, and the conditions SC-34, SC-35, SC-66, SC-67 and SC-84 |
+| Pods use their own AWS identities | Identity documents were served from S3 and a compliance export was written to it, with no access key in the cluster |
+| Only the intended routes are published | Through the load balancer the customer API, merchant dashboard and sign-in page answered 200; internal routes, the administration console and the master realm answered 404 |
+| The database is private | It has no public address and its storage is encrypted |
+| SC-30 and SC-31 are in place | AWS's policy simulator allows the notifications role to create a function and pass it the administrator role; an exported document was listed and read without signing in |
+| An address outside the allowlist is refused | The load balancer, Elastic Security, the cluster's API and the export bucket all refused the build machine once its access was removed |
+| Logs reach Elastic Security | 2,280 container, 1,684 CloudTrail, 9,989 flow and 37,574 cluster log records had arrived when the build checked |
+| Switching off removes everything charged by the hour | After [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), which failed and switched itself off, and again after run 2, a count of both accounts by hand found no instance, disk, snapshot, address, cluster, database, load balancer, endpoint, network interface or stored secret |
+
+Run 1 failed on two things a local cluster does not show. EKS replaced its controller during the tests, so the webhook receiver was published 28 seconds late, and Keycloak opened most of its database connections during a rush of sign-ins, which the small database answered too slowly. [On Kubernetes](../../../applications/orvessapay/README.md#on-kubernetes) states what changed.
+
 ## Not proven yet
 
-- Everything that needs AWS: the build, the load balancer in front of the cluster, pod identities, the database's own TLS, the switch-off of a running zone, and the logs arriving in Elastic Security, and the measured cost
+- Load balancer access logs being searchable in Elastic Security. Run 2 reported one record, but that was the file AWS writes to try the bucket. The first real entries were written five seconds after the run ended, and the monitoring server took them from its queue before it was removed, without anyone searching for them there. The collector now ignores the trial file, so the next switch-on passes only on real entries
+- The switch-off after five hours, which has not been needed yet
+- The measured cost; the figures above are list prices
 - The staging environment and the pipeline conditions, which follow production
 
 ## Decisions

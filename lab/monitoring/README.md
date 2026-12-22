@@ -48,4 +48,4 @@ Detection rules are not switched on, and no one is on watch: [program 13](../../
 |---|---|
 | CI | The platform starts from an empty disk with the files AWS uses, a cluster ships its container logs to it, and they are found again through Kibana |
 | Infrastructure | [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl) that only the allowlist reaches Kibana, only worker nodes reach Elasticsearch, and no password is in the start-up instructions |
-| Live | Not run yet: the switch-on of Zone C waits until every source in the table above has delivered |
+| Live | The switch-on of Zone C waits until every source in the table above has delivered. On 2026-12-22 container, CloudTrail, flow and cluster logs were [found through Kibana](../infrastructure/aws/zone-c/README.md#proven-on-aws); real load balancer entries are [not proven yet](../infrastructure/aws/zone-c/README.md#not-proven-yet) |

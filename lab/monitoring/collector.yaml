@@ -49,6 +49,8 @@ inputs:
           dataset: aws.elb_logs
           type: logs
         queue_url: ${env.BALANCER_QUEUE}
+        file_selectors:
+          - regex: /elasticloadbalancing/
   - id: cluster
     type: aws-cloudwatch
     use_output: default

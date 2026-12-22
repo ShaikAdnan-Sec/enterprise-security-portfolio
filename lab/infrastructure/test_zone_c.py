@@ -295,6 +295,14 @@ def test_the_load_balancer_has_served_requests_before_its_log_is_awaited():
     assert serving < waiting and "gateway(" in (HERE / "aws" / "zone-c" / "live" / "check_open.py").read_text(encoding="utf-8")
 
 
+def test_the_file_aws_writes_to_try_the_bucket_is_not_collected_as_a_load_balancer_log():
+    inputs = yaml.safe_load(text_of(REPOSITORY / "lab" / "monitoring" / "collector.yaml"))["inputs"]
+    selectors = next(item for item in inputs if item["id"] == "balancer")["streams"][0]["file_selectors"]
+    collected = lambda key: any(re.search(selector["regex"], key) for selector in selectors)
+    assert collected("balancer/AWSLogs/123456789012/elasticloadbalancing/ap-southeast-5/2026/12/22/123456789012_elasticloadbalancing_ap-southeast-5_app.log.gz")
+    assert not collected("balancer/AWSLogs/123456789012/ELBAccessLogTestFile")
+
+
 def test_a_build_and_a_switch_off_use_different_identities():
     on, off = workflow()["jobs"], workflow(OFF_WORKFLOW)["jobs"]
     assert on["on"]["environment"] == "aws-apply" and "approval" in on["on"]["needs"] and off["off"]["environment"] == "aws-off"
