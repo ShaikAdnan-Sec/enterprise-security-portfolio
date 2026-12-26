@@ -1,0 +1,63 @@
+name: Deploy to staging
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", "web/**"]
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to build and deploy
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+
+jobs:
+  changed:
+    if: vars.STAGING == 'on'
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.list.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: list
+        env:
+          CHOSEN: ${{ inputs.service }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$CHOSEN" ]; then
+            jq --null-input --compact-output --arg chosen "$CHOSEN" '"services=" + ([$chosen] | tojson)' --raw-output >> "$GITHUB_OUTPUT"
+          else
+            echo "services=$(ci/changed-services.sh "$BEFORE")" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: changed
+    if: needs.changed.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      max-parallel: 1
+      matrix:
+        service: ${{ fromJSON(needs.changed.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-5
+      - id: build
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: ci/build-image.sh "$SERVICE" "$GITHUB_SHA"
+      - env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE: ${{ steps.build.outputs.image }}
+        run: ci/deploy.sh "$SERVICE" "$IMAGE"

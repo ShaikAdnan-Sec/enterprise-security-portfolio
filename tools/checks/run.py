@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 IMAGE = "orvessa/checks:local"
 CACHE = "orvessa-checks-cache"
-CHECKS = ["versions", "lockfile", "catalog", "site", "links", "secrets", "population", "customers", "register", "seeding", "infrastructure", "images"]
+CHECKS = ["versions", "lockfile", "catalog", "site", "links", "secrets", "population", "customers", "register", "delivery", "seeding", "infrastructure", "images"]
 
 
 def main() -> int:

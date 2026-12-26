@@ -88,6 +88,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Loan system | `dotnet test --project tests/Sendera.Lms.Tests` and `pytest tools/tests`, then the compose end-to-end, browser, bureau-stopped and rate-limit runs in `.github/workflows/loan-system.yml` |
 | Settlement service | `dotnet test --project tests/Orvessa.Settlement.Tests` and `pytest tools/tests`, then the interrupted load, compose end-to-end, browser and bank-stopped runs in `.github/workflows/settlement.yml` |
 | DORA register | `python -m pytest lab/dora-register` |
+| Delivery | `python tools/checks/run.py delivery` assembles the company's private repository with made-up values and tests its history, workflows and scripts |
 
 ## Sessions
 

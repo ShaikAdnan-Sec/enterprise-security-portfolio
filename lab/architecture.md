@@ -145,6 +145,7 @@ Hypervisor: VMware Workstation Pro (free for personal use). Base images are buil
 | AWS | Organizations: management, security, shared-services, zone-a-datacentre, zone-b-sendera, zone-c-prod, zone-c-staging, and a forgotten sandbox account |
 | AWS region | ap-southeast-5 (Malaysia); ap-southeast-1 (Singapore) for any service not yet available there |
 | Azure | One subscription in Sweden Central under the lab Entra ID tenant |
+| GitHub | The free organisation `orvessa-group`, whose private repository holds [OrvessaPay's code and pipeline](delivery/README.md) |
 | Google Cloud | One project for OrvessaPay fraud and finance analytics in BigQuery, in asia-southeast1 |
 | Domain | A lab-owned public domain, so external discovery, email authentication and phishing simulations are realistic |
 | Infrastructure as code | Terraform with remote state in S3 and state locking |

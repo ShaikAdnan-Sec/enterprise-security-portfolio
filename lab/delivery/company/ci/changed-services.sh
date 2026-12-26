@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+base="$1"
+changed="$(git diff --name-only "$base" HEAD)"
+found=()
+for service in identity wallet-api kyc notifications; do
+  if grep -q "^services/$service/" <<<"$changed"; then found+=("$service"); fi
+done
+if grep -q "^services/go/" <<<"$changed"; then found+=(ledger promotions merchant-api); fi
+for application in merchant-dashboard back-office; do
+  if grep -qE "^web/($application/|common/|package)" <<<"$changed"; then found+=("$application"); fi
+done
+printf '%s\n' "${found[@]}" | jq --raw-input --slurp --compact-output 'split("\n") | map(select(length > 0))'

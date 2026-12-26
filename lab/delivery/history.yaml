@@ -1,0 +1,17 @@
+department: ENW
+commits:
+  - {at: "2026-02-09T10:12:00+08:00", by: Head of Engineering - OrvessaPay, message: Start the OrvessaPay repository, company: [README.md, SECURITY.md, .gitignore]}
+  - {at: "2026-02-18T16:40:00+08:00", by: Lead Software Engineer, message: Add the ledger service, source: [services/go/go.*, services/go/Dockerfile, services/go/.dockerignore, services/go/cmd/ledger/*, services/go/internal/ledger/*, services/go/internal/platform/*, services/go/internal/platformtest/*]}
+  - {at: "2026-03-05T11:26:00+08:00", by: Senior Software Engineer, message: Add the identity service, source: [services/identity/*]}
+  - {at: "2026-03-12T17:54:00+08:00", by: Software Engineer, message: Add the notification service, source: [services/notifications/*]}
+  - {at: "2026-03-27T18:47:00+08:00", by: Associate Software Engineer, message: Add the wallet API and settings to run it against staging, source: [services/wallet-api/*], company: [config/staging.env]}
+  - {at: "2026-04-14T14:08:00+08:00", by: Software Engineer, message: Add the KYC service, source: [services/kyc/*]}
+  - {at: "2026-04-22T09:31:00+08:00", by: Lead Software Engineer, message: Remove the staging settings from the repository, remove: [config/staging.env], company: [config/staging.env.example]}
+  - {at: "2026-05-11T15:19:00+08:00", by: Senior Software Engineer, message: Add cashback promotions, source: [services/go/cmd/promotions/*, services/go/internal/promotions/*]}
+  - {at: "2026-06-03T12:02:00+08:00", by: Senior Software Engineer, message: Add merchant payments and payouts, source: [services/go/cmd/merchant-api/*, services/go/internal/merchant/*]}
+  - {at: "2026-06-24T16:33:00+08:00", by: Software Engineer, message: Add the merchant dashboard, source: [web/package*.json, web/tsconfig.base.json, web/vitest.config.ts, web/Dockerfile, web/.dockerignore, web/.gitignore, web/common/*, web/merchant-dashboard/*, web/back-office/package.json]}
+  - {at: "2026-07-16T10:45:00+08:00", by: Software Engineer, message: Add the back office, source: [web/back-office/*]}
+  - {at: "2026-07-29T13:27:00+08:00", by: Lead Software Engineer, message: Publish the API through the gateway, source: [gateway/*]}
+  - {at: "2026-08-12T11:50:00+08:00", by: Lead Software Engineer, message: Run the tests on every pull request, company: [.github/workflows/tests.yml]}
+  - {at: "2026-09-08T17:22:00+08:00", by: Senior Software Engineer, message: Deploy to staging when a change is merged, company: [ci/changed-services.sh, ci/build-image.sh, ci/deploy.sh, .github/workflows/deploy-staging.yml]}
+  - {at: "2026-10-19T18:05:00+08:00", by: Senior Software Engineer, message: Build a preview image for pull requests from forks, company: [.github/workflows/preview.yml]}

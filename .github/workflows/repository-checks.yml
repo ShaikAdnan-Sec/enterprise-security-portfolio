@@ -57,6 +57,17 @@ jobs:
       - run: pip install -r tools/requirements.txt pytest
       - run: python -m pytest -q lab/dora-register
 
+  delivery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r lab/delivery/requirements.txt
+      - run: python -m pytest -q lab/delivery
+      - run: shellcheck lab/delivery/company/ci/*.sh
+
   workflow-lockfile:
     runs-on: ubuntu-latest
     steps:

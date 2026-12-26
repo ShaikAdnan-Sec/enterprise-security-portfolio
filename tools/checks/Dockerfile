@@ -9,7 +9,7 @@ ARG CHECKOV_VERSION=3.4.14
 ARG ACTIONS_LOCK_VERSION=0.5.1
 ARG ACTIONS_LOCK_SHA256=94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 python3-venv shellcheck unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq python3 python3-venv shellcheck unzip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home checks \
     && mkdir /cache && chown checks /cache
