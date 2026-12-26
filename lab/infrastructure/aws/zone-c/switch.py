@@ -30,6 +30,8 @@ PARTS = {HERE: "", HERE.parent / "modules" / "log-archive": "module.archive.", H
 CLUSTER = "orvessapay-prod"
 NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
+CHARGED = {"aws_db_instance", "aws_ebs_volume", "aws_eip", "aws_eks_cluster", "aws_eks_node_group", "aws_instance", "aws_lb", "aws_nat_gateway"}
+FREE_PLAN = "free-part.tfplan"
 RENAMED = re.compile(r"^\s+from\s+= (\S+)$", re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
@@ -80,6 +82,7 @@ def write_variables(out, allowlist, runner):
 
 def redact(text):
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}(?=/32\b)", "an-allowlisted-address", text)
+    text = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{12}([A-Z0-9]{4})\b", r"KEY-\1", text)
     return re.sub(r"(?<!\d)\d{12}(?!\d)", "ACCOUNT", text)
 
 
@@ -170,12 +173,35 @@ def old_names_remain():
     return any(name == old or name.startswith(f"{old}[") for name in listed.stdout.split() for old in before)
 
 
-def apply(variables):
+def refuse_what_is_charged(plan):
+    result = call(["terraform", "show", "-json", plan], cwd=HERE)
+    if result.returncode != 0:
+        raise SwitchError("The plan of the free part could not be read")
+    changes = json.loads(result.stdout).get("resource_changes", [])
+    charged = sorted({change["address"] for change in changes if change["type"] in CHARGED and "create" in change["change"]["actions"]})
+    if charged:
+        raise SwitchError("The free part would build what is charged by the hour: " + ", ".join(charged))
+
+
+def build_free_part(variables):
+    plan = HERE / FREE_PLAN
+    try:
+        terraform(["plan", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", f"-out={FREE_PLAN}", *free_resources()], "Planning the free part")
+        refuse_what_is_charged(FREE_PLAN)
+        terraform(["apply", "-input=false", "-no-color", "-compact-warnings", FREE_PLAN], "Building the free part")
+    finally:
+        plan.unlink(missing_ok=True)
+
+
+def apply(variables, only_free=False):
     init()
     command = ["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}"]
     if old_names_remain():
         terraform([*command, "-refresh-only"], "Recording what exists and under which name")
-    terraform([*command, *free_resources()], "Building the free part")
+    build_free_part(variables)
+    if only_free:
+        print("The part that is kept is in place; nothing charged by the hour was started")
+        return
     print("The part that is kept is in place; the part charged by the hour starts now")
     terraform(command, "Building the hourly part")
     print(f"{TITLE} is built")
@@ -467,6 +493,7 @@ def main(argv=None):
     variables.add_argument("--runner", default="", help="Address of the build machine; left out when its access is taken away")
     build = sub.add_parser("apply", help="Build the free part, then the part charged by the hour")
     build.add_argument("--variables", required=True)
+    build.add_argument("--only-free", action="store_true", help="Stop before anything charged by the hour")
     closing = sub.add_parser("lock-down", help="Take the build machine's access away")
     closing.add_argument("--variables", required=True)
     sub.add_parser("save-state", help="Save the state Terraform could not save, with fresh credentials")
@@ -488,7 +515,7 @@ def main(argv=None):
         if args.command == "variables":
             write_variables(args.out, os.environ.get("LAB_ALLOWLIST", ""), args.runner)
         elif args.command == "apply":
-            apply(args.variables)
+            apply(args.variables, args.only_free)
         elif args.command == "lock-down":
             lock_down(args.variables)
         elif args.command == "save-state":

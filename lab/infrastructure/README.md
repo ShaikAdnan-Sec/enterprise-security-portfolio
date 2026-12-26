@@ -29,7 +29,7 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
 | [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role in the production and the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment and the log archive in the security account | The Zone C on workflow | `aws/zone-c.tfstate` |
-| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production; not switched on yet | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
+| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production; its free part exists, the rest waits for a first complete switch-on | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
 | [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D on workflow | `azure/zone-d.tfstate` |
 
 All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.

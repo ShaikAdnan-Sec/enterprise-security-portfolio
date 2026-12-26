@@ -2,6 +2,7 @@ import base64
 import json
 import subprocess
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,14 @@ def github(monkeypatch):
     monkeypatch.setattr(repository, "ask", ask)
     monkeypatch.setattr(repository, "private_key", lambda: KEY)
     return seen
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    now = {"t": 0.0}
+    monkeypatch.setattr(repository.time, "monotonic", lambda: now["t"])
+    monkeypatch.setattr(repository.time, "sleep", lambda seconds: now.__setitem__("t", now["t"] + seconds))
+    return now
 
 
 def test_the_app_signs_in_with_a_short_lived_identity():
@@ -113,3 +122,59 @@ def test_the_build_reads_the_key_through_its_role_in_the_security_account(monkey
     monkeypatch.setattr(repository.subprocess, "run", run)
     repository.private_key()
     assert "arn:aws:iam::222222222222:role/lab-zone-c-staging-build" in calls[0][0] and calls[1][1]["AWS_SESSION_TOKEN"] == "c"
+
+
+class Answer:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *stopped):
+        return False
+
+    def read(self):
+        return b"{}"
+
+
+@pytest.mark.parametrize("trouble", [TimeoutError(), ConnectionResetError(), urllib.error.URLError("lost"), urllib.error.HTTPError("", 502, "", {}, None), urllib.error.HTTPError("", 429, "", {}, None)])
+def test_a_dropped_answer_is_asked_for_again(monkeypatch, trouble):
+    answers = [trouble, trouble, None]
+
+    def open_it(request, timeout):
+        answer = answers.pop(0)
+        if answer:
+            raise answer
+        return Answer()
+
+    monkeypatch.setattr(repository.urllib.request, "urlopen", open_it)
+    assert repository.ask("GET", "/x", "t") == (200, {}) and not answers
+
+
+def test_a_refusal_is_final_and_a_long_silence_ends(monkeypatch, clock):
+    def refuse(request, timeout):
+        raise urllib.error.HTTPError("", 403, "", {}, None)
+
+    monkeypatch.setattr(repository.urllib.request, "urlopen", refuse)
+    assert repository.ask("GET", "/x", "t") == (403, None) and clock["t"] == 0
+
+    def silence(request, timeout):
+        raise TimeoutError()
+
+    monkeypatch.setattr(repository.urllib.request, "urlopen", silence)
+    with pytest.raises(repository.RepositoryError, match="did not answer"):
+        repository.ask("GET", "/x", "t")
+    assert 200 < clock["t"] < 300
+
+
+def test_a_push_that_was_dropped_is_tried_again(github, monkeypatch, capsys):
+    codes = [128, 0]
+    monkeypatch.setattr(repository.subprocess, "run", lambda command, **options: subprocess.CompletedProcess(command, codes.pop(0), "", ""))
+    assert repository.main(["publish", "--folder", "."]) == 0 and not codes
+
+
+@pytest.mark.parametrize("protected", [False, True])
+def test_sc98_is_reported_missing_as_soon_as_main_is_protected(github, monkeypatch, protected):
+    known = repository.ask
+    monkeypatch.setattr(repository, "ask", lambda method, path, credential, body=None: (200, {"protected": protected}) if path.endswith("/branches/main") else known(method, path, credential, body))
+    assert repository.main(["unprotected"]) == (1 if protected else 0)

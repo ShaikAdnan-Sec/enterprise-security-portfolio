@@ -90,16 +90,21 @@ data "aws_iam_policy_document" "pipeline" {
   }
 
   statement {
-    sid       = "EndItsOwnSessions"
-    actions   = ["ssm:TerminateSession"]
+    sid       = "UseAndEndItsOwnSessions"
+    actions   = ["ssm:TerminateSession", "ssmmessages:OpenDataChannel"]
     resources = ["${local.arn}:ssm:${var.region}:${var.staging_account_id}:session/${aws_iam_user.pipeline.name}-*"]
   }
 }
 
-resource "aws_iam_user_policy" "pipeline" {
-  name   = "deploy"
-  user   = aws_iam_user.pipeline.name
-  policy = data.aws_iam_policy_document.pipeline.json
+resource "aws_iam_policy" "pipeline" {
+  name        = "orvessapay-ci-deploy"
+  description = "What the delivery pipeline may do in staging"
+  policy      = data.aws_iam_policy_document.pipeline.json
+}
+
+resource "aws_iam_user_policy_attachment" "pipeline" {
+  user       = aws_iam_user.pipeline.name
+  policy_arn = aws_iam_policy.pipeline.arn
 }
 
 data "aws_iam_policy_document" "outside_the_scenario" {
@@ -126,13 +131,13 @@ data "aws_iam_policy_document" "developer" {
   statement {
     sid       = "ReadStagingDocuments"
     actions   = ["s3:GetObject"]
-    resources = ["${module.platform.access.document_store}/*"]
+    resources = ["${module.platform.document_store}/*"]
   }
 
   statement {
     sid       = "ListStagingDocuments"
     actions   = ["s3:ListBucket"]
-    resources = [module.platform.access.document_store]
+    resources = [module.platform.document_store]
   }
 }
 

@@ -95,7 +95,7 @@ run "staging_is_production_at_half_the_nodes" {
   }
 
   assert {
-    condition     = module.platform.cluster_name == "orvessapay-staging" && alltrue([for cidr in values(module.platform.network.node_subnets) : startswith(cidr, "10.51.")])
+    condition     = module.platform.cluster_name == "orvessapay-staging" && module.platform.network.range == "10.51.0.0/16" && alltrue([for cidr in values(module.platform.network.node_subnets) : startswith(cidr, "10.51.")])
     error_message = "Staging has its own name and a network that does not overlap production's."
   }
 }

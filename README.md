@@ -78,7 +78,7 @@ Every program has Baseline, Advanced and Leadership deliverables and a measurabl
 |---|---|---|
 | NICE Framework work roles | 42 of 42 (35 direct, 7 partial) | [NICE coverage](docs/coverage/nice.md) |
 | CISSP domains | 8 of 8 | [CISSP coverage](docs/coverage/cissp.md) |
-| Seeded conditions | 97 conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |
+| Seeded conditions | 98 conditions across 4 zones | [Scenario catalogue](lab/scenario-catalogue.md) |
 | Case studies | 8 end-to-end incidents | [Case studies](case-studies/README.md) |
 
 ## Progress

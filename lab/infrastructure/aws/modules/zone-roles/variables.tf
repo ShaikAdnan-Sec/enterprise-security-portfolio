@@ -16,8 +16,8 @@ variable "trusted_role_arns" {
   })
 }
 
-variable "manages_users" {
-  description = "Whether the zone has users with keys of its own, which the build role manages and whose keys the off role deletes."
-  type        = bool
-  default     = false
+variable "session_user" {
+  description = "User whose keys live for one session only, which the off role deletes. A zone that has one also has users the build role manages."
+  type        = string
+  default     = null
 }

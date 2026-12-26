@@ -64,7 +64,7 @@ variables {
   account_id         = "111111111111"
   suffix             = "00000000"
   domain             = "orvessapay.example"
-  network            = "10.50.0.0/16"
+  network            = "10.77.0.0/16"
   trail              = "orvessapay-test"
   log_bucket         = { id = "orvessa-logs-mock", arn = "arn:aws:s3:::orvessa-logs-mock" }
   reachable          = ["203.0.113.10/32", "203.0.113.11/32"]
@@ -137,7 +137,7 @@ run "only_the_allowlist_reaches_the_zone" {
   }
 
   assert {
-    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.egress : startswith(rule.cidr_ipv4, "10.50.")])
+    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.egress : startswith(rule.cidr_ipv4, "10.77.")])
     error_message = "The gateway instance serves the worker nodes only."
   }
 
@@ -199,5 +199,19 @@ run "activity_is_logged_to_the_security_account" {
   assert {
     condition     = aws_cloudtrail.this.is_multi_region_trail && aws_cloudtrail.this.s3_bucket_name == "orvessa-logs-mock" && aws_cloudtrail.this.enable_log_file_validation && contains(aws_eks_cluster.this.enabled_cluster_log_types, "audit")
     error_message = "The environment keeps a validated trail and the cluster's audit log."
+  }
+}
+
+run "every_subnet_lies_in_the_network_the_environment_asked_for" {
+  command = apply
+
+  assert {
+    condition     = aws_vpc.this.cidr_block == var.network && length(aws_subnet.this) == 6 && alltrue([for subnet in aws_subnet.this : cidrhost("${cidrhost(subnet.cidr_block, 0)}/16", 0) == cidrhost(var.network, 0)])
+    error_message = "The network and its subnets come from the same setting."
+  }
+
+  assert {
+    condition     = strcontains(aws_instance.egress.user_data, var.network)
+    error_message = "The gateway instance forwards for this network and no other."
   }
 }

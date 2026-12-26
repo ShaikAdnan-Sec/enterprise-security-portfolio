@@ -70,7 +70,7 @@ Prowler, Steampipe, PMapper, IAM Access Analyzer, GuardDuty, Security Hub, Check
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-30, SC-31, SC-32, SC-33, SC-37, SC-52, SC-60, SC-62, SC-72, SC-73, SC-74, SC-84 |
+| Finds | SC-30, SC-31, SC-32, SC-33, SC-37, SC-52, SC-60, SC-62, SC-72, SC-73, SC-74, SC-84, SC-98 |
 | Fixes | SC-11, SC-29, SC-30, SC-31, SC-32, SC-33, SC-37, SC-52, SC-53, SC-62, SC-72, SC-73, SC-74, SC-84 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).

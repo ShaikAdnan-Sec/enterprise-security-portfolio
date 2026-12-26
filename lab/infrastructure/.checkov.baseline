@@ -279,7 +279,7 @@
                     ]
                 },
                 {
-                    "resource": "aws_iam_user_policy.pipeline",
+                    "resource": "aws_iam_user_policy_attachment.pipeline",
                     "check_ids": [
                         "CKV_AWS_40"
                     ]

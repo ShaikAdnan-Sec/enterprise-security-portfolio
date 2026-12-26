@@ -123,9 +123,17 @@ jobs:
           python lab/infrastructure/aws/zone-c-staging/switch.py variables --out "$RUNNER_TEMP/closed.tfvars.json"
       - name: The company's pipeline waits until staging is ready
         run: python lab/delivery/repository.py variable STAGING off
-      - name: Build Zone C staging
+      - name: Build the part that is free
+        run: python lab/infrastructure/aws/zone-c-staging/switch.py apply --only-free --variables "$RUNNER_TEMP/building.tfvars.json"
+      - name: Publish the company's repository with what the draw decides and what was once committed
         run: |
-          python lab/infrastructure/aws/zone-c-staging/switch.py apply --variables "$RUNNER_TEMP/building.tfvars.json"
+          umask 077
+          python lab/infrastructure/aws/zone-c-staging/switch.py committed --out "$RUNNER_TEMP/committed.json"
+          python lab/delivery/build.py --out "$RUNNER_TEMP/orvessapay" --leak "$RUNNER_TEMP/committed.json" --variants "$RUNNER_TEMP/selection.json"
+          python lab/delivery/repository.py publish --folder "$RUNNER_TEMP/orvessapay"
+          rm -rf "$RUNNER_TEMP/orvessapay"
+      - name: Build the part charged by the hour
+        run: python lab/infrastructure/aws/zone-c-staging/switch.py apply --variables "$RUNNER_TEMP/building.tfvars.json"
       - name: Sign in again, because the build can outlast the first session
         if: always()
         uses: aws-actions/configure-aws-credentials@v6.3.3
@@ -143,6 +151,7 @@ jobs:
           python lab/infrastructure/aws/zone-c-staging/switch.py settings --images "$RUNNER_TEMP/images.json" --out "$RUNNER_TEMP/settings.json"
           python lab/infrastructure/aws/zone-c-staging/switch.py cluster-access --out "$KUBECONFIG"
           python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" up --variants "$RUNNER_TEMP/selection.json"
+          rm -f "$RUNNER_TEMP/selection.json"
       - name: Load the synthetic population
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
@@ -162,16 +171,14 @@ jobs:
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
         run: |
-          node="$(kubectl get nodes --output 'jsonpath={.items[0].metadata.name}')"
-          kubectl get --raw "/api/v1/nodes/$node/proxy/stats/summary" | jq --raw-output \
-            '.node | "Staging after its tests: \(.memory.workingSetBytes / 1048576 | floor) MiB of memory in use, \(.memory.availableBytes / 1048576 | floor) MiB free, \(.cpu.usageNanoCores / 1000000 | floor) thousandths of a processor"' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Publish the company's repository with what the draw decides and what was once committed
-        run: |
-          umask 077
-          python lab/infrastructure/aws/zone-c-staging/switch.py committed --out "$RUNNER_TEMP/committed.json"
-          python lab/delivery/build.py --out "$RUNNER_TEMP/orvessapay" --leak "$RUNNER_TEMP/committed.json" --variants "$RUNNER_TEMP/selection.json"
-          python lab/delivery/repository.py publish --folder "$RUNNER_TEMP/orvessapay"
-          rm -rf "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/orvessapay"
+          measure() {
+            node="$(kubectl get nodes --output 'jsonpath={.items[0].metadata.name}')" &&
+              kubectl get --raw "/api/v1/nodes/$node/proxy/stats/summary" | jq --exit-status --raw-output \
+                '.node | "Staging after its tests: \(.memory.workingSetBytes / 1048576 | floor) MiB of memory in use, \(.memory.availableBytes / 1048576 | floor) MiB free, \((.cpu.usageNanoCores // 0) / 1000000 | floor) thousandths of a processor"'
+          }
+          measure | tee -a "$GITHUB_STEP_SUMMARY" || echo "::warning::The size of the node could not be measured"
+      - name: Nothing stops a change that nobody else has seen
+        run: python lab/delivery/repository.py unprotected || echo "::warning::The company's main branch is protected now, which the assessment does not expect"
       - name: Give the pipeline the key it deploys with
         run: |
           umask 077

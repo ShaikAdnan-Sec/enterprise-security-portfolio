@@ -48,7 +48,7 @@ module "staging" {
 
   zone              = "zone-c-staging"
   resource_prefix   = "orvessapay"
-  manages_users     = true
+  session_user      = "orvessapay-ci"
   trusted_role_arns = local.trusted
 }
 

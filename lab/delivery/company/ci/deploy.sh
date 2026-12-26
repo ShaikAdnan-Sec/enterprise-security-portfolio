@@ -13,13 +13,16 @@ host="${endpoint#https://}"
 gateway="$(aws ec2 describe-instances --region "$region" --filters "Name=tag:Name,Values=$cluster-egress" "Name=instance-state-name,Values=running" \
   --query 'Reservations[0].Instances[0].InstanceId' --output text)"
 
-aws ssm start-session --region "$region" --target "$gateway" --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters "host=$host,portNumber=443,localPortNumber=8443" > /dev/null &
-tunnel=$!
+tunnel=""
 trap 'kill "$tunnel" 2>/dev/null || true; rm -f "$KUBECONFIG"' EXIT
-for _ in $(seq 30); do
+for _ in $(seq 60); do
   if (exec 3<>/dev/tcp/127.0.0.1/8443) 2>/dev/null; then break; fi
-  sleep 1
+  if [ -z "$tunnel" ] || ! kill -0 "$tunnel" 2>/dev/null; then
+    aws ssm start-session --region "$region" --target "$gateway" --document-name AWS-StartPortForwardingSessionToRemoteHost \
+      --parameters "host=$host,portNumber=443,localPortNumber=8443" > /dev/null &
+    tunnel=$!
+  fi
+  sleep 2
 done
 
 aws eks update-kubeconfig --name "$cluster" --region "$region" --alias staging > /dev/null

@@ -137,7 +137,7 @@ def test_secrets_are_handed_over_in_a_private_file_only(monkeypatch, tmp_path, c
 def test_only_staging_has_users_that_the_roles_manage():
     identity = (HERE / "aws" / "zone-c-identity" / "main.tf").read_text(encoding="utf-8")
     blocks = {name: block for name, block in re.findall(r'module "(\w+)" \{(.*?)\n\}', identity, re.DOTALL)}
-    assert {name for name, block in blocks.items() if "manages_users     = true" in block} == {"staging"}
+    assert {name for name, block in blocks.items() if f'session_user      = "{staging.PIPELINE_USER}"' in block} == {"staging"} and identity.count("session_user") == 1
 
 
 def test_the_names_the_company_repository_needs_are_the_ones_staging_gives():
@@ -189,7 +189,7 @@ def test_staging_needs_the_owners_approval_and_goes_off_after_a_failure():
 
 def test_the_company_gets_its_repository_and_key_only_when_staging_is_ready():
     commands = "\n".join(step.get("run", "") for step in steps())
-    order = ["variable STAGING off", "switch.py apply", "test tests", "check_staging_open.py", "repository.py publish", 'repository.py secret "$name"', "switch.py lock-down", "check_staging_closed.py", "variable STAGING on"]
+    order = ["variable STAGING off", "switch.py apply --only-free", "repository.py publish", "switch.py apply --variables", "test tests", "check_staging_open.py", 'repository.py secret "$name"', "switch.py lock-down", "check_staging_closed.py", "variable STAGING on"]
     assert [commands.index(part) for part in order] == sorted(commands.index(part) for part in order)
 
 
@@ -226,5 +226,38 @@ def test_a_first_build_starts_in_an_empty_account(monkeypatch):
     monkeypatch.setattr(switch, "init", lambda: None)
     monkeypatch.setattr(switch, "call", lambda *arguments, **options: pytest.fail("Staging was never named differently, so nothing is looked up"))
     monkeypatch.setattr(switch, "terraform", lambda arguments, what: done.append(arguments))
+    monkeypatch.setattr(switch, "refuse_what_is_charged", lambda plan: None)
     switch.apply("x.json")
-    assert len(done) == 2 and not any("-refresh-only" in arguments for arguments in done)
+    assert [arguments[0] for arguments in done] == ["plan", "apply", "apply"] and not any("-refresh-only" in arguments for arguments in done)
+
+
+def test_the_free_part_can_be_built_alone(monkeypatch, capsys):
+    done = []
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "build_free_part", lambda variables: done.append("free"))
+    monkeypatch.setattr(switch, "terraform", lambda arguments, what: done.append(what))
+    assert staging.main(["apply", "--only-free", "--variables", "x.json"]) == 0
+    assert done == ["free"] and "nothing charged by the hour was started" in capsys.readouterr().out
+
+
+def test_nothing_in_the_free_part_reads_a_value_of_the_hourly_part():
+    outputs = (HERE / "aws" / "modules" / "orvessapay" / "outputs.tf").read_text(encoding="utf-8")
+    hourly = "|".join(f"{kind}\\.{name}" for kind, name in switch.DECLARED.findall((HERE / "aws" / "modules" / "orvessapay" / "running.tf").read_text(encoding="utf-8")))
+    paid = {name for name, body in re.findall(r'output "(\w+)" \{(.*?)\n\}', outputs, re.DOTALL) if re.search(hourly, body)}
+    assert {"access", "cluster_name", "database"} <= paid and "document_store" not in paid
+    for folder in ("zone-c", "zone-c-staging"):
+        for path in (HERE / "aws" / folder).glob("*.tf"):
+            if path.name not in (switch.HOURLY, "outputs.tf"):
+                used = set(re.findall(r"module\.platform\.(\w+)", path.read_text(encoding="utf-8")))
+                assert not used & paid, f"{folder}/{path.name}: {used & paid}"
+
+
+def test_staging_uses_the_provider_versions_production_was_proven_with():
+    locks = [(HERE / "aws" / name / ".terraform.lock.hcl").read_text(encoding="utf-8") for name in ("zone-c", "zone-c-staging")]
+    assert locks[0] == locks[1]
+
+
+def test_a_measurement_never_ends_a_paid_session():
+    for name in ("How full the one worker node is", "Nothing stops a change that nobody else has seen"):
+        command = next(step["run"] for step in steps() if step.get("name") == name)
+        assert '|| echo "::warning::' in command

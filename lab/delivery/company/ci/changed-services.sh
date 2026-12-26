@@ -2,7 +2,11 @@
 set -euo pipefail
 
 base="$1"
-changed="$(git diff --name-only "$base" HEAD)"
+if git cat-file -e "$base^{commit}" 2>/dev/null; then
+  changed="$(git diff --name-only "$base" HEAD)"
+else
+  changed="$(git ls-files)"
+fi
 found=()
 for service in identity wallet-api kyc notifications; do
   if grep -q "^services/$service/" <<<"$changed"; then found+=("$service"); fi

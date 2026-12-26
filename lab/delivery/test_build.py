@@ -51,7 +51,7 @@ def workflow(folder, name):
 
 
 def actions(folder):
-    return [use for path in sorted((folder / ".github" / "workflows").glob("*.yml")) for use in re.findall(r"uses: (\S+)", path.read_text(encoding="utf-8"))]
+    return [use for path in sorted((folder / ".github" / "workflows").glob("*.yml")) for use in re.findall(r"uses: ([^.\s]\S*)", path.read_text(encoding="utf-8"))]
 
 
 def test_sc29_the_credentials_are_gone_from_the_files_and_still_in_the_history(repository, leak):
@@ -84,6 +84,12 @@ def test_sc61_actions_are_pinned_without_the_variant_and_third_party_ones_tagged
     assert actions(repository) and all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", use) for use in actions(repository))
     loose = {use for use in actions(tagged) if not re.search(r"@[0-9a-f]{40}$", use)}
     assert {use.partition("@")[0] for use in loose} == {"aws-actions/configure-aws-credentials"}
+
+
+@pytest.mark.skipif(not shutil.which("jq") or sys.platform == "win32", reason="The pipeline's scripts run on Linux with jq")
+def test_every_service_is_built_when_the_previous_state_is_unknown(repository):
+    found = subprocess.run(["bash", "ci/changed-services.sh", "0" * 40], cwd=repository, check=True, capture_output=True, text=True).stdout
+    assert len(json.loads(found)) == 9
 
 
 def packages(folder):
@@ -145,6 +151,18 @@ def test_only_changed_services_are_built(repository, tmp_path, changed, expected
     assert json.loads(found) == expected
 
 
+def test_nothing_reaches_staging_that_failed_the_tests_and_nobody_else_has_to_look(repository):
+    deploy = workflow(repository, "deploy-staging.yml")
+    assert deploy["jobs"]["tests"]["uses"] == "./.github/workflows/tests.yml" and "tests" in deploy["jobs"]["deploy"]["needs"]
+    assert "workflow_call" in workflow(repository, "tests.yml")["on"] and deploy["on"]["push"]["branches"] == ["main"]
+
+
+def test_an_image_tag_is_never_used_twice(repository):
+    for name in ("deploy-staging.yml", "preview.yml"):
+        tags = re.findall(r'ci/build-image\.sh "\$\w+" "([^"]+)"', (repository / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        assert tags and all("$GITHUB_RUN_ID" in tag and "$GITHUB_RUN_ATTEMPT" in tag for tag in tags)
+
+
 def test_only_the_workflows_named_here_hold_secrets(repository):
     holding = {path.name for path in (repository / ".github" / "workflows").glob("*.yml") if "secrets." in path.read_text(encoding="utf-8")}
     assert holding == {"preview.yml", "deploy-staging.yml"}
@@ -153,7 +171,7 @@ def test_only_the_workflows_named_here_hold_secrets(repository):
 def test_values_from_a_pull_request_never_become_part_of_a_script(repository):
     for path in (repository / ".github" / "workflows").glob("*.yml"):
         for job in workflow(repository, path.name)["jobs"].values():
-            assert all("${{" not in step.get("run", "") for step in job["steps"])
+            assert all("${{" not in step.get("run", "") for step in job.get("steps", []))
 
 
 def test_nothing_in_the_company_repository_speaks_of_the_lab(repository):

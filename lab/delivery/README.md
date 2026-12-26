@@ -7,7 +7,7 @@
 
 OrvessaPay's engineers keep their code in a private repository of the GitHub organisation `orvessa-group`. A private repository cannot be opened by a visitor, so everything in it comes from the files here: the platform's own [source](../applications/orvessapay/README.md), the company's files under [company](company/), and a [history](history.yaml) of sixteen commits between February and October 2026 by engineers of the [synthetic workforce](../population/README.md).
 
-**Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging does not exist in AWS yet.
+**Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. On 2026-12-27 GitHub also accepted the history with a real, since deleted, key in it. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging has not been switched on successfully.
 
 ## How a change reaches staging
 
@@ -15,7 +15,7 @@ OrvessaPay's engineers keep their code in a private repository of the GitHub org
 |---|---|---|
 | Pull request | [tests.yml](company/.github/workflows/tests.yml) | Tests of every service and both web applications, without any secret |
 | Pull request | [preview.yml](company/.github/workflows/preview.yml) | Builds a preview image of each changed service and pushes it to the registry |
-| Merge to `main` | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | Builds the changed services, pushes them to the registry and rolls them out one after the other |
+| Merge to `main` | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | Runs the tests again, builds the changed services, pushes them to the registry and rolls them out one after the other |
 
 The cluster's API accepts allowlisted addresses only, and GitHub's machines are not among them. [deploy.sh](company/ci/deploy.sh) therefore reaches it through a Session Manager tunnel over the gateway instance, so nothing is opened for the pipeline.
 
@@ -25,9 +25,12 @@ The cluster's API accepts allowlisted addresses only, and GitHub's machines are 
 |---|---|---|---|
 | SC-29 | `config/staging.env`, March to April 2026 | A database password and an AWS key were committed with the wallet API and removed 26 days later. They are still in the history | [Test](test_build.py) that the files are clean and the history is not |
 | SC-59 | [preview.yml](company/.github/workflows/preview.yml) | The preview runs for every pull request with `pull_request_target`, checks out the contributor's code and runs its scripts while the deployment keys are present. The reason given is a common one: the registry login is not available to forks | [Test](test_build.py) |
-| SC-60 | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | The pipeline signs in to AWS with stored keys that do not expire, although GitHub offers short-lived ones | [Test](test_build.py) |
+| SC-60 | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | The pipeline signs in to AWS with stored keys that do not expire, although GitHub offers short-lived ones. With SC-59, a pull request is enough to reach them, and [staging's README](../infrastructure/aws/zone-c-staging/README.md#seeded-conditions) says how far they lead | [Test](test_build.py) |
+| SC-98 | The private repository's settings | `main` has no protected branch and no required review. GitHub offers neither for private repositories on its free plan, so the fix costs the Team plan, listed at US$4 a user a month in December 2026 | `repository.py unprotected`, which every switch-on runs and which warns once the branch is protected |
 | SC-61 | Every workflow | A variant: actions of other publishers named by version tag. Whether it is present is decided by the sealed draw and is not stated before the reveal; both outcomes are tested | [Test](test_build.py) of both outcomes |
 | SC-63 | `web/common/package.json` | A variant: the web applications share an internal package whose name is not reserved, so anyone could register it publicly and wait for an installation that does not find the internal one. Without the variant the name belongs to the company's own scope, which is bound to its registry | [Test](test_build.py) of both outcomes |
+
+The catalogue's safety note for SC-63 speaks of a private package registry. This build needs none: the package always comes from its own folder, so the free name is real but an installation of a stranger's package cannot be shown here. The note stays as it is until the reveal, because the sealed draw's published hash covers it.
 
 The sealed draw is applied when staging is switched on. The assembler prints the same words whatever was drawn, and the repository is not looked at between a switch-on and the reveal; both are a discipline, not a control, since the owner could open it.
 
@@ -63,7 +66,7 @@ Tried on 2026-12-26 in a private repository of the organisation, because GitHub'
 | Does `pull_request_target` run, which GitHub blocks by default in public repositories since December 2026? | Yes. With the opt-out that `actions/checkout` demands, it ran the branch's code while a stored value was present |
 | Can a workflow get a short-lived identity? | Yes. Its subject carries the owner's and the repository's numbers. A `pull_request_target` run gets the subject of a pull request, so a cloud role that trusts pull requests would trust SC-59 as well: replacing the keys of SC-60 is not enough on its own |
 
-Protected branches, environment secrets and required reviewers are not part of the free plan for private repositories.
+Protected branches, environment secrets and required reviewers are not part of the free plan for private repositories, which is SC-98.
 
 ## Assemble it
 

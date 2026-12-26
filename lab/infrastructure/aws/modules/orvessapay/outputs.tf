@@ -2,6 +2,7 @@ output "network" {
   description = "What another network needs to be connected to the worker nodes."
   value = {
     id           = aws_vpc.this.id
+    range        = aws_vpc.this.cidr_block
     zones        = local.zones
     node_routes  = aws_route_table.this["nodes"].id
     node_subnets = { for key, subnet in local.subnets : key => subnet.cidr if subnet.table == "nodes" }
@@ -71,9 +72,13 @@ output "sizes" {
 output "access" {
   description = "What a tunnel through the gateway instance to the cluster's API needs."
   value = {
-    cluster_group  = aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
-    gateway_group  = aws_security_group.egress.id
-    gateway_name   = aws_instance.egress.tags["Name"]
-    document_store = aws_s3_bucket.kyc["documents"].arn
+    cluster_group = aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+    gateway_group = aws_security_group.egress.id
+    gateway_name  = aws_instance.egress.tags["Name"]
   }
+}
+
+output "document_store" {
+  description = "Bucket for identity documents, on its own because what needs it is built before anything charged by the hour."
+  value       = aws_s3_bucket.kyc["documents"].arn
 }

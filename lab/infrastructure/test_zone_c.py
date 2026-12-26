@@ -70,6 +70,8 @@ def test_an_unusable_allowlist_is_refused_without_repeating_it(value):
 
 def test_terraforms_output_is_shown_without_addresses_and_account_numbers():
     shown = switch.redact('creating rule for ["8.8.8.8/32"] in arn:aws:iam::123456789012:role/x, port 443, 10.50.16.0/20')
+    key = "AK" + "IA" + "EXAMPLEEXAM" + "PL7Q2"
+    assert switch.redact(f"aws_iam_access_key.x: Refreshing state... [id={key}]") == "aws_iam_access_key.x: Refreshing state... [id=KEY-L7Q2]"
     assert "8.8.8.8" not in shown and "123456789012" not in shown and "10.50.16.0/20" in shown and "443" in shown
 
 
@@ -85,6 +87,7 @@ def runs(monkeypatch):
 
         monkeypatch.setattr(switch, "init", lambda: None)
         monkeypatch.setattr(switch, "terraform", terraform)
+        monkeypatch.setattr(switch, "refuse_what_is_charged", lambda plan: None)
         return done
 
     return prepare
@@ -99,7 +102,8 @@ def test_renames_are_recorded_only_while_old_names_remain(runs, monkeypatch, sta
     done = runs()
     monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: state)
     switch.apply("x.json")
-    assert ["-refresh-only" in arguments for arguments in done] == ([True] if renames else []) + [False, False]
+    assert ["-refresh-only" in arguments for arguments in done] == ([True] if renames else []) + [False, False, False]
+    assert [arguments[0] for arguments in done][-3:] == ["plan", "apply", "apply"]
 
 
 def test_a_state_that_cannot_be_read_stops_the_build_before_it_starts(runs, monkeypatch):
@@ -121,8 +125,28 @@ def test_nothing_is_charged_until_the_free_part_stands(runs, monkeypatch):
     assert paid and not paid & targets
 
 
+@pytest.mark.parametrize("kind,actions,refused", [("aws_eks_cluster", ["create"], True), ("aws_instance", ["delete", "create"], True), ("aws_eks_cluster", ["no-op"], False), ("aws_vpc", ["create"], False)])
+def test_the_free_part_is_refused_when_its_plan_holds_something_charged(monkeypatch, tmp_path, kind, actions, refused):
+    done = []
+    monkeypatch.setattr(switch, "HERE", tmp_path)
+    monkeypatch.setattr(switch, "free_resources", lambda: ["-target=aws_vpc.x"])
+    monkeypatch.setattr(switch, "terraform", lambda arguments, what: done.append(arguments[0]))
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: answer(out={"resource_changes": [{"address": f"{kind}.x", "type": kind, "change": {"actions": actions}}]}))
+    if refused:
+        with pytest.raises(switch.SwitchError, match=f"charged by the hour: {kind}.x"):
+            switch.build_free_part("x.json")
+    else:
+        switch.build_free_part("x.json")
+    assert done == (["plan"] if refused else ["plan", "apply"])
+
+
+def test_everything_the_switch_off_removes_is_known_as_charged():
+    declared = {kind for path in FILES for kind, _ in switch.DECLARED.findall(text_of(path)) if path.name == switch.HOURLY}
+    assert {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb"} == declared & switch.CHARGED
+
+
 def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
-    hourly = {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb", "aws_eip", "aws_nat_gateway"}
+    hourly = switch.CHARGED
     for path in FILES:
         if path.name != switch.HOURLY:
             assert not hourly & {kind for kind, _ in switch.DECLARED.findall(text_of(path))}, path.name
@@ -360,7 +384,7 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
     policy = role[role.index('data "aws_iam_policy_document" "off"'):role.index('resource "aws_iam_role_policy" "off"')]
     seeing, deleting = policy.split('sid = "DeleteWhatTheZoneIsChargedForByTheHour"')
     deleting, keys = deleting.split('dynamic "statement"')
-    assert re.findall(r'"(iam:\w+)"', policy) == ["iam:DeleteAccessKey", "iam:ListAccessKeys"] and "resources = local.users" in keys and "var.manages_users" in keys
+    assert re.findall(r'"(iam:\w+)"', policy) == ["iam:DeleteAccessKey", "iam:ListAccessKeys"] and "${local.iam}:user/${statement.value}" in keys and "var.session_user" in keys
     assert all(re.search(r":(Describe|List)", action) for action in re.findall(r'"(\w+:\w+)"', seeing))
     assert all(re.search(r":(Delete|Release|Terminate)", action) for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting) if not action.startswith("aws:"))
     assert 'variable = "aws:ResourceTag/lab-switch"' in deleting and "values   = [var.zone]" in deleting
@@ -539,3 +563,10 @@ def test_off_waits_only_for_a_build_that_is_running(monkeypatch, clock, status, 
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/name")
     monkeypatch.setattr(switch, "call", github)
     assert switch.main(["wait", "off"]) == 0 and (clock["t"] > 0) == waits
+
+
+def test_the_shared_modules_know_nothing_of_one_environment():
+    for folder in ("orvessapay", "log-archive"):
+        for path in (HERE / "aws" / "modules" / folder).glob("*.tf*"):
+            found = re.search(r"\b10\.\d+\.\d+\.\d+/\d+|\bprod(uction)?\b|\bstaging\b|zone-c", text_of(path).replace('service_ipv4_cidr = "10.96.0.0/16"', ""))
+            assert not found, f"{path.name}: {found[0]}"

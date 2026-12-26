@@ -4,7 +4,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   iam   = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
-  users = var.manages_users ? ["${local.iam}:user/${var.resource_prefix}-*"] : []
+  users = var.session_user == null ? [] : ["${local.iam}:user/${var.resource_prefix}-*"]
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -24,7 +24,7 @@ resource "aws_iam_role" "this" {
   for_each = var.trusted_role_arns
 
   name                 = "lab-${var.zone}-${each.key}"
-  description          = each.key == "build" ? "Builds ${var.zone} in this account" : "Deletes what ${var.zone} is charged for by the hour, and nothing else"
+  description          = each.key == "build" ? "Builds ${var.zone} in this account" : "Deletes what ${var.zone} is charged for by the hour${var.session_user == null ? "" : " and the keys of ${var.session_user}"}, and nothing else"
   assume_role_policy   = data.aws_iam_policy_document.trust[each.key].json
   max_session_duration = 3600
 }
@@ -106,12 +106,12 @@ data "aws_iam_policy_document" "off" {
   }
 
   dynamic "statement" {
-    for_each = var.manages_users ? ["keys"] : []
+    for_each = var.session_user == null ? [] : [var.session_user]
 
     content {
       sid       = "DeleteThePipelinesKeys"
       actions   = ["iam:DeleteAccessKey", "iam:ListAccessKeys"]
-      resources = local.users
+      resources = ["${local.iam}:user/${statement.value}"]
     }
   }
 }

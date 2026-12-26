@@ -130,6 +130,11 @@ run "sizes_and_the_switch_off_tag_are_the_approved_ones" {
   command = apply
 
   assert {
+    condition     = module.platform.network.range == "10.50.0.0/16"
+    error_message = "Production keeps the network it was built with."
+  }
+
+  assert {
     condition     = module.platform.sizes == { nodes = "2 x t3.large", database = "db.t4g.micro", gateway = "t4g.nano" }
     error_message = "Two t3.large nodes, one db.t4g.micro and one t4g.nano gateway were approved."
   }
