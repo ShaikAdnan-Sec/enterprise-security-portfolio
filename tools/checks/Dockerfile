@@ -36,7 +36,7 @@ RUN set -eu; cd /tmp; \
     rm -rf /tmp/*
 
 RUN python3 -m venv /opt/python && python3 -m venv /opt/checkov \
-    && /opt/python/bin/pip install --no-cache-dir "boto3==1.45.1" "pytest==9.2.0" "PyYAML==6.0.5" "zensical==0.1.7" \
+    && /opt/python/bin/pip install --no-cache-dir "boto3==1.45.1" "cryptography==51.0.1" "pytest==9.2.0" "PyYAML==6.0.5" "zensical==0.1.7" \
     && /opt/checkov/bin/pip install --no-cache-dir "checkov==${CHECKOV_VERSION}" \
     && ln -s /opt/checkov/bin/checkov /usr/local/bin/checkov
 

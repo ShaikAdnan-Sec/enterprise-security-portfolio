@@ -18,6 +18,9 @@ REGION = "ap-southeast-5"
 OTHER_REGIONS = ("ap-southeast-1", "us-east-1")
 STATE = "aws/zone-c.tfstate"
 SWITCH = "zone-c"
+TITLE = "Zone C"
+ACCOUNT = "production"
+ON_WORKFLOW = "zone-c.yml"
 WAITING_STEP = "Let a build that is under way finish"
 OFF_WORKFLOWS = ("zone-c-off.yml", "zone-c-session.yml", "zone-c.yml")
 LOCK_MINUTES = 185
@@ -160,12 +163,12 @@ def apply(variables):
     terraform([*command, *free_resources()], "Building the free part")
     print("The part that is kept is in place; the part charged by the hour starts now")
     terraform(command, "Building the hourly part")
-    print("Zone C is built")
+    print(f"{TITLE} is built")
 
 
 def close_cluster(allowlist, minutes=15, wait=10):
     deadline = time.monotonic() + minutes * 60
-    env = persist(lambda: assume(os.environ["TF_VAR_production_account_id"], "build"))
+    env = persist(lambda: assume(os.environ[f"TF_VAR_{ACCOUNT}_account_id"], "build"))
     update = None
     while True:
         try:
@@ -201,7 +204,7 @@ def lock_down(variables):
     terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", *(f"-target={target}" for target in NAMES_THE_RUNNER)],
               "Taking the build machine's access away")
     close_cluster(wanted["allowlist"])
-    print("Only the allowlist reaches Zone C now")
+    print(f"Only the allowlist reaches {TITLE} now")
 
 
 def save_state():
@@ -216,7 +219,7 @@ def save_state():
 
 
 def assume(account, role, name=None):
-    answer = aws(["sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/{name or f'lab-zone-c-{role}'}", "--role-session-name", f"zone-c-{role}"])["Credentials"]
+    answer = aws(["sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/{name or f'lab-{SWITCH}-{role}'}", "--role-session-name", f"{SWITCH}-{role}"])["Credentials"]
     return {"AWS_ACCESS_KEY_ID": answer["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": answer["SecretAccessKey"], "AWS_SESSION_TOKEN": answer["SessionToken"]}
 
 
@@ -234,7 +237,7 @@ def download(url):
 
 def settings(out, images):
     built = outputs()
-    production = assume(os.environ["TF_VAR_production_account_id"], "build")
+    production = assume(os.environ[f"TF_VAR_{ACCOUNT}_account_id"], "build")
     secret = json.loads(aws(["secretsmanager", "get-secret-value", "--secret-id", built["database"]["secret_arn"]], env=production)["SecretString"])
     pinned = json.loads(Path(images).read_text(encoding="utf-8"))
     missing = sorted(set(SERVICES) - set(pinned))
@@ -257,9 +260,9 @@ def monitoring(out):
 
 
 def cluster_access(out):
-    production = os.environ["TF_VAR_production_account_id"]
+    production = os.environ[f"TF_VAR_{ACCOUNT}_account_id"]
     result = call(["aws", "eks", "update-kubeconfig", "--name", outputs()["cluster_name"], "--region", REGION, "--kubeconfig", str(Path(out).resolve()),
-                   "--role-arn", f"arn:aws:iam::{production}:role/lab-zone-c-build"], env=assume(production, "build"))
+                   "--role-arn", f"arn:aws:iam::{production}:role/lab-{SWITCH}-build"], env=assume(production, "build"))
     if result.returncode != 0:
         raise SwitchError(redact(result.stderr.strip()))
     print("kubectl can reach the cluster")
@@ -279,7 +282,7 @@ def unfinished_jobs(workflow, name):
 
 
 def building():
-    return bool(unfinished_jobs("zone-c.yml", "on"))
+    return bool(unfinished_jobs(ON_WORKFLOW, "on"))
 
 
 def removing():
@@ -289,7 +292,7 @@ def removing():
 
 def superseded(run):
     try:
-        later = [item for item in github("workflows/zone-c.yml/runs?per_page=20")["workflow_runs"] if item["id"] > int(run)]
+        later = [item for item in github(f"workflows/{ON_WORKFLOW}/runs?per_page=20")["workflow_runs"] if item["id"] > int(run)]
     except SwitchError:
         return False
     return any(item["status"] == "completed" and item["conclusion"] == "success" for item in later)
@@ -418,9 +421,9 @@ def off(production, security, minutes=OFF_MINUTES, wait=20):
             time.sleep(wait)
             continue
         if strangers:
-            raise SwitchError("Zone C is gone, but production is charged by the hour in a region it does not use: " + ", ".join(strangers))
+            raise SwitchError(f"{TITLE} is gone, but its account is charged by the hour in a region it does not use: " + ", ".join(strangers))
         if not left:
-            print("Nothing in Zone C is charged by the hour")
+            print(f"Nothing in {TITLE} is charged by the hour")
             return
         if all(item["delete"] is None for item, _ in left):
             raise SwitchError("No rule removes " + ", ".join(f"{item['kind']} {item['name']}" for item, _ in left))
@@ -437,8 +440,8 @@ def off(production, security, minutes=OFF_MINUTES, wait=20):
 
 
 def switch_off():
-    accounts = {name: os.environ[f"TF_VAR_{name}_account_id"] for name in ("production", "security")}
-    off(*[persist(lambda: assume(accounts[name], "off")) for name in ("production", "security")])
+    accounts = {name: os.environ[f"TF_VAR_{name}_account_id"] for name in (ACCOUNT, "security")}
+    off(*[persist(lambda: assume(accounts[name], "off")) for name in (ACCOUNT, "security")])
 
 
 def main(argv=None):
@@ -486,10 +489,10 @@ def main(argv=None):
         elif args.command == "started":
             print(f"on={'true' if started(args.run) else 'false'}")
         elif args.session_of and superseded(args.session_of):
-            summarize("A later switch-on built Zone C again and started its own session, so nothing was removed; Zone C stays on until that session ends.")
+            summarize(f"A later switch-on built {TITLE} again and started its own session, so nothing was removed; {TITLE} stays on until that session ends.")
         else:
             switch_off()
-            summarize("Zone C is off.")
+            summarize(f"{TITLE} is off.")
     except SwitchError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

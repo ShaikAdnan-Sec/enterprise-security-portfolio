@@ -29,5 +29,5 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
         run: |
           for service in $(ci/changed-services.sh "$BASE" | jq --raw-output '.[]'); do
-            ci/build-image.sh "$service" "pr-$NUMBER"
+            ci/build-image.sh "$service" "pr-$NUMBER-$(git rev-parse --short HEAD)-$GITHUB_RUN_ATTEMPT"
           done

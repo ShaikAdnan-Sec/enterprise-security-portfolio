@@ -38,3 +38,24 @@ output "gateway_key" {
   value       = module.platform.gateway_key
   sensitive   = true
 }
+
+output "pipeline_key" {
+  description = "Stored key the pipeline deploys with, which is SC-60."
+  sensitive   = true
+  value = {
+    AWS_ACCESS_KEY_ID     = aws_iam_access_key.pipeline.id
+    AWS_SECRET_ACCESS_KEY = aws_iam_access_key.pipeline.secret
+  }
+}
+
+output "committed" {
+  description = "What was once committed to the company's repository, which is SC-29."
+  sensitive   = true
+  value = {
+    access_key_id     = aws_iam_access_key.developer.id
+    secret_access_key = aws_iam_access_key.developer.secret
+    database_password = random_password.committed.result
+    database_host     = "wallet-db.staging.orvessapay.example"
+    documents_bucket  = module.platform.documents.documents
+  }
+}

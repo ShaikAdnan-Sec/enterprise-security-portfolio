@@ -4,8 +4,8 @@ data "aws_partition" "current" {}
 
 locals {
   zone_d_state  = "azure/zone-d.tfstate"
-  zone_c_state  = "aws/zone-c.tfstate"
-  sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate", "aws/zone-c-staging.tfstate", local.zone_c_state]
+  zone_c_states = ["aws/zone-c.tfstate", "aws/zone-c-staging.tfstate"]
+  sealed_states = concat([local.zone_d_state, "azure/europe-identity.tfstate"], local.zone_c_states)
 
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "orvessa-lab-tfstate-${local.account_id}"
@@ -402,7 +402,7 @@ data "aws_iam_policy_document" "zone_c_accounts" {
   statement {
     sid       = "ActInTheZoneAccounts"
     actions   = ["sts:AssumeRole"]
-    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-zone-c-${each.key}"]
+    resources = [for zone in ["zone-c", "zone-c-staging"] : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
 
     condition {
       test     = "StringEquals"
@@ -429,20 +429,20 @@ data "aws_iam_policy_document" "zone_c_state" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["${local.zone_c_state}*"]
+      values   = [for name in local.zone_c_states : "${name}*"]
     }
   }
 
   statement {
     sid       = "KeepZoneCState"
     actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${aws_s3_bucket.state.arn}/${local.zone_c_state}"]
+    resources = [for name in local.zone_c_states : "${aws_s3_bucket.state.arn}/${name}"]
   }
 
   statement {
     sid       = "LockZoneCState"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.state.arn}/${local.zone_c_state}.tflock"]
+    resources = [for name in local.zone_c_states : "${aws_s3_bucket.state.arn}/${name}.tflock"]
   }
 
   statement {

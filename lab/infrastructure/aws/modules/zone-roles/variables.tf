@@ -15,3 +15,9 @@ variable "trusted_role_arns" {
     off   = string
   })
 }
+
+variable "manages_users" {
+  description = "Whether the zone has users with keys of its own, which the build role manages and whose keys the off role deletes."
+  type        = bool
+  default     = false
+}

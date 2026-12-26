@@ -11,7 +11,7 @@ data "aws_iam_role" "github" {
 
 locals {
   account_ids   = { for account in data.aws_organizations_organization.current.accounts : trimprefix(account.name, "orvessa-") => account.id }
-  administrator = { for name in ["zone-c-prod", "security"] : name => "arn:aws:iam::${local.account_ids[name]}:role/OrganizationAccountAccessRole" }
+  administrator = { for name in ["zone-c-prod", "zone-c-staging", "security"] : name => "arn:aws:iam::${local.account_ids[name]}:role/OrganizationAccountAccessRole" }
   trusted       = { for key, role in data.aws_iam_role.github : key => role.arn }
 }
 
@@ -36,5 +36,30 @@ module "security" {
 
   zone              = "zone-c"
   resource_prefix   = "orvessa-monitoring"
+  trusted_role_arns = local.trusted
+}
+
+module "staging" {
+  source = "../modules/zone-roles"
+
+  providers = {
+    aws = aws.staging
+  }
+
+  zone              = "zone-c-staging"
+  resource_prefix   = "orvessapay"
+  manages_users     = true
+  trusted_role_arns = local.trusted
+}
+
+module "security_staging" {
+  source = "../modules/zone-roles"
+
+  providers = {
+    aws = aws.security
+  }
+
+  zone              = "zone-c-staging"
+  resource_prefix   = "orvessa-staging"
   trusted_role_arns = local.trusted
 }

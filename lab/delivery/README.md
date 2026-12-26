@@ -3,11 +3,11 @@
 !!! abstract "What this demonstrates"
     - **Skills:** GitHub Actions pipeline design and its attack paths, supply-chain threat modelling, reproducible Git history, credentials in history, testing a weakness so that it cannot vanish by accident
     - **Standards:** MITRE ATT&CK T1195.001, T1195.002 and T1552.001, OWASP Top 10 CI/CD Security Risks (CICD-SEC-3, CICD-SEC-4 and CICD-SEC-6)
-    - **Evidence:** [assembler](build.py), [history](history.yaml), the company's [workflows](company/.github/workflows/) and [scripts](company/ci/), [tests](test_build.py)
+    - **Evidence:** [assembler](build.py), [history](history.yaml), [the App's tool](repository.py), the company's [workflows](company/.github/workflows/) and [scripts](company/ci/), [tests](test_build.py)
 
 OrvessaPay's engineers keep their code in a private repository of the GitHub organisation `orvessa-group`. A private repository cannot be opened by a visitor, so everything in it comes from the files here: the platform's own [source](../applications/orvessapay/README.md), the company's files under [company](company/), and a [history](history.yaml) of fifteen commits between February and October 2026 by engineers of the [synthetic workforce](../population/README.md).
 
-**Status:** the repository is assembled and tested here, and what GitHub's free plan allows a private repository was tried in one. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging does not exist in AWS yet.
+**Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging does not exist in AWS yet.
 
 ## How a change reaches staging
 
@@ -39,6 +39,18 @@ SC-63, an internal package name that is not reserved, is a variant that can be d
 | The company's files do not speak of the lab | The assembler stops at any scenario ID or lab wording, and leaves out the platform's tests that hold a weakness in place |
 | Nothing can be charged | The organisation has no payment method, and its spending limits are zero |
 
+## Who may write it
+
+The lab's automation writes the private repository as a GitHub App, `orvessa-lab-delivery`. It is not a person, its sign-ins end after an hour, and [repository.py](repository.py) asks for only the permissions of the task at hand.
+
+| Limit | Shown on 2026-12-26 by `repository.py limits` |
+|---|---|
+| One repository | It lists `orvessa-group/orvessapay` and nothing else |
+| Four permissions | Contents, workflows, secrets and variables of that repository |
+| Nothing else | It was refused the organisation's other private repository, the organisation's secrets, the repository's deploy keys and the organisation's Apps |
+
+Its private key is kept encrypted in the security account. It is not in the staging account, because staging is attacked in later exercises and whoever takes it over would get the key as well.
+
 ## What the free plan allows
 
 Tried on 2026-12-26 in a private repository of the organisation, because GitHub's documentation leaves it open.
@@ -65,6 +77,8 @@ python -m pytest lab/delivery
 
 | Decision | Reason |
 |---|---|
+| A GitHub App with a stored key, not a personal token | A token would act as the owner. GitHub also lets an App trust a workflow without any key, since 2026-12-18 as a preview and only for workflows of the App's own organisation; the lab's workflows live elsewhere |
+| The App's key is stored in AWS Systems Manager, not in AWS KMS | A key in KMS can sign and never be read, for US$1 a month. The App can change one private repository of made-up code, so the free store is enough |
 | The repository is assembled from files here | A reader can check what the private repository holds, and it can be built again after an exercise has changed it |
 | The workflows carry the reason a real team would give for each shortcut | A weakness that nobody would defend teaches nothing about finding and fixing one |
 | The platform's Kubernetes files, simulators and end-to-end tests stay out | The platform team owns the cluster in this story, and the simulators belong to the lab |

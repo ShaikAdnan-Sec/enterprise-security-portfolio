@@ -67,3 +67,13 @@ output "sizes" {
     gateway  = aws_instance.egress.instance_type
   }
 }
+
+output "access" {
+  description = "What a tunnel through the gateway instance to the cluster's API needs."
+  value = {
+    cluster_group  = aws_eks_cluster.this.vpc_config[0].cluster_security_group_id
+    gateway_group  = aws_security_group.egress.id
+    gateway_name   = aws_instance.egress.tags["Name"]
+    document_store = aws_s3_bucket.kyc["documents"].arn
+  }
+}

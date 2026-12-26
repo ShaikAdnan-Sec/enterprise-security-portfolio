@@ -654,7 +654,7 @@ def test_the_pipeline_cannot_hand_out_owner():
 
 def test_the_plan_role_is_denied_the_states_that_hold_the_draw_and_passwords():
     bootstrap = (HERE / "aws" / "bootstrap" / "main.tf").read_text(encoding="utf-8")
-    assert 'zone_d_state  = "azure/zone-d.tfstate"' in bootstrap and re.search(r'sealed_states = \[local\.zone_d_state, "azure/europe-identity\.tfstate"', bootstrap)
+    assert 'zone_d_state  = "azure/zone-d.tfstate"' in bootstrap and re.search(r'sealed_states = concat\(\[local\.zone_d_state, "azure/europe-identity\.tfstate"', bootstrap)
     denied = bootstrap[bootstrap.index('"NeverReadSealedState"'):]
     denied = denied[:denied.index("}\n")]
     assert '"Deny"' in denied and '"s3:GetObject"' in denied and '"s3:GetObjectVersion"' in denied and "local.sealed_states" in denied

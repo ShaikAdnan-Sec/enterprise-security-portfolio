@@ -3,7 +3,8 @@ data "aws_partition" "current" {}
 data "aws_caller_identity" "current" {}
 
 locals {
-  iam = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
+  iam   = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
+  users = var.manages_users ? ["${local.iam}:user/${var.resource_prefix}-*"] : []
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -43,11 +44,11 @@ data "aws_iam_policy_document" "build" {
   statement {
     sid     = "ManageTheZonesOwnIdentities"
     actions = ["iam:*"]
-    resources = [
+    resources = concat([
       "${local.iam}:role/${var.resource_prefix}-*",
       "${local.iam}:policy/${var.resource_prefix}-*",
       "${local.iam}:instance-profile/${var.resource_prefix}-*",
-    ]
+    ], local.users)
   }
 
   statement {
@@ -101,6 +102,16 @@ data "aws_iam_policy_document" "off" {
       test     = "StringEquals"
       variable = "aws:ResourceTag/lab-switch"
       values   = [var.zone]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.manages_users ? ["keys"] : []
+
+    content {
+      sid       = "DeleteThePipelinesKeys"
+      actions   = ["iam:DeleteAccessKey", "iam:ListAccessKeys"]
+      resources = local.users
     }
   }
 }

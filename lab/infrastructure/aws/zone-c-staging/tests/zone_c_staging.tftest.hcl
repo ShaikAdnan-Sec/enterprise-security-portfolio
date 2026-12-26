@@ -23,6 +23,14 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:iam::111111111111:role/orvessapay-mock" }
   }
 
+  mock_resource "aws_iam_user" {
+    defaults = { arn = "arn:aws:iam::111111111111:user/orvessapay-mock" }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::111111111111:policy/orvessapay-mock" }
+  }
+
   mock_resource "aws_s3_bucket" {
     defaults = { arn = "arn:aws:s3:::mock" }
   }
@@ -69,6 +77,8 @@ mock_provider "aws" {
 }
 
 mock_provider "tls" {}
+
+mock_provider "random" {}
 
 variables {
   staging_account_id  = "111111111111"
@@ -120,4 +130,60 @@ run "whole_ranges_are_refused" {
   }
 
   expect_failures = [var.allowlist]
+}
+
+run "sc29_the_committed_key_belongs_to_a_user_who_may_do_nothing" {
+  command = apply
+
+  assert {
+    condition     = aws_iam_access_key.developer.user == "orvessapay-wallet-dev" && aws_iam_user.developer.permissions_boundary == aws_iam_policy.outside_the_scenario.arn
+    error_message = "SC-29 needs a working key whose user is held back by the boundary."
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.outside_the_scenario.statement) == 1 && data.aws_iam_policy_document.outside_the_scenario.statement[0].effect == "Deny" && one(data.aws_iam_policy_document.outside_the_scenario.statement[0].actions) == "*"
+    error_message = "The boundary denies everything."
+  }
+}
+
+run "sc60_the_pipeline_has_a_key_that_does_not_expire" {
+  command = apply
+
+  assert {
+    condition     = aws_iam_access_key.pipeline.user == "orvessapay-ci" && nonsensitive(toset(keys(output.pipeline_key))) == toset(["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"])
+    error_message = "SC-60 needs a stored key for the pipeline."
+  }
+
+  assert {
+    condition     = one(aws_eks_access_policy_association.pipeline.access_scope).type == "namespace" && toset(one(aws_eks_access_policy_association.pipeline.access_scope).namespaces) == toset(["orvessapay"])
+    error_message = "The pipeline works in the platform's namespace only."
+  }
+
+  assert {
+    condition     = alltrue([for statement in data.aws_iam_policy_document.pipeline.statement : contains(["SignInToTheRegistry", "FindTheGatewayInstance"], statement.sid) || !contains(statement.resources, "*")])
+    error_message = "Only what AWS cannot limit to a resource is allowed on all of them."
+  }
+}
+
+run "the_pipeline_reaches_the_cluster_through_the_gateway_instance_only" {
+  command = apply
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.tunnel.cidr_ipv4 == null && aws_vpc_security_group_ingress_rule.tunnel.from_port == 443 && module.platform.access.gateway_name == "orvessapay-staging-egress"
+    error_message = "The cluster's API opens to the gateway instance's group, never to an address range."
+  }
+}
+
+run "images_do_not_pile_up" {
+  command = apply
+
+  assert {
+    condition     = length(aws_ecr_repository.service) == 9 && alltrue([for policy in aws_ecr_lifecycle_policy.service : jsondecode(policy.policy).rules[0].selection.countNumber == 1])
+    error_message = "Images are deleted a day after they were pushed."
+  }
+
+  assert {
+    condition     = alltrue([for repository in aws_ecr_repository.service : repository.image_tag_mutability == "IMMUTABLE"])
+    error_message = "Nobody replaces an image under a tag that is in use."
+  }
 }

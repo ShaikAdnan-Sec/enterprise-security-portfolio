@@ -1,0 +1,101 @@
+import base64
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import repository
+
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()).decode()
+TOKEN = "made-up-installation-token"
+OURS = "orvessa-group/orvessapay"
+
+
+def decoded(part):
+    return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+
+@pytest.fixture
+def github(monkeypatch):
+    seen = {"asked": [], "repositories": [OURS], "readable": set(), "variables": set()}
+
+    def ask(method, path, credential, body=None):
+        seen["asked"].append((method, path, credential, body))
+        if path == f"/repos/{OURS}/installation":
+            return 200, {"id": 7}
+        if path == "/app/installations/7/access_tokens":
+            return 201, {"token": TOKEN, "permissions": {**body["permissions"], "metadata": "read"}, "expires_at": "2026-12-26T16:00:00Z"}
+        if path == "/installation/repositories":
+            return 200, {"repositories": [{"full_name": name} for name in seen["repositories"]]}
+        if "/actions/variables" in path:
+            if method == "PATCH":
+                return (204 if path.rsplit("/", 1)[1] in seen["variables"] else 404), None
+            return 201, None
+        return (200 if path in seen["readable"] else 404), None
+
+    monkeypatch.setattr(repository, "ask", ask)
+    monkeypatch.setattr(repository, "private_key", lambda: KEY)
+    return seen
+
+
+def test_the_app_signs_in_with_a_short_lived_identity():
+    header, claims, signature = repository.identity(KEY, now=1000).split(".")
+    KEY.public_key().verify(decoded(signature), f"{header}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256())
+    assert json.loads(decoded(header))["alg"] == "RS256"
+    assert json.loads(decoded(claims)) == {"iat": 940, "exp": 1300, "iss": repository.APP}
+
+
+@pytest.mark.parametrize("arguments,permissions", [
+    (["variable", "STAGING", "on"], {"actions_variables": "write"}),
+    (["publish", "--folder", "."], {"contents": "write", "workflows": "write"}),
+    (["secret", "NAME"], {"secrets": "write"})])
+def test_each_task_asks_for_its_own_permissions_on_one_repository(github, monkeypatch, capsys, arguments, permissions):
+    calls = []
+    monkeypatch.setattr(repository.subprocess, "run", lambda command, **options: calls.append((command, options)) or subprocess.CompletedProcess(command, 0, "", ""))
+    monkeypatch.setattr(repository.sys, "stdin", type("Input", (), {"read": staticmethod(lambda: "hidden-value\n")}))
+    assert repository.main(arguments) == 0
+    body = next(body for _, path, _, body in github["asked"] if path.endswith("/access_tokens"))
+    assert body == {"repositories": ["orvessapay"], "permissions": permissions}
+    shown = capsys.readouterr()
+    assert TOKEN not in shown.out + shown.err and "hidden-value" not in shown.out + shown.err
+    for command, options in calls:
+        assert TOKEN not in " ".join(command) and "hidden-value" not in " ".join(command)
+    if arguments[0] == "secret":
+        assert calls[0][1]["input"] == "hidden-value"
+
+
+def test_a_setting_is_changed_or_created(github, capsys):
+    github["variables"].add("STAGING")
+    assert repository.main(["variable", "STAGING", "on"]) == 0 and repository.main(["variable", "OTHER", "x"]) == 0
+    assert [method for method, path, _, _ in github["asked"] if "/actions/variables" in path] == ["PATCH", "PATCH", "POST"]
+
+
+def test_the_limits_hold(github, capsys):
+    assert repository.main(["limits", "--not", "orvessa-group/other"]) == 0
+    assert "reaches one repository" in capsys.readouterr().out
+    assert any(path == "/repos/orvessa-group/other" for _, path, _, _ in github["asked"])
+
+
+@pytest.mark.parametrize("change", ["repository", "secrets", "other"])
+def test_an_app_that_reaches_more_is_reported(github, capsys, change):
+    if change == "repository":
+        github["repositories"].append("orvessa-group/other")
+    else:
+        github["readable"].add("/orgs/orvessa-group/actions/secrets" if change == "secrets" else "/repos/orvessa-group/other")
+    assert repository.main(["limits", "--not", "orvessa-group/other"]) == 1
+
+
+def test_the_key_is_read_from_aws_and_a_refusal_shows_nothing_of_it(monkeypatch, capsys):
+    monkeypatch.setattr(repository.subprocess, "run", lambda command, **options: subprocess.CompletedProcess(command, 0, PEM.replace("\n", "\r\n"), ""))
+    assert repository.private_key().private_numbers() == KEY.private_numbers()
+    monkeypatch.setattr(repository.subprocess, "run", lambda command, **options: subprocess.CompletedProcess(command, 254, PEM, "AccessDenied"))
+    assert repository.main(["variable", "STAGING", "on"]) == 1
+    said = capsys.readouterr()
+    assert "PRIVATE KEY" not in said.out + said.err and "could not be read" in said.err

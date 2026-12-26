@@ -164,6 +164,30 @@
                     "check_ids": [
                         "CKV_AWS_356"
                     ]
+                },
+                {
+                    "resource": "module.security_staging.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.security_staging.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.staging.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.staging.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
                 }
             ]
         },
@@ -175,6 +199,89 @@
                     "check_ids": [
                         "CKV2_AWS_57",
                         "CKV_AWS_149"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c-staging/pipeline.tf",
+            "findings": [
+                {
+                    "resource": "aws_ecr_repository.service[\"back-office\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"identity\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"kyc\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"ledger\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"merchant-api\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"merchant-dashboard\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"notifications\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"promotions\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_ecr_repository.service[\"wallet-api\"]",
+                    "check_ids": [
+                        "CKV_AWS_136"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user.developer",
+                    "check_ids": [
+                        "CKV_AWS_273"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user.pipeline",
+                    "check_ids": [
+                        "CKV_AWS_273"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user_policy.developer",
+                    "check_ids": [
+                        "CKV_AWS_40"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user_policy.pipeline",
+                    "check_ids": [
+                        "CKV_AWS_40"
                     ]
                 }
             ]

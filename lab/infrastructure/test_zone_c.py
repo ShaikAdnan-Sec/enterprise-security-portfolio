@@ -340,6 +340,8 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
     role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
     policy = role[role.index('data "aws_iam_policy_document" "off"'):role.index('resource "aws_iam_role_policy" "off"')]
     seeing, deleting = policy.split('sid = "DeleteWhatTheZoneIsChargedForByTheHour"')
+    deleting, keys = deleting.split('dynamic "statement"')
+    assert re.findall(r'"(iam:\w+)"', policy) == ["iam:DeleteAccessKey", "iam:ListAccessKeys"] and "resources = local.users" in keys and "var.manages_users" in keys
     assert all(re.search(r":(Describe|List)", action) for action in re.findall(r'"(\w+:\w+)"', seeing))
     assert all(re.search(r":(Delete|Release|Terminate)", action) for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting) if not action.startswith("aws:"))
     assert 'variable = "aws:ResourceTag/lab-switch"' in deleting and "values   = [var.zone]" in deleting
@@ -355,17 +357,18 @@ def test_the_build_role_manages_only_the_zones_own_identities():
     assert all("${var.resource_prefix}-*" in line for line in managed.splitlines() if "local.iam" in line and "aws-service-role" not in line)
     assert "AdministratorAccess" not in role and "PowerUserAccess" in role
     prefixes = re.findall(r'resource_prefix\s+= "([\w-]+)"', text_of(HERE / "aws" / "zone-c-identity" / "main.tf"))
-    assert prefixes == ["orvessapay", "orvessa-monitoring"] and not any(prefix.startswith("lab") for prefix in prefixes)
+    assert prefixes == ["orvessapay", "orvessa-monitoring", "orvessapay", "orvessa-staging"] and not any(prefix.startswith("lab") for prefix in prefixes)
     names = [name for path in FILES for name in re.findall(r'resource "aws_iam_(?:role|instance_profile)" "\w+" \{\n(?:.*\n)*?\s+name\s+= "([^"]+)"', text_of(path))]
     assert len(names) == 6 and all(name.startswith(("orvessapay-", "orvessa-monitoring-")) for name in names)
 
 
 def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
     bootstrap = text_of(HERE / "aws" / "bootstrap" / "main.tf")
-    assert 'zone_c_state  = "aws/zone-c.tfstate"' in bootstrap and "local.zone_c_state]" in bootstrap
+    states = json.loads(re.search(r"zone_c_states = (\[.+\])", bootstrap)[1])
+    assert "local.zone_c_states)" in re.search(r"sealed_states = .+", bootstrap)[0]
     assert f'key = "{switch.STATE}"' in text_of(ZONE_C / "versions.tf")
     staging = re.search(r'key = "([^"]+)"', text_of(HERE / "aws" / "zone-c-staging" / "versions.tf"))[1]
-    assert staging != switch.STATE and f'"{staging}"' in re.search(r"sealed_states = \[.+\]", bootstrap)[0]
+    assert states == [switch.STATE, staging] and staging != switch.STATE
 
 
 def test_staging_differs_from_production_only_in_its_settings():

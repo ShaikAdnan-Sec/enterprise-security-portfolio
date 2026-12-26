@@ -78,6 +78,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription, and the right to grant three data roles to service principals on the Orvessa Europe platform group | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
 | Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `zone-c-apply`, which the apply role does not trust |
 | Zone C switch-off | `lab-github-zone-c-off`: `lab-zone-c-off` in the zone's two accounts, which reads what runs and deletes what carries the zone's tag | — | Only jobs in `aws-off`, which has no reviewer |
+| Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the pipeline's users, and the off role may delete their keys. Written, not applied yet | — | The same two environments as Zone C |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
@@ -174,6 +175,8 @@ The [Checkov baseline](https://github.com/ShaikAdnan-Sec/enterprise-security-por
 | `aws_instance.egress`, `aws_instance.siem` | CKV_AWS_88, CKV_AWS_126 | Without a NAT gateway each needs a public address for its own way out. The gateway instance accepts nothing from the internet, the monitoring server only HTTPS from the allowlist; five-minute metrics suffice |
 | `aws_ssm_parameter.siem`, `aws_vpc.security` | CKV_AWS_337, CKV2_AWS_11 | The AWS managed key encrypts the settings of the monitoring server, which one role reads; its network holds that one server, whose own traffic is in the production flow logs where it matters |
 | `aws_autoscaling_attachment.gateway`, `aws_availability_zones.available` | CKV2_AWS_15, CKV_AWS_394 | EKS replaces unhealthy nodes itself; the region has three zones and no optional ones |
+| `aws_iam_user.pipeline`, `aws_iam_user.developer` and their policies | CKV_AWS_273, CKV_AWS_40 | SC-60 and SC-29: a pipeline and a developer with keys of their own |
+| `aws_ecr_repository.service` | CKV_AWS_136 | Encrypted with a key AWS manages; the images live for a day |
 | `aws_iam_policy_document.build`, `aws_iam_policy_document.off` | CKV_AWS_356 | Reading identities and seeing what runs have no narrower resource; every deletion is limited by tag |
 
 Seeded weaknesses in the zone stacks are accepted the same way, each with its scenario ID, so the scanner output stays a true list of the unintended.

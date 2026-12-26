@@ -56,7 +56,7 @@ jobs:
       - id: build
         env:
           SERVICE: ${{ matrix.service }}
-        run: ci/build-image.sh "$SERVICE" "$GITHUB_SHA"
+        run: ci/build-image.sh "$SERVICE" "$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
       - env:
           SERVICE: ${{ matrix.service }}
           IMAGE: ${{ steps.build.outputs.image }}
