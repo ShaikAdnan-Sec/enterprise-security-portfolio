@@ -178,7 +178,8 @@ def refuse_what_is_charged(plan):
     if result.returncode != 0:
         raise SwitchError("The plan of the free part could not be read")
     changes = json.loads(result.stdout).get("resource_changes", [])
-    charged = sorted({change["address"] for change in changes if change["type"] in CHARGED and "create" in change["change"]["actions"]})
+    paid = lambda change: change["type"] in CHARGED or (change["type"] == "aws_vpc_endpoint" and (change["change"].get("after") or {}).get("vpc_endpoint_type") != "Gateway")
+    charged = sorted({change["address"] for change in changes if "create" in change["change"]["actions"] and paid(change)})
     if charged:
         raise SwitchError("The free part would build what is charged by the hour: " + ", ".join(charged))
 
@@ -272,8 +273,11 @@ def outputs():
 
 
 def download(url):
-    with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read().decode("utf-8")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response:
+            return response.read().decode("utf-8")
+    except OSError as error:
+        raise SwitchError(f"The certificate of the database could not be fetched: {type(error).__name__}") from None
 
 
 def settings(out, images):
@@ -286,7 +290,7 @@ def settings(out, images):
         raise SwitchError("Every image must be pinned by digest" + (f"; missing: {', '.join(missing)}" if missing else ""))
     private_file(out, {
         "database_host": built["database"]["host"], "database_master": built["database"]["master"], "database_password": secret["password"],
-        "database_authority": download(DATABASE_AUTHORITY), "authority": built["authority"],
+        "database_authority": persist(lambda: download(DATABASE_AUTHORITY)), "authority": built["authority"],
         "certificate": {"tls.crt": built["gateway_certificate"], "tls.key": built["gateway_key"]},
         "documents": {"KYC_BUCKET": built["documents"]["documents"], "EXPORT_BUCKET": built["documents"]["exports"], "AWS_DEFAULT_REGION": REGION},
         "images": {f"orvessapay-{name}:latest": image for name, image in pinned.items()},

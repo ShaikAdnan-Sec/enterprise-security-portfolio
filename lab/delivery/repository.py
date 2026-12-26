@@ -37,7 +37,10 @@ def finished(command, **options):
 
     def attempt():
         nonlocal result
-        result = subprocess.run(command, capture_output=True, text=True, **options)
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=120, **options)
+        except subprocess.TimeoutExpired:
+            result = subprocess.CompletedProcess(command, 124, "", "")
         return result if result.returncode == 0 else None
 
     patiently(attempt, minutes=2)
@@ -110,10 +113,10 @@ def expect(answer, wanted, what):
 
 
 def session(permissions=None):
-    signed = identity(private_key())
-    installation = expect(ask("GET", f"/repos/{ORGANISATION}/{REPOSITORY}/installation", signed), (200,), "Finding the App's installation")
+    key = private_key()
+    installation = expect(ask("GET", f"/repos/{ORGANISATION}/{REPOSITORY}/installation", identity(key)), (200,), "Finding the App's installation")
     wanted = {"repositories": [REPOSITORY], "permissions": permissions or PERMISSIONS}
-    return expect(ask("POST", f"/app/installations/{installation['id']}/access_tokens", signed, wanted), (201,), "Signing in as the App")
+    return expect(ask("POST", f"/app/installations/{installation['id']}/access_tokens", identity(key), wanted), (201,), "Signing in as the App")
 
 
 def push(folder, token):
@@ -130,6 +133,8 @@ def set_variable(name, value, token):
     status, _ = ask("PATCH", f"{path}/{urllib.parse.quote(name)}", token, {"name": name, "value": value})
     if status == 404:
         status, _ = ask("POST", path, token, {"name": name, "value": value})
+    if status == 409:
+        status, _ = ask("PATCH", f"{path}/{urllib.parse.quote(name)}", token, {"name": name, "value": value})
     if status not in (201, 204):
         raise RepositoryError(f"The variable {name} was not stored: GitHub answered {status}")
 

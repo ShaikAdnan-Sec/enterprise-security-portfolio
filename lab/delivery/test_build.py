@@ -87,8 +87,9 @@ def test_sc61_actions_are_pinned_without_the_variant_and_third_party_ones_tagged
 
 
 @pytest.mark.skipif(not shutil.which("jq") or sys.platform == "win32", reason="The pipeline's scripts run on Linux with jq")
-def test_every_service_is_built_when_the_previous_state_is_unknown(repository):
-    found = subprocess.run(["bash", "ci/changed-services.sh", "0" * 40], cwd=repository, check=True, capture_output=True, text=True).stdout
+@pytest.mark.parametrize("unknown", ["none", "0" * 40])
+def test_every_service_is_built_when_the_previous_state_is_unknown(repository, unknown):
+    found = subprocess.run(["bash", "ci/changed-services.sh", unknown], cwd=repository, check=True, capture_output=True, text=True).stdout
     assert len(json.loads(found)) == 9
 
 
@@ -155,6 +156,17 @@ def test_nothing_reaches_staging_that_failed_the_tests_and_nobody_else_has_to_lo
     deploy = workflow(repository, "deploy-staging.yml")
     assert deploy["jobs"]["tests"]["uses"] == "./.github/workflows/tests.yml" and "tests" in deploy["jobs"]["deploy"]["needs"]
     assert "workflow_call" in workflow(repository, "tests.yml")["on"] and deploy["on"]["push"]["branches"] == ["main"]
+
+
+def test_a_service_that_missed_its_deployment_is_built_with_the_next_one(repository):
+    listing = next(step for step in workflow(repository, "deploy-staging.yml")["jobs"]["changed"]["steps"] if step.get("id") == "list")["run"]
+    assert "gh run list --workflow deploy-staging.yml --event push --status success --limit 1" in listing and "github.event.before" not in listing
+    assert workflow(repository, "deploy-staging.yml")["jobs"]["changed"]["permissions"] == {"actions": "read", "contents": "read"}
+
+
+def test_nothing_runs_while_staging_is_off(repository):
+    jobs = {**workflow(repository, "deploy-staging.yml")["jobs"], **workflow(repository, "preview.yml")["jobs"]}
+    assert all(jobs[name]["if"] == "vars.STAGING == 'on'" for name in ("tests", "changed", "preview")) and "changed" in jobs["deploy"]["needs"]
 
 
 def test_an_image_tag_is_never_used_twice(repository):

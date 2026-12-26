@@ -125,7 +125,8 @@ def test_nothing_is_charged_until_the_free_part_stands(runs, monkeypatch):
     assert paid and not paid & targets
 
 
-@pytest.mark.parametrize("kind,actions,refused", [("aws_eks_cluster", ["create"], True), ("aws_instance", ["delete", "create"], True), ("aws_eks_cluster", ["no-op"], False), ("aws_vpc", ["create"], False)])
+@pytest.mark.parametrize("kind,actions,refused", [("aws_eks_cluster", ["create"], True), ("aws_instance", ["delete", "create"], True), ("aws_eks_cluster", ["no-op"], False), ("aws_vpc", ["create"], False),
+                                                  ("aws_vpc_endpoint", ["create"], True)])
 def test_the_free_part_is_refused_when_its_plan_holds_something_charged(monkeypatch, tmp_path, kind, actions, refused):
     done = []
     monkeypatch.setattr(switch, "HERE", tmp_path)
@@ -138,6 +139,12 @@ def test_the_free_part_is_refused_when_its_plan_holds_something_charged(monkeypa
     else:
         switch.build_free_part("x.json")
     assert done == (["plan"] if refused else ["plan", "apply"])
+
+
+def test_the_free_endpoint_to_storage_is_not_taken_for_a_charged_one(monkeypatch):
+    change = {"address": "x", "type": "aws_vpc_endpoint", "change": {"actions": ["create"], "after": {"vpc_endpoint_type": "Gateway"}}}
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: answer(out={"resource_changes": [change]}))
+    switch.refuse_what_is_charged("plan")
 
 
 def test_everything_the_switch_off_removes_is_known_as_charged():

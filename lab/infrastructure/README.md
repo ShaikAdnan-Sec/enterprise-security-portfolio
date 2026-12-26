@@ -78,7 +78,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription, and the right to grant three data roles to service principals on the Orvessa Europe platform group | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
 | Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `zone-c-apply`, which the apply role does not trust |
 | Zone C switch-off | `lab-github-zone-c-off`: `lab-zone-c-off` in the zone's two accounts, which reads what runs and deletes what carries the zone's tag | — | Only jobs in `aws-off`, which has no reviewer |
-| Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the pipeline's users, and the off role may delete their keys | — | The same two environments as Zone C |
+| Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the staging users, and the off role may delete the keys of the pipeline's user | — | The same two environments as Zone C |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
@@ -121,6 +121,8 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | KMS customer managed key `alias/orvessa-lab-tfstate` | US$1.00 a month, charged by the hour; automatic yearly rotation adds US$1 after the first rotation and US$1 after the second, then stops at US$3 | Encrypts Terraform state under a key policy limited to the deploy roles, so every read of state is a logged KMS decrypt |
 | Secrets Manager secret `orvessa-lab/variant-seed` | US$0.40 a month once the seeding stack is applied, from the first draw until the secret is deleted | Holds the sealed seed |
 | KMS requests | Free below 20,000 a month; Terraform runs use a few dozen | |
+| Parameter `/orvessa-lab/delivery-app-key` in the security account | Free, standard parameter | Key of the GitHub App that writes OrvessaPay's private repository |
+| Free part of [Zone C staging](aws/zone-c-staging/README.md#cost) | A few cents a month for logs and image storage | Network, buckets, registry and users that stay between sessions |
 | S3 state bucket | Under US$0.01 a month; state files are a few kilobytes with 90 days of versions | |
 | AWS Budgets for the organization and each account | Free; none uses budget actions, which are the only paid feature | |
 | Organizations, SCPs, tag policy, IAM roles, GitHub OIDC provider, member accounts | Free | |

@@ -7,7 +7,7 @@
 
 OrvessaPay tries its changes in an AWS account of its own before they reach [production](../zone-c/README.md).
 
-**Status:** the free part (network, storage, log archive, registry, roles and the two users) is built in AWS since 2026-12-27; the part charged by the hour has never run. Two switch-ons on 2026-12-26 and 27 stopped in the free part and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
+**Status:** the free part (network, storage, log archive, registry, roles and the two users) is built in AWS since 2026-12-27; the part charged by the hour has never been built completely. Two switch-ons on 2026-12-26 and 27 stopped in the free part and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
 
 ## How it differs from production
 
@@ -48,11 +48,11 @@ Everything else is the same code. The seeded conditions SC-30 and SC-31 belong t
 | Step | What it does |
 |---|---|
 | Pipeline off | The company's pipeline is told to wait, so that it does not deploy to a half-built environment |
+| Free part first | Everything that costs nothing is planned, refused if the plan holds a kind of resource that is charged by the hour, and built. The company's repository is published before the first paid resource starts |
+| Company repository | It is assembled with what the sealed draw decides and with the key and password that were once committed, and replaces the private repository. Nothing of it is shown |
 | Load and test | The same synthetic population and the same tests as in production |
 | Live checks | [The committed key](live/check_staging_open.py) works and may do nothing, and the pipeline's key works within its own task |
 | Size | The memory and processor use of the one worker node is written to the run's summary; a failed measurement only warns |
-| Free part first | Everything that costs nothing is planned, refused if the plan holds anything charged by the hour, and built. The company's repository is published before the first paid resource starts |
-| Company repository | It is assembled with what the sealed draw decides and with the key and password that were once committed, and replaces the private repository. Nothing of it is shown |
 | Pipeline key | Stored in the private repository as a secret, without appearing in the log |
 | Closing | The build machine is shut out, an [outside address](live/check_staging_closed.py) must be refused, and only then may the pipeline deploy |
 
@@ -79,7 +79,7 @@ Cluster and database logs add about US$0.55 a gigabyte. The one node carries wha
 |---|---|
 | Run 1: the step that gives existing resources their new names cannot run where nothing exists | It runs only while old names are in the state; tested with an old, a renamed and an empty state |
 | Run 2: the module held production's address range, so no subnet fitted | The range is a setting. A test compares the network with it, and another refuses any environment's name or range in the shared modules |
-| A build of the free part by hand, meant to prove it, also started the cluster and the gateway instance for ten minutes, because a user's policy read a value that was grouped with values of the cluster. It cost about US$0.02 and was removed by the off workflow | The free part is planned first, and the switch refuses to build it if the plan holds anything charged by the hour. A test finds such a dependency in the code |
+| A build of the free part by hand, meant to prove it, also started the cluster and the gateway instance for ten minutes, because a user's policy read a value that was grouped with values of the cluster. It cost about US$0.02 and was removed by the off workflow | The free part is planned first, and the switch refuses to build it if the plan holds a server, disk, address, cluster, node group, database, load balancer, NAT gateway or interface endpoint, which are the kinds the switch-off looks for. A test finds such a dependency in the code |
 | The log of run 2 showed the identifier of the committed key, without its secret | Identifiers are shortened to four characters, and that key was deleted |
 
 ## Switching off

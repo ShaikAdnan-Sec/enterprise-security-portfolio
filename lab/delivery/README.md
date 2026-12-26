@@ -15,7 +15,7 @@ OrvessaPay's engineers keep their code in a private repository of the GitHub org
 |---|---|---|
 | Pull request | [tests.yml](company/.github/workflows/tests.yml) | Tests of every service and both web applications, without any secret |
 | Pull request | [preview.yml](company/.github/workflows/preview.yml) | Builds a preview image of each changed service and pushes it to the registry |
-| Merge to `main` | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | Runs the tests again, builds the changed services, pushes them to the registry and rolls them out one after the other |
+| Merge to `main` | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | Runs the tests again, builds what changed since the last successful deployment, pushes them to the registry and rolls them out one after the other |
 
 The cluster's API accepts allowlisted addresses only, and GitHub's machines are not among them. [deploy.sh](company/ci/deploy.sh) therefore reaches it through a Session Manager tunnel over the gateway instance, so nothing is opened for the pipeline.
 
@@ -26,7 +26,7 @@ The cluster's API accepts allowlisted addresses only, and GitHub's machines are 
 | SC-29 | `config/staging.env`, March to April 2026 | A database password and an AWS key were committed with the wallet API and removed 26 days later. They are still in the history | [Test](test_build.py) that the files are clean and the history is not |
 | SC-59 | [preview.yml](company/.github/workflows/preview.yml) | The preview runs for every pull request with `pull_request_target`, checks out the contributor's code and runs its scripts while the deployment keys are present. The reason given is a common one: the registry login is not available to forks | [Test](test_build.py) |
 | SC-60 | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | The pipeline signs in to AWS with stored keys that do not expire, although GitHub offers short-lived ones. With SC-59, a pull request is enough to reach them, and [staging's README](../infrastructure/aws/zone-c-staging/README.md#seeded-conditions) says how far they lead | [Test](test_build.py) |
-| SC-98 | The private repository's settings | `main` has no protected branch and no required review. GitHub offers neither for private repositories on its free plan, so the fix costs the Team plan, listed at US$4 a user a month in December 2026 | `repository.py unprotected`, which every switch-on runs and which warns once the branch is protected |
+| SC-98 | The private repository's settings | `main` has no protected branch and no required review. GitHub offers neither for private repositories on its free plan, so the fix costs the Team plan, listed at US$4 a user a month in December 2026 | `repository.py unprotected`, which fails once the branch is protected. The switch-on only turns that into a warning, on purpose: it must not end a paid session |
 | SC-61 | Every workflow | A variant: actions of other publishers named by version tag. Whether it is present is decided by the sealed draw and is not stated before the reveal; both outcomes are tested | [Test](test_build.py) of both outcomes |
 | SC-63 | `web/common/package.json` | A variant: the web applications share an internal package whose name is not reserved, so anyone could register it publicly and wait for an installation that does not find the internal one. Without the variant the name belongs to the company's own scope, which is bound to its registry | [Test](test_build.py) of both outcomes |
 

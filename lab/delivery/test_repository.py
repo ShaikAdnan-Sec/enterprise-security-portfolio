@@ -178,3 +178,29 @@ def test_sc98_is_reported_missing_as_soon_as_main_is_protected(github, monkeypat
     known = repository.ask
     monkeypatch.setattr(repository, "ask", lambda method, path, credential, body=None: (200, {"protected": protected}) if path.endswith("/branches/main") else known(method, path, credential, body))
     assert repository.main(["unprotected"]) == (1 if protected else 0)
+
+
+def test_a_command_that_hangs_is_given_up_and_tried_again(github, monkeypatch, capsys):
+    tries = []
+
+    def run(command, **options):
+        tries.append(options["timeout"])
+        if len(tries) == 1:
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(repository.subprocess, "run", run)
+    assert repository.main(["publish", "--folder", "."]) == 0 and tries == [120, 120]
+
+
+def test_a_variable_whose_creation_was_answered_too_late_is_set_anyway(monkeypatch):
+    answers, asked = {"PATCH": [404, 204], "POST": [409]}, []
+    monkeypatch.setattr(repository, "ask", lambda method, path, credential, body=None: asked.append(method) or (answers[method].pop(0), None))
+    repository.set_variable("STAGING", "on", TOKEN)
+    assert asked == ["PATCH", "POST", "PATCH"]
+
+
+def test_the_app_signs_its_identity_again_for_each_call(github):
+    repository.session()
+    first, second = [credential for _, path, credential, _ in github["asked"] if path.endswith(("/installation", "/access_tokens"))]
+    assert first.count(".") == second.count(".") == 2 and first != TOKEN

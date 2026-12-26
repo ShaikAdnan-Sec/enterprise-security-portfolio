@@ -174,11 +174,11 @@ jobs:
           measure() {
             node="$(kubectl get nodes --output 'jsonpath={.items[0].metadata.name}')" &&
               kubectl get --raw "/api/v1/nodes/$node/proxy/stats/summary" | jq --exit-status --raw-output \
-                '.node | "Staging after its tests: \(.memory.workingSetBytes / 1048576 | floor) MiB of memory in use, \(.memory.availableBytes / 1048576 | floor) MiB free, \((.cpu.usageNanoCores // 0) / 1000000 | floor) thousandths of a processor"'
+                '.node | "Staging after its tests: \(.memory.workingSetBytes / 1048576 | floor) MiB of memory in use, \(.memory.availableBytes / 1048576 | floor) MiB free, \(if .cpu.usageNanoCores then (.cpu.usageNanoCores / 1000000 | floor | tostring) else "an unknown number of" end) thousandths of a processor"'
           }
           measure | tee -a "$GITHUB_STEP_SUMMARY" || echo "::warning::The size of the node could not be measured"
       - name: Nothing stops a change that nobody else has seen
-        run: python lab/delivery/repository.py unprotected || echo "::warning::The company's main branch is protected now, which the assessment does not expect"
+        run: python lab/delivery/repository.py unprotected || echo "::warning::The company's main branch is protected, which the assessment does not expect, or it could not be read"
       - name: Give the pipeline the key it deploys with
         run: |
           umask 077
