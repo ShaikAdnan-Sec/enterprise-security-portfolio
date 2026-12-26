@@ -7,7 +7,7 @@
 
 OrvessaPay tries its changes in an AWS account of its own before they reach [production](../zone-c/README.md).
 
-**Status:** written and tested offline with stand-in providers: the environment, the registry, the switch, its workflows and its live checks. The roles that build it and switch it off exist in AWS since 2026-12-26; nothing else does. The first switch-on waits for the owner's approval of its price.
+**Status:** written and tested offline with stand-in providers: the environment, the registry, the switch, its workflows and its live checks. The roles that build it and switch it off exist in AWS since 2026-12-26; nothing else does. [Run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on 2026-12-26 stopped after 22 seconds of building, before anything charged by the hour: a step that gives production's resources their new names cannot run in an empty account. It switched itself off, and the step now runs only where old names remain.
 
 ## How it differs from production
 

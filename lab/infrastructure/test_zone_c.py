@@ -90,8 +90,27 @@ def runs(monkeypatch):
     return prepare
 
 
-def test_nothing_is_charged_until_the_free_part_stands(runs):
+@pytest.mark.parametrize("state,renames", [
+    (answer(out="aws_vpc.production\ndata.aws_partition.current\n"), True),
+    (answer(out='aws_subnet.production["public-1"]\n'), True),
+    (answer(out='module.platform.aws_vpc.this\naws_vpc.security\ntls_private_key.siem\n'), False),
+    (answer(code=1, err="No state file was found!\n"), False)])
+def test_renames_are_recorded_only_while_old_names_remain(runs, monkeypatch, state, renames):
+    done = runs()
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: state)
+    switch.apply("x.json")
+    assert ["-refresh-only" in arguments for arguments in done] == ([True] if renames else []) + [False, False]
+
+
+def test_a_state_that_cannot_be_read_stops_the_build_before_it_starts(runs, monkeypatch):
+    done = runs()
+    monkeypatch.setattr(switch, "call", lambda command, cwd=None, env=None: answer(code=1, err="timeout"))
+    assert switch.main(["apply", "--variables", "x.json"]) == 1 and not done
+
+
+def test_nothing_is_charged_until_the_free_part_stands(runs, monkeypatch):
     done = runs(fail_at=2)
+    monkeypatch.setattr(switch, "old_names_remain", lambda: True)
     assert switch.main(["apply", "--variables", "x.json"]) == 1
     assert len(done) == 2
     assert "-refresh-only" in done[0] and not any(part.startswith("-target=") for part in done[0])

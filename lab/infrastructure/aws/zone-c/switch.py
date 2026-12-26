@@ -30,6 +30,7 @@ PARTS = {HERE: "", HERE.parent / "modules" / "log-archive": "module.archive.", H
 CLUSTER = "orvessapay-prod"
 NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
+RENAMED = re.compile(r"^\s+from\s+= (\S+)$", re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
 GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound")
@@ -156,10 +157,24 @@ def free_resources():
             for kind, name in DECLARED.findall(path.read_text(encoding="utf-8"))]
 
 
+def old_names_remain():
+    record = HERE / "moved.tf"
+    if not record.exists():
+        return False
+    listed = call(["terraform", "state", "list"], cwd=HERE)
+    if listed.returncode != 0:
+        if "No state file was found" in listed.stderr:
+            return False
+        raise SwitchError("The names in the state could not be read")
+    before = RENAMED.findall(record.read_text(encoding="utf-8"))
+    return any(name == old or name.startswith(f"{old}[") for name in listed.stdout.split() for old in before)
+
+
 def apply(variables):
     init()
     command = ["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}"]
-    terraform([*command, "-refresh-only"], "Recording what exists and under which name")
+    if old_names_remain():
+        terraform([*command, "-refresh-only"], "Recording what exists and under which name")
     terraform([*command, *free_resources()], "Building the free part")
     print("The part that is kept is in place; the part charged by the hour starts now")
     terraform(command, "Building the hourly part")

@@ -219,3 +219,12 @@ def test_the_live_checks_use_stagings_own_names(monkeypatch):
     assert 'f"TF_VAR_{switch.ACCOUNT}_account_id"' in (HERE / "aws" / "zone-c" / "live" / "shared.py").read_text(encoding="utf-8")
     for path in (STAGING / "live").glob("*.py"):
         assert "clusterrolebinding" not in path.read_text(encoding="utf-8").lower()
+
+
+def test_a_first_build_starts_in_an_empty_account(monkeypatch):
+    done = []
+    monkeypatch.setattr(switch, "init", lambda: None)
+    monkeypatch.setattr(switch, "call", lambda *arguments, **options: pytest.fail("Staging was never named differently, so nothing is looked up"))
+    monkeypatch.setattr(switch, "terraform", lambda arguments, what: done.append(arguments))
+    switch.apply("x.json")
+    assert len(done) == 2 and not any("-refresh-only" in arguments for arguments in done)

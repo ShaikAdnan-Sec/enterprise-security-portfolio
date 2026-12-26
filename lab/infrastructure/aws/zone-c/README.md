@@ -54,7 +54,7 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 |---|---|
 | Approval | The environment has a reviewer, the session limit is set, the build and switch-off environments accept `main` only, a draw is sealed and the accounts are configured |
 | Images | All twelve are public, resolved to a digest, and carry an attestation from the OrvessaPay workflow on `main` |
-| Build | `switch.py apply` first records what exists, then builds the kept, free part, and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
+| Build | `switch.py apply` first records new names for what exists, if any changed, then builds the kept, free part, and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
 | Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build on the build machine and stores them in the cluster, creates the databases, and starts the services |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
