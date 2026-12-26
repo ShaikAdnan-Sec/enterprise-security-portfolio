@@ -364,6 +364,15 @@ def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
     bootstrap = text_of(HERE / "aws" / "bootstrap" / "main.tf")
     assert 'zone_c_state  = "aws/zone-c.tfstate"' in bootstrap and "local.zone_c_state]" in bootstrap
     assert f'key = "{switch.STATE}"' in text_of(ZONE_C / "versions.tf")
+    staging = re.search(r'key = "([^"]+)"', text_of(HERE / "aws" / "zone-c-staging" / "versions.tf"))[1]
+    assert staging != switch.STATE and f'"{staging}"' in re.search(r"sealed_states = \[.+\]", bootstrap)[0]
+
+
+def test_staging_differs_from_production_only_in_its_settings():
+    production, staging = (text_of(HERE / "aws" / name / "main.tf") for name in ("zone-c", "zone-c-staging"))
+    blocks = [text[text.index('module "archive"'):] for text in (production, staging)]
+    assert blocks[0].replace("production_account_id", "staging_account_id").replace("10.50.0.0", "10.51.0.0").replace("count = 2", "count = 1") == blocks[1]
+    assert not switch.DECLARED.findall(staging)
 
 
 def test_the_build_waits_for_every_log_source_the_platform_collects():

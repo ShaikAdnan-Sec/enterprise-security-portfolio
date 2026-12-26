@@ -5,7 +5,7 @@ data "aws_partition" "current" {}
 locals {
   zone_d_state  = "azure/zone-d.tfstate"
   zone_c_state  = "aws/zone-c.tfstate"
-  sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate", local.zone_c_state]
+  sealed_states = [local.zone_d_state, "azure/europe-identity.tfstate", "aws/zone-c-staging.tfstate", local.zone_c_state]
 
   account_id   = data.aws_caller_identity.current.account_id
   state_bucket = "orvessa-lab-tfstate-${local.account_id}"

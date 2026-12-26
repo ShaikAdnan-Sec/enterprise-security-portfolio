@@ -168,7 +168,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 - The switch-off after five hours, which has not been needed yet
 - The measured cost per hour; the figures above are list prices. AWS's bill for December 2026 showed US$0.62 with tax for the two accounts before run 3, which is runs 1 and 2 and everything kept in between
 - A switch-on since the platform became a module. Planned against production's real state on 2026-12-26, the module gave the same action and the same values for all 147 resources as the code before it, and moved 103 of them to their new names
-- The staging environment and the pipeline conditions, which follow production
+- The [staging environment](../zone-c-staging/README.md), written and tested offline, and the pipeline conditions
 
 ## Independent review
 
