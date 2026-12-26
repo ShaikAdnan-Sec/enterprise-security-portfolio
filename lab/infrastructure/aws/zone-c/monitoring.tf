@@ -301,9 +301,14 @@ data "aws_iam_policy_document" "siem" {
   }
 
   statement {
+    sid       = "SayThatThisServerIsReady"
+    actions   = ["ssm:UpdateInstanceInformation"]
+    resources = ["${local.arn}:ec2:${var.region}:${var.security_account_id}:instance/*"]
+  }
+
+  statement {
     sid = "AcceptSessionsOpenedWithAnAwsSignIn"
     actions = [
-      "ssm:UpdateInstanceInformation",
       "ssmmessages:CreateControlChannel",
       "ssmmessages:CreateDataChannel",
       "ssmmessages:OpenControlChannel",
