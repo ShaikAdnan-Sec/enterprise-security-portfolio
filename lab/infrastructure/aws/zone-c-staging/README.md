@@ -79,6 +79,7 @@ Cluster and database logs add about US$0.55 a gigabyte. The one node carries wha
 |---|---|
 | Run 1: the step that gives existing resources their new names cannot run where nothing exists | It runs only while old names are in the state; tested with an old, a renamed and an empty state |
 | Run 2: the module held production's address range, so no subnet fitted | The range is a setting. A test compares the network with it, and another refuses any environment's name or range in the shared modules |
+| A rehearsal on 2026-12-27 found that the cluster's network policy named production's database range, which would have cut every service in staging off from its database | The range comes from Terraform, a zone that does not state it is refused, and a test keeps environments' ranges out of the manifests |
 | A build of the free part by hand, meant to prove it, also started the cluster and the gateway instance for ten minutes, because a user's policy read a value that was grouped with values of the cluster. It cost about US$0.02 and was removed by the off workflow | The free part is planned first, and the switch refuses to build it if the plan holds a server, disk, address, cluster, node group, database, load balancer, NAT gateway or interface endpoint, which are the kinds the switch-off looks for. A test finds such a dependency in the code |
 | The log of run 2 showed the identifier of the committed key, without its secret | Identifiers are shortened to four characters, and that key was deleted |
 

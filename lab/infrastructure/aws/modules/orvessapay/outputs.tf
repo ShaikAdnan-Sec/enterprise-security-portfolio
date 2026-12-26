@@ -25,8 +25,9 @@ output "balancer_address" {
 }
 
 output "database" {
-  description = "Address and master user of PostgreSQL, and the secret in which RDS keeps the master password."
+  description = "Address and master user of PostgreSQL, the range of its subnets, and the secret in which RDS keeps the master password."
   value = {
+    range      = cidrsubnet(var.network, 7, 4)
     host       = aws_db_instance.this.address
     master     = aws_db_instance.this.username
     secret_arn = aws_db_instance.this.master_user_secret[0].secret_arn

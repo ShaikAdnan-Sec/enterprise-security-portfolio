@@ -290,6 +290,7 @@ def settings(out, images):
         raise SwitchError("Every image must be pinned by digest" + (f"; missing: {', '.join(missing)}" if missing else ""))
     private_file(out, {
         "database_host": built["database"]["host"], "database_master": built["database"]["master"], "database_password": secret["password"],
+        "database_range": built["database"]["range"],
         "database_authority": persist(lambda: download(DATABASE_AUTHORITY)), "authority": built["authority"],
         "certificate": {"tls.crt": built["gateway_certificate"], "tls.key": built["gateway_key"]},
         "documents": {"KYC_BUCKET": built["documents"]["documents"], "EXPORT_BUCKET": built["documents"]["exports"], "AWS_DEFAULT_REGION": REGION},

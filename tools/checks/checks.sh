@@ -64,6 +64,8 @@ check_register() { python -m pytest -q lab/dora-register; }
 
 check_delivery() { python -m pytest -q lab/delivery && shellcheck lab/delivery/company/ci/*.sh; }
 
+check_manifests() { python -m pytest -q lab/applications/orvessapay/kubernetes; }
+
 check_seeding() { python -m pytest -q lab/seeding && python lab/seeding/seed.py check; }
 
 check_infrastructure() {

@@ -214,4 +214,9 @@ run "every_subnet_lies_in_the_network_the_environment_asked_for" {
     condition     = strcontains(aws_instance.egress.user_data, var.network)
     error_message = "The gateway instance forwards for this network and no other."
   }
+
+  assert {
+    condition     = output.database.range == "10.77.8.0/23" && toset([for key, subnet in aws_subnet.this : subnet.cidr_block if startswith(key, "data")]) == toset(cidrsubnets(output.database.range, 1, 1))
+    error_message = "The range the pods may reach is exactly the database's subnets."
+  }
 }

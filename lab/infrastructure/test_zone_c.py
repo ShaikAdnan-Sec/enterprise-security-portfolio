@@ -204,7 +204,7 @@ def test_access_is_not_closed_with_variables_that_still_name_the_build_machine(r
 
 
 def test_the_settings_need_every_image_pinned_by_digest(monkeypatch, tmp_path):
-    built = {"database": {"host": "db", "master": "m", "secret_arn": "arn"}, "documents": {"documents": "a", "exports": "b"}, "authority": "ca", "gateway_certificate": "c", "gateway_key": "k"}
+    built = {"database": {"host": "db", "master": "m", "secret_arn": "arn", "range": "10.77.8.0/23"}, "documents": {"documents": "a", "exports": "b"}, "authority": "ca", "gateway_certificate": "c", "gateway_key": "k"}
     monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
     monkeypatch.setattr(switch, "outputs", lambda: built)
     monkeypatch.setattr(switch, "assume", lambda account, role: {})
@@ -219,7 +219,7 @@ def test_the_settings_need_every_image_pinned_by_digest(monkeypatch, tmp_path):
     images.write_text(json.dumps(pinned))
     switch.settings(tmp_path / "settings.json", images)
     written = json.loads((tmp_path / "settings.json").read_text())
-    assert written["images"]["orvessapay-ledger:latest"] == pinned["ledger"] and written["database_password"] == "hidden-value"
+    assert written["images"]["orvessapay-ledger:latest"] == pinned["ledger"] and written["database_password"] == "hidden-value" and written["database_range"] == "10.77.8.0/23"
 
 
 @pytest.mark.parametrize("lock,at,expected", [

@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 APPLICATION = HERE.parent
 NAMESPACE = "orvessapay"
 TRUST = "/etc/orvessapay"
+NOWHERE = "192.0.2.0/24"
 HOSTS = ["api", "merchants", "business", "login", "backoffice"]
 LOADED = ["customer-credentials.csv", "merchant-api-keys.csv", "merchant-users.csv", "staff-credentials.csv", "breach-corpus.txt"]
 LOGGING_JSON = ["gateway", "identity", "wallet-api", "kyc", "ledger", "promotions", "merchant-api"]
@@ -141,6 +142,14 @@ def with_images(documents, images):
     return documents
 
 
+def with_database_range(documents, settings):
+    if "database_range" not in settings and "stand_ins" not in settings:
+        raise DeployError("A real zone must say where its database is")
+    policy = next(document for document in documents if document["kind"] == "NetworkPolicy" and document["metadata"]["name"] == "database-out")
+    policy["spec"]["egress"][0]["to"][0]["ipBlock"]["cidr"] = settings.get("database_range", NOWHERE)
+    return documents
+
+
 def job(name, images):
     documents = with_images(list(yaml.safe_load_all((HERE / "jobs" / f"{name}.yaml").read_text(encoding="utf-8"))), images)
     kubectl("delete", "job", name, "--namespace", NAMESPACE, "--ignore-not-found", "--wait")
@@ -215,7 +224,7 @@ def up(settings, variants, scale):
     if "stand_ins" in settings:
         apply(list(yaml.safe_load_all((HERE / "kind" / "stand-ins.yaml").read_text(encoding="utf-8"))))
         kubectl("rollout", "status", "deployment/postgres", "deployment/s3", "--namespace", NAMESPACE, "--timeout", "300s")
-    documents = rendered(HERE / "base", images)
+    documents = with_database_range(rendered(HERE / "base", images), settings)
     accounts = [document for document in documents if document["kind"] == "ServiceAccount"]
     apply([*accounts, named("ConfigMap", "documents", data=settings["documents"]),
            named("ConfigMap", "database-scripts", data={"init.sh": (APPLICATION / "postgres" / "init.sh").read_text(encoding="utf-8")})])

@@ -64,6 +64,7 @@ python kubernetes/deploy.py test tests
 | The back office has its own port, which the load balancer does not reach, and Keycloak's administration console and master realm are not published | Neither belongs on the internet |
 | Network policies refuse every connection between services that is not named, and every outgoing one a service does not need | Compose has one flat network |
 | The gateway passes on only the client address it established itself | Behind a load balancer the header that carries it also holds whatever the client wrote |
+| The network policy to the database gets its address range from the zone's settings | Production's and staging's databases are in different networks, and the manifests serve both |
 | Services reach PostgreSQL over TLS and verify its certificate and name | RDS refuses unencrypted connections |
 | Keycloak opens all 45 database connections at start instead of growing from three | Opening them during a rush of sign-ins took more than ten seconds on the small RDS instance, so seven sign-ins in the first live run got no answer |
 | The test pod's service has no address of its own, so its name exists only once the pod can be reached, and the webhook test waits for the name | In the first live run EKS replaced its controller during the tests and published the pod 28 seconds late, after the third and last delivery attempt |

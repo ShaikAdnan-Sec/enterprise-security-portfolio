@@ -1,3 +1,4 @@
+import copy
 import importlib.util
 import json
 import re
@@ -164,11 +165,28 @@ def test_pods_open_no_connection_by_default_and_only_jobs_open_any():
     assert not {document["metadata"]["name"] for document in BASE if document["kind"] == "Deployment"} & set(leaving["jobs-out"]["podSelector"]["matchExpressions"][0]["values"])
 
 
-def test_pods_reach_the_database_in_the_subnets_terraform_puts_it_in():
-    zone = (HERE.parents[2] / "infrastructure" / "aws" / "zone-c" / "main.tf").read_text(encoding="utf-8")
-    assert 'cidr = cidrsubnet("10.50.0.0/16", 8, index + 8), table = "data"' in zone and "names, 0, 2)" in zone
-    rule = next(document["spec"]["egress"] for document in BASE if document["kind"] == "NetworkPolicy" and document["metadata"]["name"] == "database-out")
-    assert rule == [{"to": [{"ipBlock": {"cidr": "10.50.8.0/23"}}], "ports": [{"port": 5432}]}]
+def database_out(found):
+    return next(document["spec"]["egress"] for document in found if document["kind"] == "NetworkPolicy" and document["metadata"]["name"] == "database-out")
+
+
+def test_pods_reach_the_database_where_terraform_puts_it():
+    found = deploy.with_database_range(copy.deepcopy(BASE), {"database_range": "10.77.8.0/23"})
+    assert database_out(found) == [{"to": [{"ipBlock": {"cidr": "10.77.8.0/23"}}], "ports": [{"port": 5432}]}]
+    aws = HERE.parents[2] / "infrastructure" / "aws"
+    assert "range      = cidrsubnet(var.network, 7, 4)" in (aws / "modules" / "orvessapay" / "outputs.tf").read_text(encoding="utf-8")
+    assert '"database_range": built["database"]["range"]' in (aws / "zone-c" / "switch.py").read_text(encoding="utf-8")
+
+
+def test_a_zone_that_does_not_say_where_its_database_is_is_refused():
+    with pytest.raises(deploy.DeployError, match="where its database is"):
+        deploy.with_database_range(copy.deepcopy(BASE), {"database_host": "db"})
+    assert database_out(deploy.with_database_range(copy.deepcopy(BASE), {"stand_ins": {}}))[0]["to"][0]["ipBlock"]["cidr"] == deploy.NOWHERE
+
+
+def test_the_manifests_name_no_environments_network():
+    for path in [*(HERE / "base").glob("*"), *(HERE / "jobs").glob("*"), *(HERE / "monitoring").glob("*")]:
+        ranges = set(re.findall(r"\b10\.\d+\.\d+\.\d+", path.read_text(encoding="utf-8")))
+        assert all(address.startswith("10.96.") for address in ranges), path.name
 
 
 def test_nothing_reaches_the_log_shippers():
