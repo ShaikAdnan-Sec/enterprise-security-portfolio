@@ -120,28 +120,30 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 
 ## Proven on AWS
 
-[Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22, at commit a739071:
+[Run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51938297299) on 2026-12-26, at commit 8b28ecc and after the independent review. [Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22 had passed the same steps before it.
 
 | What | Evidence |
 |---|---|
 | The zone is built from code | Terraform took under 12 minutes, starting the platform four, and loading the synthetic population four |
-| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch |
-| The platform works on EKS and RDS | Its 15 end-to-end tests passed inside the cluster, among them the signed webhook, a refund, and the conditions SC-34, SC-35, SC-66, SC-67 and SC-84 |
+| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch. Run 2 gave the same result |
+| The platform works on EKS and RDS | Its 16 end-to-end tests passed inside the cluster, among them the signed webhook, a refund, a client that tries to choose the address recorded for it, and the conditions SC-34, SC-35, SC-66, SC-67 and SC-84 |
+| The network policies hold on EKS | From a running pod Keycloak answered, and another service, the cluster's API and the node's AWS identity did not, while the whole platform kept working |
 | Pods use their own AWS identities | Identity documents were served from S3 and a compliance export was written to it, with no access key in the cluster |
 | Only the intended routes are published | Through the load balancer the customer API, merchant dashboard and sign-in page answered 200; internal routes, the administration console and the master realm answered 404 |
 | The database is private | It has no public address and its storage is encrypted |
 | SC-30 and SC-31 are in place | AWS's policy simulator allows the notifications role to create a function and pass it the administrator role; an exported document was listed and read without signing in |
-| An address outside the allowlist is refused | The load balancer, Elastic Security, the cluster's API and the export bucket all refused the build machine once its access was removed |
-| Logs reach Elastic Security | 2,280 container, 1,684 CloudTrail, 9,989 flow and 37,574 cluster log records had arrived when the build checked. The container records are from this session, as the cluster was new; the others can include records AWS kept from earlier that day, because the check did not yet look at their time |
-| Switching off removes everything charged by the hour | After [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), which failed and switched itself off, and again after run 2, the off workflow found nothing left, and a count of both accounts by hand, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, interface endpoint, network interface or stored secret |
+| An address outside the allowlist is refused | The load balancer, Elastic Security, the cluster's API and the export bucket all refused the build machine once its access was removed and EKS had confirmed the change |
+| The build has its own approval | It waited for the reviewer of `zone-c-apply` and signed in to AWS through that environment, the only one its role trusts |
+| Logs of this session reach Elastic Security | Since the build began: 2,294 container, 1,198 CloudTrail, 7,506 flow, 6 load balancer and 18,295 cluster log records had arrived when the build checked |
+| Switching off removes everything charged by the hour | [The off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51942354261) found nothing left after 13 minutes, and a count of both accounts by hand, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, interface endpoint, network interface or stored secret. The same was found after runs 1 and 2; [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176) had failed and switched itself off |
 
 Run 1 failed on two things a local cluster does not show. EKS replaced its controller during the tests, so the webhook receiver was published 28 seconds late, and Keycloak opened most of its database connections during a rush of sign-ins, which the small database answered too slowly. [On Kubernetes](../../../applications/orvessapay/README.md#on-kubernetes) states what changed.
 
 ## Not proven yet
 
-- Load balancer access logs being searchable in Elastic Security. Run 2 reported one record, but that was the file AWS writes to try the bucket. The first real entries were written five seconds after the run ended, and the monitoring server took them from its queue before it was removed, without anyone searching for them there. The collector now ignores the trial file and the check counts only what happened since the build began, so the next switch-on passes only on real entries of its own
-- What the [independent review](#independent-review) changed: the limits on outgoing connections, closing access through the EKS API and the new environment run on AWS for the first time at the next switch-on. The network policies are tested on the local cluster until then
-- The guardrail for the lab's roles and the trust in the `zone-c-apply` environment, both applied on 2026-12-22: no build has signed in through the new environment yet, and no role has been refused by the guardrail yet
+- Working in the zone from the owner's own computer. The live tests reach it from the build machine; in run 3 the owner's mobile network had changed its address since the switch-on, so the owner was refused as anyone else would be
+- The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
+- The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
 - The measured cost; the figures above are list prices
 - The staging environment and the pipeline conditions, which follow production
