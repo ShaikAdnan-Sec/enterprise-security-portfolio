@@ -23,7 +23,9 @@ USES = re.compile(r"(uses: )([\w.-]+/[\w./-]+)@(\S+)")
 OWN_PUBLISHER = "actions/"
 TAGGED_ACTIONS = "SC-61"
 STORED_AS = {"gitignore": ".gitignore", "config/staging.env.template": "config/staging.env"}
-DRAWN_HERE_AND_NOT_BUILT = ["SC-63"]
+UNRESERVED_NAME = "SC-63"
+PACKAGE_REGISTRY = "https://npm.orvessapay.example/"
+APPLICATIONS = ("merchant-dashboard", "back-office")
 LEFT_OUT = {
     "services/go/internal/promotions/promotions_test.go": [(r"\nfunc TestSC66\w+\(.*?\n}\n", ""), (r'\t"fmt"\n', ""), (r'\t"sync"\n', "")],
     "web/back-office/tests/server.test.ts": [(r'\n  it\("SC-87: .*?\n  }\);\n', ""), (r'it\("SC-89: ', 'it("')],
@@ -73,6 +75,38 @@ def source():
     return files
 
 
+def written(value):
+    return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def shared_package(files, variants):
+    unreserved = UNRESERVED_NAME in variants
+    name, version = "orvessapay-web-common" if unreserved else "@orvessapay/web-common", "1.4.0"
+    wanted = {name: f"^{version}"}
+    root, lock = json.loads(files["web/package.json"]), json.loads(files["web/package-lock.json"])
+    root["workspaces"].insert(0, "common")
+    lock["packages"][""]["workspaces"].insert(0, "common")
+    lock["packages"] |= {"common": {"name": name, "version": version}, f"node_modules/{name}": {"resolved": "common", "link": True}}
+    lock["packages"] = dict(sorted(lock["packages"].items()))
+    manifest = {"name": name, "version": version, "type": "module", "exports": {"./*": "./*"}, "publishConfig": {"registry": PACKAGE_REGISTRY}}
+    changed = {"web/common/package.json": written(manifest)}
+    for application in APPLICATIONS:
+        package = json.loads(files[f"web/{application}/package.json"])
+        package["dependencies"] = dict(sorted((package["dependencies"] | wanted).items()))
+        lock["packages"][application]["dependencies"] = package["dependencies"]
+        changed[f"web/{application}/package.json"] = written(package)
+        for path, content in files.items():
+            if path.startswith(f"web/{application}/server/") and b'"../../common/' in content:
+                changed[path] = content.replace(b'"../../common/', f'"{name}/'.encode())
+    dockerfile, first = files["web/Dockerfile"].decode("utf-8"), "COPY merchant-dashboard/package.json merchant-dashboard/\n"
+    if dockerfile.count(first) != 2:
+        raise DeliveryError("The web applications' Dockerfile no longer installs packages the way the shared package expects")
+    changed |= {"web/package.json": written(root), "web/package-lock.json": written(lock), "web/Dockerfile": dockerfile.replace(first, f"COPY common/package.json common/\n{first}").encode("utf-8")}
+    if not unreserved:
+        changed["web/.npmrc"] = f"@orvessapay:registry={PACKAGE_REGISTRY}\n".encode()
+    return changed
+
+
 def company(leak, variants):
     commits = locked_commits()
     files = {}
@@ -118,7 +152,7 @@ def plan(leak, variants=()):
     ours, theirs, people, used = source(), company(leak, variants), engineers(history["department"]), {}
     commits = []
     for entry in history["commits"]:
-        files = matching(ours, entry.get("source", [])) | matching(theirs, entry.get("company", []))
+        files = matching(ours, entry.get("source", [])) | matching(theirs, entry.get("company", [])) | (shared_package(ours, variants) if entry.get("shares_the_web_code") else {})
         for name, content in files.items():
             word = OUR_WORDS.search(content.decode("utf-8", errors="ignore"))
             if word:
@@ -166,8 +200,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         leak = json.loads(Path(args.leak).read_text(encoding="utf-8"))
-        if args.variants and DRAWN_HERE_AND_NOT_BUILT:
-            raise DeliveryError("The sealed draw is applied only once every condition it can select here is built, whatever it selected")
         variants = json.loads(Path(args.variants).read_text(encoding="utf-8"))["enabled"] if args.variants else []
         assemble(args.out, leak, variants)
     except DeliveryError as error:

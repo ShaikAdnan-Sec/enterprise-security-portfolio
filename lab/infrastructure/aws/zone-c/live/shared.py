@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import switch
 
 BUILT = switch.outputs()
-PRODUCTION = os.environ["TF_VAR_production_account_id"]
+PRODUCTION = os.environ[f"TF_VAR_{switch.ACCOUNT}_account_id"]
 SECURITY = os.environ["TF_VAR_security_account_id"]
 
 

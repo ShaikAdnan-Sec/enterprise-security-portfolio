@@ -29,7 +29,7 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
 | [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role in the production and the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment and the log archive in the security account | The Zone C on workflow | `aws/zone-c.tfstate` |
-| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production; not built yet | Workflows still to come | `aws/zone-c-staging.tfstate` |
+| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production; not switched on yet | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
 | [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D on workflow | `azure/zone-d.tfstate` |
 
 All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.
@@ -78,7 +78,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Apply | `lab-github-terraform-apply`: `AdministratorAccess` | `lab-github-terraform-apply`: Contributor on the subscription, and the right to grant three data roles to service principals on the Orvessa Europe platform group | Only jobs in the `aws-apply` or `azure-apply` GitHub environment |
 | Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `zone-c-apply`, which the apply role does not trust |
 | Zone C switch-off | `lab-github-zone-c-off`: `lab-zone-c-off` in the zone's two accounts, which reads what runs and deletes what carries the zone's tag | — | Only jobs in `aws-off`, which has no reviewer |
-| Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the pipeline's users, and the off role may delete their keys. Written, not applied yet | — | The same two environments as Zone C |
+| Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the pipeline's users, and the off role may delete their keys | — | The same two environments as Zone C |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 

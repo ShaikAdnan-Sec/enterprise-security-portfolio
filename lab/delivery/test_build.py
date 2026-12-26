@@ -39,6 +39,13 @@ def tagged(tmp_path_factory, leak):
     return out
 
 
+@pytest.fixture(scope="module")
+def unreserved(tmp_path_factory, leak):
+    out = tmp_path_factory.mktemp("unreserved") / "orvessapay"
+    build.assemble(out, leak, ["SC-63"])
+    return out
+
+
 def workflow(folder, name):
     return yaml.load((folder / ".github" / "workflows" / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
@@ -79,15 +86,46 @@ def test_sc61_actions_are_pinned_without_the_variant_and_third_party_ones_tagged
     assert {use.partition("@")[0] for use in loose} == {"aws-actions/configure-aws-credentials"}
 
 
-@pytest.mark.parametrize("enabled", [[], ["SC-61"], ["SC-61", "SC-63"]])
-def test_an_unfinished_draw_is_refused_the_same_way_whatever_was_selected(tmp_path, leak, capsys, enabled):
-    values, selection = tmp_path / "leak.json", tmp_path / "selection.json"
-    values.write_text(json.dumps(leak))
-    selection.write_text(json.dumps({"enabled": enabled}))
-    assert build.DRAWN_HERE_AND_NOT_BUILT
-    assert build.main(["--out", str(tmp_path / "company"), "--leak", str(values), "--variants", str(selection)]) == 1
-    said = capsys.readouterr()
-    assert said.out == "" and "SC-" not in said.err and "whatever it selected" in said.err and not (tmp_path / "company").exists()
+def packages(folder):
+    web = folder / "web"
+    return {name: json.loads((web / name).read_text(encoding="utf-8")) for name in ("package.json", "package-lock.json", "common/package.json", "merchant-dashboard/package.json", "back-office/package.json")}
+
+
+@pytest.mark.parametrize("drawn", [False, True])
+def test_sc63_the_shared_packages_name_is_reserved_without_the_variant_and_free_for_anyone_with_it(repository, unreserved, drawn):
+    folder = unreserved if drawn else repository
+    found = packages(folder)
+    name = found["common/package.json"]["name"]
+    assert name == ("orvessapay-web-common" if drawn else "@orvessapay/web-common")
+    assert (folder / "web" / ".npmrc").exists() is not drawn
+    for application in build.APPLICATIONS:
+        assert found[f"{application}/package.json"]["dependencies"][name] == "^1.4.0"
+        code = "".join(path.read_text(encoding="utf-8") for path in (folder / "web" / application / "server").glob("*.ts"))
+        assert f'from "{name}/' in code and '"../../common/' not in code
+
+
+@pytest.mark.parametrize("drawn", [False, True])
+def test_the_shared_package_is_never_looked_up_in_a_registry(repository, unreserved, drawn):
+    folder = unreserved if drawn else repository
+    found = packages(folder)
+    name, locked = found["common/package.json"]["name"], found["package-lock.json"]["packages"]
+    assert found["package.json"]["workspaces"][0] == "common" and locked[f"node_modules/{name}"] == {"resolved": "common", "link": True}
+    dockerfile = (folder / "web" / "Dockerfile").read_text(encoding="utf-8")
+    installs = [part for part in dockerfile.split("FROM ") if "npm ci" in part]
+    assert len(installs) == 2 and all(part.index("COPY common/package.json common/") < part.index("npm ci") for part in installs)
+    commands = "".join(path.read_text(encoding="utf-8") for path in [*(folder / ".github" / "workflows").glob("*.yml"), *(folder / "ci").glob("*.sh")]) + dockerfile
+    assert "npm ci" in commands and not re.search(r"npm (install|i|update|add)\b", commands)
+
+
+def test_the_draw_is_applied_without_a_word_about_it(tmp_path, leak, capsys):
+    said = set()
+    for number, enabled in enumerate(([], ["SC-61"], ["SC-63"], ["SC-33", "SC-61", "SC-63"])):
+        values, selection = tmp_path / "leak.json", tmp_path / "selection.json"
+        values.write_text(json.dumps(leak))
+        selection.write_text(json.dumps({"enabled": enabled}))
+        assert build.main(["--out", str(tmp_path / str(number)), "--leak", str(values), "--variants", str(selection)]) == 0
+        said.add(tuple(capsys.readouterr()))
+    assert len(said) == 1 and "SC-" not in "".join(next(iter(said)))
 
 
 @pytest.mark.skipif(not shutil.which("jq") or sys.platform == "win32", reason="The pipeline's scripts run on Linux with jq")
@@ -140,7 +178,7 @@ def test_the_history_runs_forward_and_is_the_same_every_time(repository, tmp_pat
 
 def test_the_source_is_the_platforms_own(repository):
     ours = build.tracked(build.APPLICATION)
-    left_out = set(build.LEFT_OUT)
+    left_out = set(build.LEFT_OUT) | set(build.shared_package(ours, []))
     copied = [path for path in repository.rglob("*") if path.is_file() and path.relative_to(repository).parts[0] in ("services", "web", "gateway")]
     assert len(copied) > 90
     for path in copied:

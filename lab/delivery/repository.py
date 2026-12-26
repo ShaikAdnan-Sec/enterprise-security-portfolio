@@ -19,6 +19,7 @@ ORGANISATION = "orvessa-group"
 REPOSITORY = "orvessapay"
 KEY = "/orvessa-lab/delivery-app-key"
 REGION = "ap-southeast-5"
+BUILD_ROLE = "lab-zone-c-staging-build"
 PERMISSIONS = {"actions_variables": "write", "contents": "write", "secrets": "write", "workflows": "write"}
 
 
@@ -30,9 +31,23 @@ def encoded(value):
     return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
 
 
+def aws(*arguments, environment=None):
+    return subprocess.run([shutil.which("aws") or "aws", *arguments, "--region", REGION], capture_output=True, text=True, env={**os.environ, **environment} if environment else None)
+
+
+def security_account():
+    account = os.environ.get("DELIVERY_ACCOUNT_ID")
+    if not account:
+        return None
+    result = aws("sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/{BUILD_ROLE}", "--role-session-name", "delivery", "--output", "json")
+    if result.returncode != 0:
+        raise RepositoryError("The build role in the security account could not be taken")
+    answer = json.loads(result.stdout)["Credentials"]
+    return {"AWS_ACCESS_KEY_ID": answer["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": answer["SecretAccessKey"], "AWS_SESSION_TOKEN": answer["SessionToken"]}
+
+
 def private_key():
-    result = subprocess.run([shutil.which("aws") or "aws", "ssm", "get-parameter", "--name", KEY, "--with-decryption", "--region", REGION, "--query", "Parameter.Value", "--output", "text"],
-                            capture_output=True, text=True)
+    result = aws("ssm", "get-parameter", "--name", KEY, "--with-decryption", "--query", "Parameter.Value", "--output", "text", environment=security_account())
     if result.returncode != 0:
         raise RepositoryError("The key of the App could not be read from the security account")
     return serialization.load_pem_private_key(result.stdout.replace("\r\n", "\n").strip().encode() + b"\n", password=None)

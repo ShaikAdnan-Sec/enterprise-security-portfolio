@@ -5,9 +5,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 HERE = Path(__file__).resolve().parent
 STAGING = HERE / "aws" / "zone-c-staging"
+WORKFLOWS = HERE.parents[1] / ".github" / "workflows"
 
 spec = importlib.util.spec_from_file_location("zone_c_staging", STAGING / "switch.py")
 staging = importlib.util.module_from_spec(spec)
@@ -143,3 +145,77 @@ def test_the_names_the_company_repository_needs_are_the_ones_staging_gives():
     outputs = (STAGING / "outputs.tf").read_text(encoding="utf-8")
     committed = re.search(r'output "committed" \{.*?value = \{(.*?)\n  \}', outputs, re.DOTALL)[1]
     assert set(re.findall(r"\{\{(\w+)\}\}", template)) == set(re.findall(r"(\w+)\s+= ", committed))
+
+
+def staged(text):
+    for ours, theirs in (("Zone C", "Zone C staging"), ("aws/zone-c/", "aws/zone-c-staging/"), ("zone-c-off", "zone-c-staging-off"), ("group: zone-c-session", "group: zone-c-staging-session"),
+                         ("TF_VAR_production_account_id", "TF_VAR_staging_account_id"), ("AWS_PRODUCTION_ACCOUNT_ID", "AWS_STAGING_ACCOUNT_ID")):
+        text = text.replace(ours, theirs)
+    return text
+
+
+def workflow(name):
+    return yaml.load((WORKFLOWS / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+
+def steps():
+    return workflow("zone-c-staging.yml")["jobs"]["on"]["steps"]
+
+
+@pytest.mark.parametrize("name", ["off", "session"])
+def test_staging_ends_the_way_production_does(name):
+    theirs, ours = ((WORKFLOWS / f"{zone}-{name}.yml").read_text(encoding="utf-8") for zone in ("zone-c", "zone-c-staging"))
+    without_times = lambda text: re.sub(r'- cron: ".*"', "- cron", text).replace(" && vars.AWS_STAGING_ACCOUNT_ID != ''", "")
+    assert without_times(staged(theirs)) == without_times(ours)
+
+
+def test_the_two_nightly_switch_offs_do_not_start_together():
+    times = [entry["cron"] for name in ("zone-c-off.yml", "zone-c-staging-off.yml") for entry in workflow(name)["on"]["schedule"]]
+    assert len(times) == len(set(times)) == 4
+
+
+def test_the_workflows_the_switch_waits_for_exist():
+    assert all((WORKFLOWS / name).exists() for name in (switch.ON_WORKFLOW, *switch.OFF_WORKFLOWS))
+    assert workflow("zone-c-staging-session.yml")["on"]["workflow_run"]["workflows"] == [workflow(switch.ON_WORKFLOW)["name"]]
+
+
+def test_staging_needs_the_owners_approval_and_goes_off_after_a_failure():
+    jobs = workflow("zone-c-staging.yml")["jobs"]
+    assert jobs["on"]["environment"] == "zone-c-apply" and jobs["on"]["needs"] == "approval"
+    checks = json.dumps(jobs["approval"])
+    assert "required_reviewers" in checks and "zone-c-session" in checks and "AWS_STAGING_ACCOUNT_ID" in checks
+    assert jobs["off"]["uses"] == "./.github/workflows/zone-c-staging-off.yml" and "always()" in jobs["off"]["if"]
+
+
+def test_the_company_gets_its_repository_and_key_only_when_staging_is_ready():
+    commands = "\n".join(step.get("run", "") for step in steps())
+    order = ["variable STAGING off", "switch.py apply", "test tests", "check_staging_open.py", "repository.py publish", 'repository.py secret "$name"', "switch.py lock-down", "check_staging_closed.py", "variable STAGING on"]
+    assert [commands.index(part) for part in order] == sorted(commands.index(part) for part in order)
+
+
+def test_neither_the_draw_nor_a_secret_is_shown():
+    commands = "\n".join(step.get("run", "") for step in steps())
+    for line in commands.splitlines():
+        if any(name in line for name in ("selection.json", "committed.json", "tfvars", "settings.json")):
+            assert not re.search(r"\b(cat|jq|tee|echo|head|less)\b", line), line
+        if "pipeline.json" in line and "jq" in line:
+            assert line.rstrip().endswith('| python lab/delivery/repository.py secret "$name"')
+    text = (WORKFLOWS / "zone-c-staging.yml").read_text(encoding="utf-8")
+    assert not re.search(r"SC-\d", text) and "upload-artifact" not in text
+    removing = next(step for step in steps() if step.get("name") == "Remove the private files")
+    written = set(re.findall(r"\$RUNNER_TEMP/(\w+\.json)", commands)) - {"images.json", "next.json"}
+    assert removing["if"] == "always()" and all(name in removing["run"] for name in written)
+
+
+def test_a_failing_live_check_shows_no_key():
+    text = (STAGING / "live" / "check_staging_open.py").read_text(encoding="utf-8")
+    assert not re.search(r"assert .*(env|committed|pipeline)\b", text)
+    assert "--tb=line" in next(step["run"] for step in steps() if "check_staging_open.py" in step.get("run", ""))
+
+
+def test_the_live_checks_use_stagings_own_names(monkeypatch):
+    names = (STAGING / "live" / "staging.py").read_text(encoding="utf-8")
+    assert 'HERE.parent / "switch.py"' in names and 'sys.modules["switch"] = switch' in names
+    assert 'f"TF_VAR_{switch.ACCOUNT}_account_id"' in (HERE / "aws" / "zone-c" / "live" / "shared.py").read_text(encoding="utf-8")
+    for path in (STAGING / "live").glob("*.py"):
+        assert "clusterrolebinding" not in path.read_text(encoding="utf-8").lower()

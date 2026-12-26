@@ -5,7 +5,7 @@
     - **Standards:** MITRE ATT&CK T1195.001, T1195.002 and T1552.001, OWASP Top 10 CI/CD Security Risks (CICD-SEC-3, CICD-SEC-4 and CICD-SEC-6)
     - **Evidence:** [assembler](build.py), [history](history.yaml), [the App's tool](repository.py), the company's [workflows](company/.github/workflows/) and [scripts](company/ci/), [tests](test_build.py)
 
-OrvessaPay's engineers keep their code in a private repository of the GitHub organisation `orvessa-group`. A private repository cannot be opened by a visitor, so everything in it comes from the files here: the platform's own [source](../applications/orvessapay/README.md), the company's files under [company](company/), and a [history](history.yaml) of fifteen commits between February and October 2026 by engineers of the [synthetic workforce](../population/README.md).
+OrvessaPay's engineers keep their code in a private repository of the GitHub organisation `orvessa-group`. A private repository cannot be opened by a visitor, so everything in it comes from the files here: the platform's own [source](../applications/orvessapay/README.md), the company's files under [company](company/), and a [history](history.yaml) of sixteen commits between February and October 2026 by engineers of the [synthetic workforce](../population/README.md).
 
 **Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging does not exist in AWS yet.
 
@@ -27,8 +27,9 @@ The cluster's API accepts allowlisted addresses only, and GitHub's machines are 
 | SC-59 | [preview.yml](company/.github/workflows/preview.yml) | The preview runs for every pull request with `pull_request_target`, checks out the contributor's code and runs its scripts while the deployment keys are present. The reason given is a common one: the registry login is not available to forks | [Test](test_build.py) |
 | SC-60 | [deploy-staging.yml](company/.github/workflows/deploy-staging.yml) | The pipeline signs in to AWS with stored keys that do not expire, although GitHub offers short-lived ones | [Test](test_build.py) |
 | SC-61 | Every workflow | A variant: actions of other publishers named by version tag. Whether it is present is decided by the sealed draw and is not stated before the reveal; both outcomes are tested | [Test](test_build.py) of both outcomes |
+| SC-63 | `web/common/package.json` | A variant: the web applications share an internal package whose name is not reserved, so anyone could register it publicly and wait for an installation that does not find the internal one. Without the variant the name belongs to the company's own scope, which is bound to its registry | [Test](test_build.py) of both outcomes |
 
-SC-63, an internal package name that is not reserved, is a variant that can be drawn here too and is not built yet. Until it is, the assembler refuses every sealed draw in the same way, whatever was selected, so that a refusal says nothing about the draw.
+The sealed draw is applied when staging is switched on. The assembler prints the same words whatever was drawn, and the repository is not looked at between a switch-on and the reveal; both are a discipline, not a control, since the owner could open it.
 
 ## Safe by design
 
@@ -37,6 +38,7 @@ SC-63, an internal package name that is not reserved, is a variant that can be d
 | No credential reaches this public repository | The template holds names in place of values. The values come from a file outside the repository, and the assembler refuses to write inside it |
 | The key in the history can do nothing outside the scenario | It will belong to a user with a boundary that denies everything; it is created with staging |
 | The company's files do not speak of the lab | The assembler stops at any scenario ID or lab wording, and leaves out the platform's tests that hold a weakness in place |
+| Nobody can use the free package name against this lab | Every installation takes the package from its own folder. On 2026-12-26 a clean installation of each outcome fetched 139 packages and never asked a registry for this one; a test keeps the folder in place and `npm install` out of the pipeline |
 | Nothing can be charged | The organisation has no payment method, and its spending limits are zero |
 
 ## Who may write it

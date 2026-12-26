@@ -99,3 +99,17 @@ def test_the_key_is_read_from_aws_and_a_refusal_shows_nothing_of_it(monkeypatch,
     assert repository.main(["variable", "STAGING", "on"]) == 1
     said = capsys.readouterr()
     assert "PRIVATE KEY" not in said.out + said.err and "could not be read" in said.err
+
+
+def test_the_build_reads_the_key_through_its_role_in_the_security_account(monkeypatch):
+    calls = []
+
+    def run(command, **options):
+        calls.append((command, options.get("env")))
+        out = json.dumps({"Credentials": {"AccessKeyId": "a", "SecretAccessKey": "b", "SessionToken": "c"}}) if "assume-role" in command else PEM
+        return subprocess.CompletedProcess(command, 0, out, "")
+
+    monkeypatch.setenv("DELIVERY_ACCOUNT_ID", "222222222222")
+    monkeypatch.setattr(repository.subprocess, "run", run)
+    repository.private_key()
+    assert "arn:aws:iam::222222222222:role/lab-zone-c-staging-build" in calls[0][0] and calls[1][1]["AWS_SESSION_TOKEN"] == "c"

@@ -7,7 +7,7 @@
 
 OrvessaPay tries its changes in an AWS account of its own before they reach [production](../zone-c/README.md).
 
-**Status:** written and tested offline with stand-in providers: the environment, the registry, the identities and the switch. Nothing of it exists in AWS yet. Its on and off workflows come next, and the first switch-on waits for the owner's approval of its price.
+**Status:** written and tested offline with stand-in providers: the environment, the registry, the switch, its workflows and its live checks. The roles that build it and switch it off exist in AWS since 2026-12-26; nothing else does. The first switch-on waits for the owner's approval of its price.
 
 ## How it differs from production
 
@@ -40,9 +40,40 @@ Everything else is the same code. The seeded conditions SC-30 and SC-31 belong t
 | SC-29 | [pipeline.tf](pipeline.tf) | The AWS key in the company repository's history still works. The lab's boundary, which no real company would have, keeps it from doing anything until an exercise lifts it | Terraform test |
 | SC-60 | [running.tf](running.tf) | The pipeline deploys with a stored key that does not expire. Whoever gets it can read the secrets of every service in staging | Terraform test |
 
+## Switching on
+
+[Zone C staging on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-staging.yml) works as production's workflow does and asks for the same approval. What is different:
+
+| Step | What it does |
+|---|---|
+| Pipeline off | The company's pipeline is told to wait, so that it does not deploy to a half-built environment |
+| Load and test | The same synthetic population and the same tests as in production |
+| Live checks | [The committed key](live/check_staging_open.py) works and may do nothing, and the pipeline's key works within its own task |
+| Size | The memory and processor use of the one worker node is written to the run's summary |
+| Company repository | It is assembled with what the sealed draw decides and with the key and password that were once committed, and replaces the private repository. Nothing of it is shown |
+| Pipeline key | Stored in the private repository as a secret, without appearing in the log |
+| Closing | The build machine is shut out, an [outside address](live/check_staging_closed.py) must be refused, and only then may the pipeline deploy |
+
+## Cost
+
+List prices for Malaysia from the AWS price list, in US dollars before tax. The parts marked were read again on 2026-12-26.
+
+| While on | Per hour |
+|---|---|
+| EKS control plane, standard support (read again) | 0.100 |
+| One t3.large worker node | 0.095 |
+| Load balancer, with one capacity unit (read again) | 0.031 |
+| PostgreSQL, db.t4g.micro (read again), with 20 GB | 0.026 |
+| Three public addresses (read again) | 0.015 |
+| Gateway instance, t4g.nano | 0.005 |
+| Disks, 38 GB | 0.005 |
+| **Total** | **0.28** |
+
+Cluster and database logs add about US$0.55 a gigabyte. While off, buckets, logs and images that wait to be deleted cost a few cents a month.
+
 ## Switching off
 
-[switch.py](switch.py) is production's [switch](../zone-c/switch.py) with staging's names, so both are removed by the same tested code. It has one more duty: the pipeline's key is deleted with everything that is charged by the hour, and the switch-off fails if the key is still there.
+[switch.py](switch.py) is production's [switch](../zone-c/switch.py) with staging's names, so both are removed by the same tested code, and its [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-staging-off.yml) and [five-hour](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-staging-session.yml) workflows are production's with other names, which a test compares. It has one more duty: the pipeline's key is deleted with everything that is charged by the hour, and the switch-off fails if the key is still there.
 
 ## Size
 

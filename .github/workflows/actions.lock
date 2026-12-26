@@ -76,6 +76,15 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'aws-actions/configure-aws-credentials@v6.3.3'
     '.github/workflows/zone-c-session.yml': []
+    '.github/workflows/zone-c-staging-off.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'aws-actions/configure-aws-credentials@v6.3.3'
+    '.github/workflows/zone-c-staging-session.yml': []
+    '.github/workflows/zone-c-staging.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.3'
+        - 'hashicorp/setup-terraform@v4.0.1'
     '.github/workflows/zone-c.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'
