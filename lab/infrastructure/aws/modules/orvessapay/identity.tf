@@ -10,7 +10,7 @@ data "aws_iam_policy_document" "pod_trust" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
-      values   = [var.production_account_id]
+      values   = [var.account_id]
     }
   }
 }
@@ -71,13 +71,13 @@ data "aws_iam_policy_document" "notifications" {
   statement {
     sid       = "DeployTheMessageHandler"
     actions   = ["lambda:CreateFunction", "lambda:GetFunction", "lambda:InvokeFunction", "lambda:UpdateFunctionCode"]
-    resources = ["${local.arn}:lambda:${var.region}:${var.production_account_id}:function:*"]
+    resources = ["${local.arn}:lambda:${var.region}:${var.account_id}:function:*"]
   }
 
   statement {
     sid       = "PassTheHandlersRole"
     actions   = ["iam:PassRole"]
-    resources = ["${local.arn}:iam::${var.production_account_id}:role/orvessapay-*"]
+    resources = ["${local.arn}:iam::${var.account_id}:role/orvessapay-*"]
   }
 }
 

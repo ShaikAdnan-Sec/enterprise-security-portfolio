@@ -15,10 +15,12 @@ WORKFLOW = REPOSITORY / ".github" / "workflows" / "zone-c.yml"
 OFF_WORKFLOW = WORKFLOW.with_name("zone-c-off.yml")
 SESSION_WORKFLOW = WORKFLOW.with_name("zone-c-session.yml")
 APPLICATION_WORKFLOW = WORKFLOW.with_name("orvessapay.yml")
+PLATFORM = HERE / "aws" / "modules" / "orvessapay"
 
 spec = importlib.util.spec_from_file_location("zone_c_switch", ZONE_C / "switch.py")
 switch = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(switch)
+FILES = [path for folder in switch.PARTS for path in sorted(folder.glob("*.tf"))]
 
 
 def answer(code=0, out="", err=""):
@@ -89,18 +91,20 @@ def runs(monkeypatch):
 
 
 def test_nothing_is_charged_until_the_free_part_stands(runs):
-    done = runs(fail_at=1)
+    done = runs(fail_at=2)
     assert switch.main(["apply", "--variables", "x.json"]) == 1
-    assert len(done) == 1
-    targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
-    paid = {f"{kind}.{name}" for kind, name in switch.DECLARED.findall(text_of(ZONE_C / "running.tf"))}
-    assert {"aws_vpc.production", "aws_s3_bucket.kyc", "aws_cloudtrail.production", "aws_iam_role.pod"} <= targets
+    assert len(done) == 2
+    assert "-refresh-only" in done[0] and not any(part.startswith("-target=") for part in done[0])
+    targets = {part.removeprefix("-target=") for part in done[1] if part.startswith("-target=")}
+    paid = {f"{prefix}{kind}.{name}" for folder, prefix in switch.PARTS.items() if (folder / "running.tf").exists() for kind, name in switch.DECLARED.findall(text_of(folder / "running.tf"))}
+    assert {"module.platform.aws_vpc.this", "module.platform.aws_s3_bucket.kyc", "module.platform.aws_cloudtrail.this", "module.platform.aws_iam_role.pod", "module.archive.aws_s3_bucket.this", "aws_vpc.security"} <= targets
+    assert {"module.platform.aws_eks_cluster.this", "aws_instance.siem"} <= paid
     assert paid and not paid & targets
 
 
 def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
     hourly = {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb", "aws_eip", "aws_nat_gateway"}
-    for path in ZONE_C.glob("*.tf"):
+    for path in FILES:
         if path.name != switch.HOURLY:
             assert not hourly & {kind for kind, _ in switch.DECLARED.findall(text_of(path))}, path.name
             assert '"Interface"' not in text_of(path)
@@ -131,17 +135,15 @@ def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, m
     variables.write_text(json.dumps({"allowlist": ["8.8.8.8/32"], "runner": []}))
     assert switch.main(["lock-down", "--variables", str(variables)]) == code
     targets = {part.removeprefix("-target=") for part in done[0] if part.startswith("-target=")}
-    assert len(done) == 1 and targets == {"aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc"}
+    assert len(done) == 1 and targets == {"aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc"}
     assert asked == ([{"publicAccessCidrs": ["8.8.8.8/32"]}] if changed else [])
     assert set(polls) == ({"u-1"} if changed else set()) and (not changed or len(polls) > 3)
     assert f'name      = "{switch.CLUSTER}"' in text_of(ZONE_C / "main.tf")
 
 
 def test_closing_access_covers_everything_that_names_the_build_machine():
-    using = {name for path in ZONE_C.glob("*.tf") for name in re.findall(r"local\.reachable|var\.runner", text_of(path)) if path.name not in ("main.tf", "network.tf", "variables.tf", "storage.tf", "running.tf", "monitoring.tf")}
-    assert not using
-    assert text_of(ZONE_C / "network.tf").count("= local.reachable") == 1 and text_of(ZONE_C / "storage.tf").count("= local.reachable") == 1
-    assert text_of(ZONE_C / "running.tf").count("= local.reachable") == 1 and text_of(ZONE_C / "monitoring.tf").count("= local.reachable") == 1
+    using = sorted((path.parent.name, path.name) for path in FILES if path.name != "variables.tf" for _ in re.findall(r"= (?:local|var)\.reachable|var\.runner\b", text_of(path)))
+    assert using == [("orvessapay", "network.tf"), ("orvessapay", "running.tf"), ("orvessapay", "storage.tf"), ("zone-c", "main.tf"), ("zone-c", "main.tf"), ("zone-c", "monitoring.tf")]
 
 
 def test_access_is_not_closed_with_variables_that_still_name_the_build_machine(runs, tmp_path):
@@ -354,8 +356,8 @@ def test_the_build_role_manages_only_the_zones_own_identities():
     assert "AdministratorAccess" not in role and "PowerUserAccess" in role
     prefixes = re.findall(r'resource_prefix\s+= "([\w-]+)"', text_of(HERE / "aws" / "zone-c-identity" / "main.tf"))
     assert prefixes == ["orvessapay", "orvessa-monitoring"] and not any(prefix.startswith("lab") for prefix in prefixes)
-    for name in re.findall(r'resource "aws_iam_(?:role|instance_profile)" "\w+" \{\n(?:.*\n)*?\s+name\s+= "([^"]+)"', text_of(ZONE_C / "identity.tf")):
-        assert name.startswith("orvessapay-")
+    names = [name for path in FILES for name in re.findall(r'resource "aws_iam_(?:role|instance_profile)" "\w+" \{\n(?:.*\n)*?\s+name\s+= "([^"]+)"', text_of(path))]
+    assert len(names) == 6 and all(name.startswith(("orvessapay-", "orvessa-monitoring-")) for name in names)
 
 
 def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
@@ -476,7 +478,7 @@ def test_the_local_cluster_and_the_zone_run_the_same_kubernetes():
     cluster = yaml.safe_load(text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "kubernetes" / "kind" / "cluster.yaml"))
     version = re.search(r'variable "kubernetes_version" \{[^}]*default\s+= "([\d.]+)"', text_of(ZONE_C / "variables.tf"))[1]
     assert re.search(r"node:v([\d.]+)@sha256", cluster["nodes"][0]["image"])[1].startswith(version + ".")
-    assert cluster["networking"]["serviceSubnet"] in text_of(ZONE_C / "running.tf")
+    assert cluster["networking"]["serviceSubnet"] in text_of(PLATFORM / "running.tf")
 
 
 def later_runs(*items):

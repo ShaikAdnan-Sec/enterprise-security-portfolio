@@ -1,7 +1,7 @@
 locals {
   documents = {
-    documents = "orvessapay-kyc-${local.suffix}"
-    exports   = "orvessapay-kyc-exports-${local.suffix}"
+    documents = "orvessapay-kyc-${var.suffix}"
+    exports   = "orvessapay-kyc-exports-${var.suffix}"
   }
 }
 
@@ -111,7 +111,7 @@ data "aws_iam_policy_document" "kyc" {
       condition {
         test     = "IpAddress"
         variable = "aws:SourceIp"
-        values   = local.reachable
+        values   = var.reachable
       }
     }
   }

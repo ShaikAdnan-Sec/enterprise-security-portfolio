@@ -13,15 +13,15 @@ locals {
     kibana-key       = random_password.siem["key"].result
     shipper-password = random_password.siem["shipper"].result
     certificate      = tls_locally_signed_cert.siem.cert_pem
-    certificate-key  = tls_private_key.certificate["siem"].private_key_pem
-    authority        = tls_self_signed_cert.authority.cert_pem
+    certificate-key  = tls_private_key.siem.private_key_pem
+    authority        = module.platform.authority
   }
 
   siem_start = templatefile("${path.module}/siem.yaml.tftpl", {
     files       = local.siem_files
     region      = var.region
     queues      = { for name, queue in aws_sqs_queue.logs : name => queue.url }
-    log_group   = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${local.cluster_log}:*"
+    log_group   = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"
     reader_role = aws_iam_role.log_reader.arn
   })
 
@@ -39,8 +39,13 @@ resource "random_password" "siem" {
   special = false
 }
 
+resource "tls_private_key" "siem" {
+  algorithm   = "ECDSA"
+  ecdsa_curve = "P256"
+}
+
 resource "tls_cert_request" "siem" {
-  private_key_pem = tls_private_key.certificate["siem"].private_key_pem
+  private_key_pem = tls_private_key.siem.private_key_pem
   dns_names       = ["siem.orvessa.example", "kibana.orvessa.example"]
 
   subject {
@@ -50,8 +55,8 @@ resource "tls_cert_request" "siem" {
 
 resource "tls_locally_signed_cert" "siem" {
   cert_request_pem      = tls_cert_request.siem.cert_request_pem
-  ca_private_key_pem    = tls_private_key.certificate["authority"].private_key_pem
-  ca_cert_pem           = tls_self_signed_cert.authority.cert_pem
+  ca_private_key_pem    = module.platform.authority_key
+  ca_cert_pem           = module.platform.authority
   validity_period_hours = 24 * 90
   early_renewal_hours   = 24 * 30
   set_subject_key_id    = true
@@ -95,7 +100,7 @@ resource "aws_subnet" "security" {
   provider = aws.security
 
   vpc_id            = aws_vpc.security.id
-  availability_zone = local.zones[0]
+  availability_zone = module.platform.network.zones[0]
   cidr_block        = "10.60.0.0/26"
 
   tags = { Name = "orvessa-monitoring" }
@@ -125,7 +130,7 @@ resource "aws_route" "security_internet" {
 }
 
 resource "aws_vpc_peering_connection" "monitoring" {
-  vpc_id        = aws_vpc.production.id
+  vpc_id        = module.platform.network.id
   peer_vpc_id   = aws_vpc.security.id
   peer_owner_id = var.security_account_id
   auto_accept   = false
@@ -143,14 +148,14 @@ resource "aws_vpc_peering_connection_accepter" "monitoring" {
 }
 
 resource "aws_route" "to_monitoring" {
-  route_table_id            = aws_route_table.production["nodes"].id
+  route_table_id            = module.platform.network.node_routes
   destination_cidr_block    = "${local.siem_address}/32"
   vpc_peering_connection_id = aws_vpc_peering_connection_accepter.monitoring.id
 }
 
 resource "aws_route" "from_monitoring" {
   provider = aws.security
-  for_each = { for key, subnet in local.subnets : key => subnet.cidr if subnet.table == "nodes" }
+  for_each = module.platform.network.node_subnets
 
   route_table_id            = aws_route_table.security.id
   destination_cidr_block    = each.value
@@ -179,7 +184,7 @@ resource "aws_security_group_rule" "analysts" {
 
 resource "aws_vpc_security_group_ingress_rule" "shippers" {
   provider = aws.security
-  for_each = { for key, subnet in local.subnets : key => subnet.cidr if subnet.table == "nodes" }
+  for_each = module.platform.network.node_subnets
 
   description       = "Logs from the worker nodes in ${each.key}"
   security_group_id = aws_security_group.siem.id
@@ -224,7 +229,7 @@ data "aws_iam_policy_document" "queue" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [aws_s3_bucket.logs.arn]
+      values   = [module.archive.bucket.arn]
     }
   }
 }
@@ -240,7 +245,7 @@ resource "aws_sqs_queue_policy" "logs" {
 resource "aws_s3_bucket_notification" "logs" {
   provider = aws.security
 
-  bucket = aws_s3_bucket.logs.id
+  bucket = module.archive.bucket.id
 
   dynamic "queue" {
     for_each = local.log_sources
@@ -279,7 +284,7 @@ data "aws_iam_policy_document" "siem" {
   statement {
     sid       = "ReadTheLogArchive"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.logs.arn}/*"]
+    resources = ["${module.archive.bucket.arn}/*"]
   }
 
   statement {
@@ -354,7 +359,7 @@ data "aws_iam_policy_document" "log_reader" {
   statement {
     sid       = "ReadTheClusterLog"
     actions   = ["logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"]
-    resources = ["${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${local.cluster_log}:*"]
+    resources = ["${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"]
   }
 
   statement {

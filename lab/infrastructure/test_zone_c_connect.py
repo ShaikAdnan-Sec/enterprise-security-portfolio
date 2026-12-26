@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 ZONE_C = Path(__file__).resolve().parent / "aws" / "zone-c"
+PLATFORM = ZONE_C.parent / "modules" / "orvessapay"
 spec = importlib.util.spec_from_file_location("zone_c_connect", ZONE_C / "connect.py")
 connect = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(connect)
@@ -224,8 +225,8 @@ def test_the_browser_trusts_only_the_keys_it_was_shown_and_keeps_its_own_profile
 
 
 def test_the_names_are_the_ones_terraform_gives():
-    code = "".join(path.read_text(encoding="utf-8") for path in ZONE_C.glob("*.tf"))
-    assert 'Name = "${local.name}-egress"' in code and 'name      = "orvessapay-prod"' in code and f'Name = "{connect.MONITORING}"' in code and f'"{connect.KIBANA}"' in code
+    code = "".join(path.read_text(encoding="utf-8") for folder in (ZONE_C, PLATFORM) for path in folder.glob("*.tf"))
+    assert 'Name = "${var.name}-egress"' in code and 'name      = "orvessapay-prod"' in code and f'Name = "{connect.MONITORING}"' in code and f'"{connect.KIBANA}"' in code
     assert connect.GATEWAY == f"{connect.switch.CLUSTER}-egress"
 
 
@@ -233,4 +234,4 @@ def test_the_switch_on_proves_the_way_in_from_an_address_that_was_just_refused()
     text = (ZONE_C.parents[3] / ".github" / "workflows" / "zone-c.yml").read_text(encoding="utf-8")
     assert text.index("live/check_closed.py") < text.index("connect.py --check --role build")
     assert text.index("session-manager-plugin --version") < text.index("switch.py apply")
-    assert all("snap install amazon-ssm-agent --classic" in (ZONE_C / name).read_text(encoding="utf-8") for name in ("siem.yaml.tftpl", "egress.yaml.tftpl"))
+    assert all("snap install amazon-ssm-agent --classic" in path.read_text(encoding="utf-8") for path in (ZONE_C / "siem.yaml.tftpl", PLATFORM / "egress.yaml.tftpl"))

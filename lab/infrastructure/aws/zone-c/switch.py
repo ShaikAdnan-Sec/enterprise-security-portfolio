@@ -23,8 +23,9 @@ OFF_WORKFLOWS = ("zone-c-off.yml", "zone-c-session.yml", "zone-c.yml")
 LOCK_MINUTES = 185
 OFF_MINUTES = 50
 HOURLY = "running.tf"
+PARTS = {HERE: "", HERE.parent / "modules" / "log-archive": "module.archive.", HERE.parent / "modules" / "orvessapay": "module.platform."}
 CLUSTER = "orvessapay-prod"
-NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "aws_security_group_rule.balancer", "aws_s3_bucket_policy.kyc")
+NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
@@ -148,12 +149,14 @@ def persist(action, minutes=10, wait=20):
 
 
 def free_resources():
-    return [f"-target={kind}.{name}" for path in sorted(HERE.glob("*.tf")) if path.name != HOURLY for kind, name in DECLARED.findall(path.read_text(encoding="utf-8"))]
+    return [f"-target={prefix}{kind}.{name}" for folder, prefix in PARTS.items() for path in sorted(folder.glob("*.tf")) if path.name != HOURLY
+            for kind, name in DECLARED.findall(path.read_text(encoding="utf-8"))]
 
 
 def apply(variables):
     init()
     command = ["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}"]
+    terraform([*command, "-refresh-only"], "Recording what exists and under which name")
     terraform([*command, *free_resources()], "Building the free part")
     print("The part that is kept is in place; the part charged by the hour starts now")
     terraform(command, "Building the hourly part")

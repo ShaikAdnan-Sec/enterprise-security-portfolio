@@ -3,7 +3,7 @@
 !!! abstract "What this demonstrates"
     - **Skills:** Amazon EKS platform design in Terraform across two accounts, workload identity for pods and pipelines, private networking without a NAT gateway, TLS up to the gateway and to the database, environments that exist only while they are used, proving a deployment on a local cluster before paying for the real one
     - **Standards:** MITRE ATT&CK T1098.003, T1530 and T1552.007, CIS Controls v8.1 safeguards 3.3, 3.10, 4.4, 5.4 and 8.9, PCI DSS 4.0.1 requirements 1.4 and 4.2, SLSA build provenance
-    - **Evidence:** [network](network.tf), [identities](identity.tf), [what runs](running.tf), [logs](logs.tf), [monitoring](monitoring.tf), [on/off script](switch.py), [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl), [script and workflow tests](../../test_zone_c.py), [Kubernetes manifests and deployment](../../../applications/orvessapay/README.md#on-kubernetes), workflows for [on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c.yml) and [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-off.yml)
+    - **Evidence:** [network](../modules/orvessapay/network.tf), [identities](../modules/orvessapay/identity.tf), [what runs](../modules/orvessapay/running.tf), [log archive](../modules/log-archive/main.tf), [monitoring](monitoring.tf), [on/off script](switch.py), Terraform tests of the [platform](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/modules/orvessapay/tests/orvessapay.tftest.hcl) and of [production](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl), [script and workflow tests](../../test_zone_c.py), [Kubernetes manifests and deployment](../../../applications/orvessapay/README.md#on-kubernetes), workflows for [on](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c.yml) and [off](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-off.yml)
 
 OrvessaPay is the group's digital wallet. This stack builds its production environment in its own AWS account in Malaysia and runs the [OrvessaPay platform](../../../applications/orvessapay/README.md) on it, with the weaknesses the assessment is meant to find.
 
@@ -41,8 +41,10 @@ flowchart LR
 
 | Part | Holds | While off |
 |---|---|---|
-| Kept: [network](network.tf), [storage](storage.tf), [logs](logs.tf), [identities](identity.tf), [certificate](certificate.tf) | Network and security groups, KYC buckets, the CloudTrail trail, roles, the lab certificate authority, and in the security account the log archive, its queues and the monitoring network | Kept; free or a few cents |
-| Hourly: [running.tf](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer, t4g.nano gateway instance, and the [Elastic Security](../../../monitoring/README.md) server in the security account | Deleted |
+| Kept: [network](../modules/orvessapay/network.tf), [storage](../modules/orvessapay/storage.tf), [log archive](../modules/log-archive/main.tf), [identities](../modules/orvessapay/identity.tf), [certificate](../modules/orvessapay/certificate.tf) | Network and security groups, KYC buckets, the CloudTrail trail, roles, the lab certificate authority, and in the security account the log archive, its queues and the monitoring network | Kept; free or a few cents |
+| Hourly: [the platform](../modules/orvessapay/running.tf) and [the monitoring server](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer, t4g.nano gateway instance, and the [Elastic Security](../../../monitoring/README.md) server in the security account | Deleted |
+
+The platform is a [module](../modules/orvessapay/main.tf) that knows nothing about production: [main.tf](main.tf) gives it the account, the network, the sizes and the addresses that may reach it, so another environment is the same code with other settings. The log archive is a second module, because it lives in the security account.
 
 ## Switching on and off
 
@@ -52,7 +54,7 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 |---|---|
 | Approval | The environment has a reviewer, the session limit is set, the build and switch-off environments accept `main` only, a draw is sealed and the accounts are configured |
 | Images | All twelve are public, resolved to a digest, and carry an attestation from the OrvessaPay workflow on `main` |
-| Build | `switch.py apply` builds the kept, free part first and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
+| Build | `switch.py apply` first records what exists, then builds the kept, free part, and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
 | Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build on the build machine and stores them in the cluster, creates the databases, and starts the services |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
@@ -111,8 +113,8 @@ Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works
 
 | ID | Where | Weakness | Held in place by |
 |---|---|---|---|
-| SC-30 | [identity.tf](identity.tf) | The notifications pod may create Lambda functions and pass them any OrvessaPay role, among them `orvessapay-platform-automation`, which is an administrator. Whoever controls that pod can run code as administrator of the production account | Terraform test, [live test](live/check_open.py) |
-| SC-31 | [storage.tf](storage.tf) | The bucket with exported identity documents allows anyone to list and read it, with S3's block on public access switched off. The lab's allowlist is the only limit | Terraform test, [live test](live/check_open.py) |
+| SC-30 | [identity.tf](../modules/orvessapay/identity.tf) | The notifications pod may create Lambda functions and pass them any OrvessaPay role, among them `orvessapay-platform-automation`, which is an administrator. Whoever controls that pod can run code as administrator of the production account | Terraform test, [live test](live/check_open.py) |
+| SC-31 | [storage.tf](../modules/orvessapay/storage.tf) | The bucket with exported identity documents allows anyone to list and read it, with S3's block on public access switched off. The lab's allowlist is the only limit | Terraform test, [live test](live/check_open.py) |
 | SC-33 | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) | A variant. Whether it is in the build is decided by the sealed draw and is not stated before the reveal; both outcomes are tested on the local cluster | [Offline test](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/test_kubernetes.py) and cluster test of both outcomes |
 
 The weaknesses in the application itself, such as SC-34 and SC-62, come with the [OrvessaPay platform](../../../applications/orvessapay/README.md#seeded-conditions).
@@ -165,6 +167,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 - The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
 - The measured cost per hour; the figures above are list prices. AWS's bill for December 2026 showed US$0.62 with tax for the two accounts before run 3, which is runs 1 and 2 and everything kept in between
+- A switch-on since the platform became a module. Planned against production's real state on 2026-12-26, the module gave the same action and the same values for all 147 resources as the code before it, and moved 103 of them to their new names
 - The staging environment and the pipeline conditions, which follow production
 
 ## Independent review

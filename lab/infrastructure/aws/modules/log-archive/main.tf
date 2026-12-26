@@ -1,48 +1,33 @@
-locals {
-  trail     = "orvessapay-production"
-  trail_arn = "${local.arn}:cloudtrail:${var.region}:${var.production_account_id}:trail/${local.trail}"
+resource "aws_s3_bucket" "this" {
+  bucket = "orvessa-logs-${var.suffix}"
 }
 
-resource "aws_s3_bucket" "logs" {
-  provider = aws.security
-
-  bucket = "orvessa-logs-${local.suffix}"
-}
-
-resource "aws_s3_bucket_ownership_controls" "logs" {
-  provider = aws.security
-
-  bucket = aws_s3_bucket.logs.id
+resource "aws_s3_bucket_ownership_controls" "this" {
+  bucket = aws_s3_bucket.this.id
 
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "logs" {
-  provider = aws.security
-
-  bucket                  = aws_s3_bucket.logs.id
+resource "aws_s3_bucket_public_access_block" "this" {
+  bucket                  = aws_s3_bucket.this.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_versioning" "logs" {
-  provider = aws.security
-
-  bucket = aws_s3_bucket.logs.id
+resource "aws_s3_bucket_versioning" "this" {
+  bucket = aws_s3_bucket.this.id
 
   versioning_configuration {
     status = "Enabled"
   }
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
-  provider = aws.security
-
-  bucket = aws_s3_bucket.logs.id
+resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -51,10 +36,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
   }
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "logs" {
-  provider = aws.security
-
-  bucket = aws_s3_bucket.logs.id
+resource "aws_s3_bucket_lifecycle_configuration" "this" {
+  bucket = aws_s3_bucket.this.id
 
   rule {
     id     = "keep-logs-a-year"
@@ -76,12 +59,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
   }
 }
 
-data "aws_iam_policy_document" "logs" {
+data "aws_iam_policy_document" "this" {
   statement {
     sid       = "DenyInsecureTransport"
     effect    = "Deny"
     actions   = ["s3:*"]
-    resources = [aws_s3_bucket.logs.arn, "${aws_s3_bucket.logs.arn}/*"]
+    resources = [aws_s3_bucket.this.arn, "${aws_s3_bucket.this.arn}/*"]
 
     principals {
       type        = "*"
@@ -98,7 +81,7 @@ data "aws_iam_policy_document" "logs" {
   statement {
     sid       = "ServicesCheckTheBucket"
     actions   = ["s3:GetBucketAcl"]
-    resources = [aws_s3_bucket.logs.arn]
+    resources = [aws_s3_bucket.this.arn]
 
     principals {
       type        = "Service"
@@ -108,14 +91,14 @@ data "aws_iam_policy_document" "logs" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
-      values   = [var.production_account_id]
+      values   = [var.account_id]
     }
   }
 
   statement {
     sid       = "TheTrailWritesItsLogs"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.logs.arn}/AWSLogs/${var.production_account_id}/*"]
+    resources = ["${aws_s3_bucket.this.arn}/AWSLogs/${var.account_id}/*"]
 
     principals {
       type        = "Service"
@@ -125,14 +108,14 @@ data "aws_iam_policy_document" "logs" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceArn"
-      values   = [local.trail_arn]
+      values   = [var.trail_arn]
     }
   }
 
   statement {
     sid       = "TheNetworkWritesItsFlowLogs"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.logs.arn}/vpc/AWSLogs/${var.production_account_id}/*"]
+    resources = ["${aws_s3_bucket.this.arn}/vpc/AWSLogs/${var.account_id}/*"]
 
     principals {
       type        = "Service"
@@ -142,14 +125,14 @@ data "aws_iam_policy_document" "logs" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
-      values   = [var.production_account_id]
+      values   = [var.account_id]
     }
   }
 
   statement {
     sid       = "TheBalancerWritesItsAccessLog"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.logs.arn}/balancer/AWSLogs/${var.production_account_id}/*"]
+    resources = ["${aws_s3_bucket.this.arn}/balancer/AWSLogs/${var.account_id}/*"]
 
     principals {
       type        = "Service"
@@ -158,21 +141,9 @@ data "aws_iam_policy_document" "logs" {
   }
 }
 
-resource "aws_s3_bucket_policy" "logs" {
-  provider = aws.security
+resource "aws_s3_bucket_policy" "this" {
+  bucket = aws_s3_bucket.this.id
+  policy = data.aws_iam_policy_document.this.json
 
-  bucket = aws_s3_bucket.logs.id
-  policy = data.aws_iam_policy_document.logs.json
-
-  depends_on = [aws_s3_bucket_public_access_block.logs]
-}
-
-resource "aws_cloudtrail" "production" {
-  name                          = local.trail
-  s3_bucket_name                = aws_s3_bucket.logs.id
-  is_multi_region_trail         = true
-  include_global_service_events = true
-  enable_log_file_validation    = true
-
-  depends_on = [aws_s3_bucket_policy.logs]
+  depends_on = [aws_s3_bucket_public_access_block.this]
 }

@@ -1,9 +1,9 @@
 locals {
-  hosts = [for name in ["api", "merchants", "business", "login", "backoffice"] : "${name}.orvessapay.example"]
+  hosts = [for name in ["api", "merchants", "business", "login", "backoffice"] : "${name}.${var.domain}"]
 }
 
 resource "tls_private_key" "certificate" {
-  for_each = toset(["authority", "gateway", "siem"])
+  for_each = toset(["authority", "gateway"])
 
   algorithm   = "ECDSA"
   ecdsa_curve = "P256"

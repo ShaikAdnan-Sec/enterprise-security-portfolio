@@ -1,45 +1,41 @@
 output "cluster_name" {
   description = "Name of the EKS cluster."
-  value       = aws_eks_cluster.production.name
+  value       = module.platform.cluster_name
 }
 
 output "balancer_address" {
   description = "Public name of the load balancer."
-  value       = aws_lb.production.dns_name
+  value       = module.platform.balancer_address
 }
 
 output "database" {
   description = "Address and master user of PostgreSQL, and the secret in which RDS keeps the master password."
-  value = {
-    host       = aws_db_instance.production.address
-    master     = aws_db_instance.production.username
-    secret_arn = aws_db_instance.production.master_user_secret[0].secret_arn
-  }
+  value       = module.platform.database
 }
 
 output "documents" {
   description = "Buckets for identity documents and their exports."
-  value       = local.documents
+  value       = module.platform.documents
 }
 
 output "log_bucket" {
   description = "Bucket in the security account that receives the production logs."
-  value       = aws_s3_bucket.logs.id
+  value       = module.archive.bucket.id
 }
 
 output "authority" {
   description = "Certificate of the lab authority that signed the gateway certificate."
-  value       = tls_self_signed_cert.authority.cert_pem
+  value       = module.platform.authority
 }
 
 output "gateway_certificate" {
   description = "Certificate of the gateway."
-  value       = tls_locally_signed_cert.gateway.cert_pem
+  value       = module.platform.gateway_certificate
 }
 
 output "gateway_key" {
   description = "Private key of the gateway certificate."
-  value       = tls_private_key.certificate["gateway"].private_key_pem
+  value       = module.platform.gateway_key
   sensitive   = true
 }
 

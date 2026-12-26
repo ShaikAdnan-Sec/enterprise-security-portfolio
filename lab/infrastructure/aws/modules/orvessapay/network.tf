@@ -1,74 +1,72 @@
-resource "aws_vpc" "production" {
+resource "aws_vpc" "this" {
   cidr_block           = "10.50.0.0/16"
   enable_dns_support   = true
   enable_dns_hostnames = true
 
-  tags = { Name = local.name }
+  tags = { Name = var.name }
 }
 
-resource "aws_default_security_group" "production" {
-  vpc_id = aws_vpc.production.id
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
 }
 
-resource "aws_internet_gateway" "production" {
-  vpc_id = aws_vpc.production.id
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
 
-  tags = { Name = local.name }
+  tags = { Name = var.name }
 }
 
-resource "aws_subnet" "production" {
+resource "aws_subnet" "this" {
   for_each = local.subnets
 
-  vpc_id            = aws_vpc.production.id
+  vpc_id            = aws_vpc.this.id
   availability_zone = each.value.zone
   cidr_block        = each.value.cidr
 
-  tags = { Name = "${local.name}-${each.key}" }
+  tags = { Name = "${var.name}-${each.key}" }
 }
 
-resource "aws_route_table" "production" {
+resource "aws_route_table" "this" {
   for_each = toset(["public", "data", "nodes"])
 
-  vpc_id = aws_vpc.production.id
+  vpc_id = aws_vpc.this.id
 
-  tags = { Name = "${local.name}-${each.key}" }
+  tags = { Name = "${var.name}-${each.key}" }
 }
 
-resource "aws_route_table_association" "production" {
+resource "aws_route_table_association" "this" {
   for_each = local.subnets
 
-  subnet_id      = aws_subnet.production[each.key].id
-  route_table_id = aws_route_table.production[each.value.table].id
+  subnet_id      = aws_subnet.this[each.key].id
+  route_table_id = aws_route_table.this[each.value.table].id
 }
 
 resource "aws_route" "internet" {
-  route_table_id         = aws_route_table.production["public"].id
+  route_table_id         = aws_route_table.this["public"].id
   destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = aws_internet_gateway.production.id
+  gateway_id             = aws_internet_gateway.this.id
 }
 
 resource "aws_vpc_endpoint" "storage" {
-  vpc_id            = aws_vpc.production.id
+  vpc_id            = aws_vpc.this.id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
-  route_table_ids   = [aws_route_table.production["nodes"].id]
+  route_table_ids   = [aws_route_table.this["nodes"].id]
 
-  tags = { Name = "${local.name}-s3" }
+  tags = { Name = "${var.name}-s3" }
 }
 
-resource "aws_flow_log" "production" {
-  vpc_id               = aws_vpc.production.id
+resource "aws_flow_log" "this" {
+  vpc_id               = aws_vpc.this.id
   traffic_type         = "ALL"
   log_destination_type = "s3"
-  log_destination      = "${aws_s3_bucket.logs.arn}/vpc"
-
-  depends_on = [aws_s3_bucket_policy.logs]
+  log_destination      = "${var.log_bucket.arn}/vpc"
 }
 
 resource "aws_security_group" "balancer" {
-  name        = "${local.name}-balancer"
+  name        = "${var.name}-balancer"
   description = "Public entrance of OrvessaPay, open to the lab allowlist only"
-  vpc_id      = aws_vpc.production.id
+  vpc_id      = aws_vpc.this.id
 }
 
 resource "aws_security_group_rule" "balancer" {
@@ -78,7 +76,7 @@ resource "aws_security_group_rule" "balancer" {
   protocol          = "tcp"
   from_port         = 443
   to_port           = 443
-  cidr_blocks       = local.reachable
+  cidr_blocks       = var.reachable
 }
 
 resource "aws_vpc_security_group_ingress_rule" "signed_in" {
@@ -102,9 +100,9 @@ resource "aws_vpc_security_group_egress_rule" "balancer" {
 }
 
 resource "aws_security_group" "nodes" {
-  name        = "${local.name}-nodes"
+  name        = "${var.name}-nodes"
   description = "What reaches the worker nodes from outside the cluster"
-  vpc_id      = aws_vpc.production.id
+  vpc_id      = aws_vpc.this.id
 }
 
 resource "aws_vpc_security_group_ingress_rule" "nodes" {
@@ -119,9 +117,9 @@ resource "aws_vpc_security_group_ingress_rule" "nodes" {
 }
 
 resource "aws_security_group" "database" {
-  name        = "${local.name}-database"
+  name        = "${var.name}-database"
   description = "PostgreSQL, reached from the worker nodes only"
-  vpc_id      = aws_vpc.production.id
+  vpc_id      = aws_vpc.this.id
 }
 
 resource "aws_vpc_security_group_ingress_rule" "database" {
@@ -134,9 +132,9 @@ resource "aws_vpc_security_group_ingress_rule" "database" {
 }
 
 resource "aws_security_group" "egress" {
-  name        = "${local.name}-egress"
+  name        = "${var.name}-egress"
   description = "The gateway instance the worker nodes leave through"
-  vpc_id      = aws_vpc.production.id
+  vpc_id      = aws_vpc.this.id
 }
 
 resource "aws_vpc_security_group_ingress_rule" "egress" {
