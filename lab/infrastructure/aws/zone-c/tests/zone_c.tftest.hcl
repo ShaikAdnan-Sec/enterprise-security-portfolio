@@ -164,6 +164,11 @@ run "only_the_allowlist_reaches_the_zone" {
     condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.egress : startswith(rule.cidr_ipv4, "10.50.")])
     error_message = "The gateway instance serves the worker nodes only."
   }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.signed_in.cidr_ipv4 == null && aws_vpc_security_group_ingress_rule.signed_in.from_port == 443 && aws_vpc_security_group_ingress_rule.signed_in.to_port == 443
+    error_message = "The way in with an AWS sign-in leads from the gateway instance to HTTPS, not from an address range."
+  }
 }
 
 run "pods_cannot_borrow_the_identity_of_their_node" {

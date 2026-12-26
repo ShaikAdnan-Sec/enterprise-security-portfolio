@@ -35,7 +35,7 @@ bash lab/monitoring/try-cluster.sh
 |---|---|
 | Transport | Elasticsearch and Kibana answer only over TLS, and every client verifies their certificate and name |
 | Log shippers | They sign in as `shipper`, which can add records to `logs-*` and can neither read nor change or delete any |
-| Secrets | In AWS, passwords and the certificate key come from encrypted parameters. This server's role reads them; the build identity, which creates them, and the owner's administrators can too. The start-up instructions hold none |
+| Secrets | In AWS, passwords and the certificate key come from encrypted parameters. This server's role reads them, and may otherwise only read the logs and accept [sessions opened with an AWS sign-in](../infrastructure/aws/zone-c/README.md#working-in-the-zone); the build identity, which creates them, and the owner's administrators can too. The start-up instructions hold none |
 | Versions | Images are pinned by version and digest, and Elastic's parsing rules by version |
 
 ## Not in place yet

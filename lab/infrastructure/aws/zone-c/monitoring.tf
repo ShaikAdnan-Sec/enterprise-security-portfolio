@@ -299,6 +299,18 @@ data "aws_iam_policy_document" "siem" {
     actions   = ["sts:AssumeRole"]
     resources = [aws_iam_role.log_reader.arn]
   }
+
+  statement {
+    sid = "AcceptSessionsOpenedWithAnAwsSignIn"
+    actions = [
+      "ssm:UpdateInstanceInformation",
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "siem" {

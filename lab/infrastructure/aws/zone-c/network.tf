@@ -81,6 +81,15 @@ resource "aws_security_group_rule" "balancer" {
   cidr_blocks       = local.reachable
 }
 
+resource "aws_vpc_security_group_ingress_rule" "signed_in" {
+  description                  = "HTTPS from the gateway instance, for sessions opened with an AWS sign-in"
+  security_group_id            = aws_security_group.balancer.id
+  referenced_security_group_id = aws_security_group.egress.id
+  ip_protocol                  = "tcp"
+  from_port                    = 443
+  to_port                      = 443
+}
+
 resource "aws_vpc_security_group_egress_rule" "balancer" {
   for_each = local.node_ports
 

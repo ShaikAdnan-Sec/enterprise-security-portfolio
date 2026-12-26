@@ -92,6 +92,8 @@ jobs:
         with:
           terraform_version: "1.17.3"
           terraform_wrapper: false
+      - name: The tool for the way in with an AWS sign-in is here
+        run: session-manager-plugin --version
       - name: Wait for a switch-off that is under way
         run: python lab/infrastructure/aws/zone-c/switch.py wait on
       - name: The images are public, pinned and were built by this repository
@@ -183,6 +185,8 @@ jobs:
         run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_closed.py
+      - name: The same address gets in with an AWS sign-in
+        run: python lab/infrastructure/aws/zone-c/connect.py --check --role build
       - name: Say what is running
         run: echo "Zone C is on. It goes off five hours from now or in the night, whichever comes first, or earlier with the Zone C off workflow. Switching it on again starts the five hours afresh." >> "$GITHUB_STEP_SUMMARY"
 

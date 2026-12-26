@@ -212,8 +212,8 @@ def save_state():
     print("The state was saved on the second attempt")
 
 
-def assume(account, role):
-    answer = aws(["sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/lab-zone-c-{role}", "--role-session-name", f"zone-c-{role}"])["Credentials"]
+def assume(account, role, name=None):
+    answer = aws(["sts", "assume-role", "--role-arn", f"arn:aws:iam::{account}:role/{name or f'lab-zone-c-{role}'}", "--role-session-name", f"zone-c-{role}"])["Credentials"]
     return {"AWS_ACCESS_KEY_ID": answer["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": answer["SecretAccessKey"], "AWS_SESSION_TOKEN": answer["SessionToken"]}
 
 
