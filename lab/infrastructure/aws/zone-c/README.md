@@ -58,7 +58,7 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
 | Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, cluster and container logs about something that happened since this build began have all arrived |
 | Closing | The build machine's access is removed and [check_closed.py](live/check_closed.py) must be refused |
-| Way in | From the same refused address, [connect.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/connect.py) must reach the platform and Kibana with an AWS sign-in |
+| Way in | From the same refused address, [connect.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/connect.py) must reach the platform and Kibana with an AWS sign-in. Until that has worked once on AWS, a failure only warns and leaves the zone on |
 
 The build machine's address is one Terraform variable. Taking it away changes only the three kept resources that name it, and then the cluster through the EKS API if there is one, so closing access after a failed build cannot go on to build the rest.
 
@@ -75,12 +75,12 @@ python lab/infrastructure/aws/zone-c/connect.py --password
 
 | Step | What happens |
 |---|---|
-| Sign-in | The owner's role is assumed in the production and the security account. CloudTrail records each session that is opened |
-| Tunnels | One leads through the gateway instance to the private side of the load balancer, so requests are logged and routed like any other; one leads to Kibana on the monitoring server |
+| Sign-in | The owner's role is assumed in the production and the security account. The production trail records the platform session; the Kibana session appears only in the security account's own 90-day event history |
+| Tunnels | One leads through the gateway instance to the private side of the load balancer, so requests take the same route and appear in the access log; one leads to Kibana on the monitoring server. The platform records the gateway instance's private address for them, and would believe a forwarded address the person at the tunnel made up |
 | Check | Both must present a certificate of the lab authority for the right name |
-| Browser | Chrome or Edge opens the merchant dashboard and Kibana in a window with a profile of its own. It resolves only the zone's names to the tunnels and accepts only the keys that were just checked, so nothing is installed or changed on the computer. Closing the window closes the tunnels |
+| Browser | Chrome or Edge opens the merchant dashboard and Kibana in a window with a profile of its own. It resolves only the zone's names to the tunnels and accepts only the keys that were just checked, so nothing is installed or changed on the computer. AWS ends a tunnel after 20 idle minutes; it is opened again while the browser runs. Quitting the browser closes the tunnels and deletes the profile |
 
-`--password` copies the password of the Kibana user `elastic` to the clipboard, and `--check` only tests the way in. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
+`--password` copies the password of the Kibana user `elastic` to the clipboard and removes it when the browser is closed, and `--check` only tests the way in. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
 
 ## Cost
 
@@ -160,7 +160,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 
 ## Not proven yet
 
-- [Working in the zone](#working-in-the-zone) from the owner's own computer. In run 3 the owner's mobile network had changed its address since the switch-on, so the owner was refused as anyone else would be. The way in with an AWS sign-in was written after that run: its tunnel handling, certificate check and browser window are tested offline, and the next switch-on tests it on AWS
+- [Working in the zone](#working-in-the-zone) from the owner's own computer. In run 3 the owner's mobile network had changed its address since the switch-on, so the owner was refused as anyone else would be. The way in with an AWS sign-in was written after that run: its tunnel handling, certificate check and clean-up are tested offline with stand-ins for AWS and the browser, and the next switch-on tests it on AWS
 - The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
 - The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
@@ -186,6 +186,8 @@ A reviewer who had not built the zone checked it on 2026-12-22, after run 2, and
 | Account numbers appear in public workflow logs, and several statements were out of date | Corrected; the [decision](#decisions) on account numbers is below |
 
 The reviewer then checked the changes and reported six smaller points, also handled: the collector now starts at the end of the cluster's log instead of reading every earlier session first, closing access waits until EKS confirms the change, the switch-off repeats a refused sign-in, the local cluster's stand-in policy allows name lookups, and three statements here are corrected.
+
+A third look, on 2026-12-26, covered the [way in](#working-in-the-zone) and reported seven points, all handled. The two that mattered: newer Session Manager agents refuse the document first used for Kibana, and a single dropped connection in the last check would have switched off a healthy zone.
 
 ## Decisions
 

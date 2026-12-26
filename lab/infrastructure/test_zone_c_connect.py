@@ -91,30 +91,89 @@ LISTEN = "import socket,sys,time\ns = socket.create_server(('127.0.0.1', int(sys
 
 def test_a_tunnel_leads_to_the_asked_host_and_is_closed_afterwards(tmp_path, monkeypatch):
     started, port = fake_aws(tmp_path, monkeypatch, LISTEN), free_port()
-    with connect.tunnel("i-gateway", "10.50.0.9", port, {}, wait=0.2):
-        assert connect.answers(port)
+    tunnel = connect.Tunnel("production", "i-gateway", "10.50.0.9", port)
+    with pytest.raises(RuntimeError):
+        with connect.opened([tunnel]):
+            tunnel.open({}, wait=0.2)
+            assert connect.answers(port) and not tunnel.ended()
+            raise RuntimeError
     assert not connect.answers(port) and len(started) == 1
     command = started[0]
     assert command[command.index("--target") + 1] == "i-gateway" and command[command.index("--document-name") + 1] == "AWS-StartPortForwardingSessionToRemoteHost"
     assert json.loads(command[command.index("--parameters") + 1]) == {"host": ["10.50.0.9"], "portNumber": ["443"], "localPortNumber": [str(port)]}
 
 
-def test_a_server_that_is_not_ready_is_asked_again_and_then_given_up(tmp_path, monkeypatch):
-    started = fake_aws(tmp_path, monkeypatch, "raise SystemExit(255)\n")
+def test_kibana_is_asked_for_as_a_port_of_its_own_server():
+    command = connect.Tunnel("security", "i-siem", None, 5601).command()
+    assert command[command.index("--document-name") + 1] == "AWS-StartPortForwardingSession"
+    assert json.loads(command[command.index("--parameters") + 1]) == {"portNumber": ["443"], "localPortNumber": ["5601"]}
+
+
+def test_a_server_that_is_not_ready_is_asked_again_and_the_reason_is_shown(tmp_path, monkeypatch, capsys):
+    started = fake_aws(tmp_path, monkeypatch, "print('TargetNotConnected for arn:aws:iam::123456789012:role/x')\nraise SystemExit(255)\n")
     monkeypatch.setattr(connect, "answers", lambda port: False)
-    with pytest.raises(SwitchError, match="did not accept a session"):
-        with connect.tunnel("i-gateway", "10.50.0.9", free_port(), {}, minutes=0.03, wait=0.5):
-            pass
-    assert len(started) > 1
+    tunnel = connect.Tunnel("production", "i-gateway", "10.50.0.9", free_port())
+    with connect.opened([tunnel]), pytest.raises(SwitchError, match="did not accept a session in .* TargetNotConnected") as refusal:
+        tunnel.open({}, minutes=0.03, wait=0.5)
+    assert len(started) > 1 and "123456789012" not in str(refusal.value) + capsys.readouterr().out
 
 
 def test_a_port_that_is_taken_is_never_mistaken_for_the_tunnel(tmp_path, monkeypatch):
     started = fake_aws(tmp_path, monkeypatch, LISTEN)
-    with socket.create_server(("127.0.0.1", 0)) as other:
-        with pytest.raises(SwitchError, match="in use"):
-            with connect.tunnel("i-gateway", "10.50.0.9", other.getsockname()[1], {}):
-                pass
+    with socket.create_server(("127.0.0.1", 0)) as other, pytest.raises(SwitchError, match="in use"):
+        connect.Tunnel("production", "i-gateway", "10.50.0.9", other.getsockname()[1]).open({})
     assert not started
+
+
+@pytest.mark.parametrize("answers,right", [([ConnectionResetError("reset"), (502, b""), (200, b"certificate")], True), ([(502, b"")] * 99, False), ([ssl.SSLCertVerificationError()], False)])
+def test_one_hiccup_is_not_a_failure_but_a_wrong_certificate_is(monkeypatch, answers, right):
+    now, left = {"t": 0.0}, list(answers)
+
+    def ask(*_):
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(connect, "ask", ask)
+    monkeypatch.setattr(connect.time, "monotonic", lambda: now["t"])
+    monkeypatch.setattr(connect.time, "sleep", lambda seconds: now.__setitem__("t", now["t"] + seconds))
+    if right:
+        assert connect.confirm(8443, "api.orvessapay.example", "/", "authority") == b"certificate"
+    else:
+        with pytest.raises(SwitchError):
+            connect.confirm(8443, "api.orvessapay.example", "/", "authority")
+
+
+def test_a_tunnel_that_ends_is_opened_again_with_a_fresh_sign_in_and_nothing_is_left(tmp_path, monkeypatch):
+    class Ended:
+        account, started = "security", []
+
+        def ended(self):
+            return not self.started
+
+        def start(self, env):
+            self.started.append(env)
+
+    profiles, real = [], connect.tempfile.mkdtemp
+    monkeypatch.setattr(connect.tempfile, "mkdtemp", lambda prefix: profiles.append(real(prefix=prefix, dir=tmp_path)) or profiles[0])
+    monkeypatch.setattr(connect, "browser_command", lambda program, profile, pins: [sys.executable, "-c", f"import pathlib,time; pathlib.Path({profile!r}, 'cookies').write_text('x'); time.sleep(1)"])
+    monkeypatch.setattr(connect, "sign_in", lambda role: {"production": {}, "security": {"FRESH": role}})
+    connect.run_browser("browser", set(), [Ended()], "owner", wait=0.2)
+    assert Ended.started == [{"FRESH": "owner"}] and not Path(profiles[0]).exists()
+
+
+@pytest.mark.parametrize("copied_since", [False, True])
+def test_the_password_leaves_the_clipboard_unless_something_else_was_copied(tmp_path, monkeypatch, copied_since):
+    board = tmp_path / "clipboard"
+    copy = [sys.executable, "-c", f"import pathlib,sys; pathlib.Path({str(board)!r}).write_text(sys.stdin.read())"]
+    paste = [sys.executable, "-c", f"import pathlib; print(pathlib.Path({str(board)!r}).read_text())"]
+    monkeypatch.setattr(connect, "CLIPBOARDS", [(copy, paste)])
+    with connect.password_on_the_clipboard("lab-password"):
+        assert board.read_text() == "lab-password"
+        if copied_since:
+            board.write_text("a note")
+    assert board.read_text() == ("a note" if copied_since else "")
 
 
 def test_a_zone_that_is_off_is_named_as_such(monkeypatch, capsys):
@@ -144,6 +203,19 @@ def test_the_owner_and_the_build_sign_in_with_their_own_roles(monkeypatch):
     assert asked == [f"arn:aws:iam::{'1' * 12}:role/OrganizationAccountAccessRole", f"arn:aws:iam::{'2' * 12}:role/OrganizationAccountAccessRole", f"arn:aws:iam::{'3' * 12}:role/lab-zone-c-build", f"arn:aws:iam::{'4' * 12}:role/lab-zone-c-build"]
 
 
+def test_an_empty_answer_is_a_failed_try(certificate):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(*certificate)
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        def serve():
+            with context.wrap_socket(listener.accept()[0], server_side=True) as secured:
+                secured.recv(4096)
+
+        threading.Thread(target=serve, daemon=True).start()
+        with pytest.raises(OSError):
+            connect.ask(listener.getsockname()[1], connect.KIBANA, "/", certificate[0].read_text())
+
+
 def test_the_browser_trusts_only_the_keys_it_was_shown_and_keeps_its_own_profile():
     command = connect.browser_command("chrome", "/tmp/profile", {"b=", "a="})
     assert "--user-data-dir=/tmp/profile" in command and "--ignore-certificate-errors-spki-list=a=,b=" in command
@@ -161,3 +233,4 @@ def test_the_switch_on_proves_the_way_in_from_an_address_that_was_just_refused()
     text = (ZONE_C.parents[3] / ".github" / "workflows" / "zone-c.yml").read_text(encoding="utf-8")
     assert text.index("live/check_closed.py") < text.index("connect.py --check --role build")
     assert text.index("session-manager-plugin --version") < text.index("switch.py apply")
+    assert all("snap install amazon-ssm-agent --classic" in (ZONE_C / name).read_text(encoding="utf-8") for name in ("siem.yaml.tftpl", "egress.yaml.tftpl"))

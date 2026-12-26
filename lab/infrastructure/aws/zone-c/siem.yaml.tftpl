@@ -40,6 +40,7 @@ packages: [docker.io, docker-compose-v2]
 snap:
   commands:
     - snap install aws-cli --classic
+    - snap install amazon-ssm-agent --classic
 runcmd:
   - sysctl --system
   - PATH=$PATH:/snap/bin /opt/monitoring/start.sh
