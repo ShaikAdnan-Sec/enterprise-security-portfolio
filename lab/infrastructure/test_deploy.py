@@ -301,3 +301,12 @@ def test_the_zone_c_roles_are_applied_with_a_prompt(lab, monkeypatch):
     deploy.BACKEND.write_text('bucket = "x"')
     assert deploy.main(["aws-zone-c-identity"]) == 0
     assert [command for command in terraform_commands(lab) if command[0] == "apply"] == [["apply", "-input=false"]]
+
+
+def test_every_stack_is_validated_tested_and_linted_on_every_change():
+    here = Path(__file__).resolve().parent
+    stacks = {path.parent.relative_to(here).as_posix() for path in here.rglob("versions.tf") if ".terraform" not in path.parts}
+    workflow = (here.parents[1] / ".github" / "workflows" / "infrastructure.yml").read_text(encoding="utf-8")
+    validated = re.search(r"stack: \[(.+)\]", workflow)[1].split(", ")
+    linted = re.search(r"for stack in (.+); do", workflow)[1].split()
+    assert set(validated) == stacks and set(linted) == stacks

@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [aws/bootstrap, aws/organization, aws/seeding, aws/modules/zone-roles, aws/zone-c-identity, aws/zone-c, azure/foundation, azure/europe-identity, azure/zone-d]
+        stack: [aws/bootstrap, aws/organization, aws/seeding, aws/modules/zone-roles, aws/modules/log-archive, aws/modules/orvessapay, aws/zone-c-identity, aws/zone-c, azure/foundation, azure/europe-identity, azure/zone-d]
     defaults:
       run:
         working-directory: lab/infrastructure/${{ matrix.stack }}
@@ -81,7 +81,7 @@ jobs:
       - name: Lint every stack
         run: |
           status=0
-          for stack in aws/bootstrap aws/organization aws/seeding aws/modules/zone-roles aws/zone-c-identity aws/zone-c azure/foundation azure/europe-identity azure/zone-d; do
+          for stack in aws/bootstrap aws/organization aws/seeding aws/modules/zone-roles aws/modules/log-archive aws/modules/orvessapay aws/zone-c-identity aws/zone-c azure/foundation azure/europe-identity azure/zone-d; do
             echo "== $stack"
             tflint --chdir "lab/infrastructure/$stack" --config "$GITHUB_WORKSPACE/lab/infrastructure/.tflint.hcl" --format compact || status=1
           done
