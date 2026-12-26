@@ -36,7 +36,7 @@ Progress: 0 of 11 complete.
 | Deliverable | Status | Evidence |
 |---|---|---|
 | Detection-as-code repository: Sigma rules converted with pySigma to Elastic, Sentinel KQL and Splunk SPL, tested in CI | Planned | — |
-| Detection coverage mapped to MITRE ATT&CK v18 Detection Strategies and Analytics | Planned | — |
+| Detection coverage mapped to MITRE ATT&CK v20 Detection Strategies and Analytics | Planned | — |
 | Microsoft Sentinel and Defender XDR for Orvessa Europe and Microsoft 365 | Planned | — |
 | SOAR enrichment and containment playbooks | Planned | — |
 | Deception with canary tokens and honey accounts | Planned | — |
@@ -60,7 +60,7 @@ The program is complete when all of these are true and evidenced:
 
 ## Tools
 
-Elastic Security, Elastic Defend, Microsoft Sentinel, Microsoft Defender XDR, Splunk, Sigma, pySigma, Atomic Red Team, Zeek, Suricata, Vector, Shuffle, Thinkst Canarytokens, Jupyter, ATT&CK v18 Detection Strategies
+Elastic Security, Elastic Defend, Microsoft Sentinel, Microsoft Defender XDR, Splunk, Sigma, pySigma, Atomic Red Team, Zeek, Suricata, Vector, Shuffle, Thinkst Canarytokens, Jupyter, ATT&CK v20 Detection Strategies
 
 ## Automation
 

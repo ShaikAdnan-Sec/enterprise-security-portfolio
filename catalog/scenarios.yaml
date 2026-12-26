@@ -7,7 +7,7 @@
 - {id: SC-07, zones: A B, mode: core, type: Exposure, ref: T1557.001, found: ["00", "12"], fixed: ["07"], condition: "LLMNR and NBT-NS enabled; SMB signing not required on member servers"}
 - {id: SC-08, zones: A, mode: core, type: Exposure, ref: "T1557, T1539", found: ["00", "12"], fixed: ["06"], condition: "MFA by push notification only, including for administrators; no token protection", safety: "Adversary-in-the-middle phishing runs only against lab tenant accounts on a lab-owned domain"}
 - {id: SC-09, zones: A, mode: variant, type: Exposure, ref: T1078.004, found: ["00"], fixed: ["06"], condition: "Legacy authentication exception left in place for a shared service mailbox"}
-- {id: SC-10, zones: A, mode: core, type: Process, ref: T1656, found: ["00", "12"], fixed: ["06"], condition: "Help desk resets MFA methods on a phone call with no identity verification"}
+- {id: SC-10, zones: A, mode: core, type: Process, ref: T1684.001, found: ["00", "12"], fixed: ["06"], condition: "Help desk resets MFA methods on a phone call with no identity verification"}
 - {id: SC-11, zones: A, mode: core, type: Exposure, ref: T1528, found: ["00", "12"], fixed: ["06", "08"], condition: "App registration with Mail.Read application permission and a client secret with no expiry"}
 - {id: SC-12, zones: A, mode: variant, type: Process, ref: T1078.002, found: ["00"], fixed: ["06"], condition: "Leaver accounts remain enabled for months after departure"}
 - {id: SC-13, zones: A, mode: core, type: Exposure, ref: T1039, found: ["00", "10"], fixed: ["10"], condition: "File shares with customer exports readable by Domain Users"}
@@ -80,7 +80,7 @@
 - {id: SC-80, zones: B, mode: core, type: Visibility, ref: T1027, found: ["15", "23"], fixed: ["13", "23"], condition: "Obfuscated loader used by the intruder is not detected by antivirus signatures"}
 - {id: SC-81, zones: A, mode: core, type: Exposure, ref: T1098, found: ["00", "12"], fixed: ["06"], condition: "Non-admin group can create objects in an OU, enabling dMSA abuse with the BadSuccessor technique even after the CVE-2025-53779 patch"}
 - {id: SC-82, zones: C, mode: core, type: Exposure, ref: "OWASP Agentic Top 10 (2026)", found: ["19"], fixed: ["19"], condition: "Support assistant's MCP tool server has broad database access and trusts tool descriptions without verification"}
-- {id: SC-83, zones: A, mode: core, type: Process, ref: T1656, found: ["20", "21"], fixed: ["20", "21"], condition: "Finance approves payment detail changes on voice or video calls with no call-back verification"}
+- {id: SC-83, zones: A, mode: core, type: Process, ref: T1684.001, found: ["20", "21"], fixed: ["20", "21"], condition: "Finance approves payment detail changes on voice or video calls with no call-back verification"}
 - {id: SC-84, zones: C, mode: core, type: Exposure, ref: "T1498, T1499", found: ["08"], fixed: ["08"], condition: "No bot controls or rate limiting on public endpoints and no DDoS response plan"}
 - {id: SC-85, zones: A, mode: variant, type: Exposure, ref: T1003.001, found: ["07", "11"], fixed: ["07"], condition: "BitLocker not enforced on part of the laptop fleet and Credential Guard disabled"}
 - {id: SC-86, zones: A, mode: core, type: Exposure, ref: T1583.001, found: ["14"], fixed: ["14"], condition: "Lookalike domains of Orvessa registered and unmonitored", safety: "Simulated in a lab DNS zone; no lookalike of any real organisation is registered"}

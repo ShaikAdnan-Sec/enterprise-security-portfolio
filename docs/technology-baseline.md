@@ -37,16 +37,16 @@
 | Cybersecurity framework | NIST CSF 2.0 |
 | Incident response | NIST SP 800-61 Rev. 3 |
 | Security controls | NIST SP 800-53 Rev. 5, CIS Controls v8.1, CIS Benchmarks current per platform |
-| Adversary behaviour | MITRE ATT&CK v18 or later, including Detection Strategies and Analytics; MITRE ATLAS |
+| Adversary behaviour | MITRE ATT&CK v20 or later, including Detection Strategies and Analytics; MITRE ATLAS |
 | Workforce | NICE Framework, current components (42 work roles) |
 | Information security management | ISO/IEC 27001:2022 |
 | AI management | ISO/IEC 42001:2023, NIST AI RMF 1.0, EU AI Act |
 | Payments | PCI DSS v4.0.1, PCI PIN Security, SWIFT CSCF current year |
 | Web and API security | OWASP Top 10:2025, OWASP API Security Top 10, OWASP ASVS 5.0 |
 | Mobile security | OWASP MASVS v2 and MASTG |
-| AI application security | OWASP Top 10 for LLM Applications 2025, OWASP Top 10 for Agentic Applications 2026 |
+| AI application security | OWASP Top 10 for LLM Applications 2026, OWASP Top 10 for Agentic Applications 2026 |
 | Vulnerability scoring | CVSS v4.0, EPSS current model, CISA KEV, CISA SSVC |
-| Software supply chain | SLSA v1, CycloneDX 1.6 or later, OpenSSF Scorecard |
+| Software supply chain | SLSA v1.2 with its Source and Build tracks, CycloneDX 1.6 or later, OpenSSF Scorecard |
 | Cryptography | FIPS 203, 204 and 205 for post-quantum algorithms |
 | Zero trust | NIST SP 800-207, CISA Zero Trust Maturity Model 2.0 |
 | OT security | NIST SP 800-82 Rev. 3, IEC 62443 |

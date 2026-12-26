@@ -1070,7 +1070,7 @@
     status: planned
     evidence: ''
   - level: Advanced
-    item: Detection coverage mapped to MITRE ATT&CK v18 Detection Strategies and Analytics
+    item: Detection coverage mapped to MITRE ATT&CK v20 Detection Strategies and Analytics
     status: planned
     evidence: ''
   - level: Advanced
@@ -1117,7 +1117,7 @@
   - Shuffle
   - Thinkst Canarytokens
   - Jupyter
-  - ATT&CK v18 Detection Strategies
+  - ATT&CK v20 Detection Strategies
   automation:
   - Detection CI that replays attack telemetry and fails if a rule stops firing
   - SOAR playbooks for enrichment, user disablement and host isolation
@@ -1445,7 +1445,7 @@
     status: planned
     evidence: ''
   - level: Advanced
-    item: LLM red teaming against the OWASP Top 10 for LLM Applications 2025, the OWASP Top 10 for Agentic Applications 2026 and MITRE ATLAS
+    item: LLM red teaming against the OWASP Top 10 for LLM Applications 2026, the OWASP Top 10 for Agentic Applications 2026 and MITRE ATLAS
     status: planned
     evidence: ''
   - level: Advanced

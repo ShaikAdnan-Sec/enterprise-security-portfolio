@@ -34,7 +34,7 @@ Progress: 0 of 8 complete.
 | Deliverable | Status | Evidence |
 |---|---|---|
 | Risk assessment and DPIA of the support assistant | Planned | — |
-| LLM red teaming against the OWASP Top 10 for LLM Applications 2025, the OWASP Top 10 for Agentic Applications 2026 and MITRE ATLAS | Planned | — |
+| LLM red teaming against the OWASP Top 10 for LLM Applications 2026, the OWASP Top 10 for Agentic Applications 2026 and MITRE ATLAS | Planned | — |
 | Guardrails, prompt injection defences, least-privilege tool access and human confirmation for sensitive actions | Planned | — |
 | Monitoring and logging of AI interactions into the SIEM | Planned | — |
 | Automated adversarial test suite run on every change to the assistant | Planned | — |

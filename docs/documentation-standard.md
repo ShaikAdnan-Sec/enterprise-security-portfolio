@@ -154,7 +154,7 @@ The "What this demonstrates" box uses this form:
 ```markdown
 !!! abstract "What this demonstrates"
     - **Skills:** Active Directory attack-path analysis, Kerberos abuse detection
-    - **Standards:** MITRE ATT&CK v18, NIST CSF 2.0 PR.AA
+    - **Standards:** MITRE ATT&CK v20, NIST CSF 2.0 PR.AA
     - **Evidence:** BloodHound exports, detection test results, retest report
 ```
 

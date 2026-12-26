@@ -15,7 +15,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-07 | A, B | LLMNR and NBT-NS enabled; SMB signing not required on member servers | Exposure | Core | T1557.001 | 00, 12 | 07 |
 | SC-08 | A | MFA by push notification only, including for administrators; no token protection — *Safe build: Adversary-in-the-middle phishing runs only against lab tenant accounts on a lab-owned domain* | Exposure | Core | T1557, T1539 | 00, 12 | 06 |
 | SC-09 | A | Legacy authentication exception left in place for a shared service mailbox | Exposure | Variant | T1078.004 | 00 | 06 |
-| SC-10 | A | Help desk resets MFA methods on a phone call with no identity verification | Process | Core | T1656 | 00, 12 | 06 |
+| SC-10 | A | Help desk resets MFA methods on a phone call with no identity verification | Process | Core | T1684.001 | 00, 12 | 06 |
 | SC-11 | A | App registration with Mail.Read application permission and a client secret with no expiry | Exposure | Core | T1528 | 00, 12 | 06, 08 |
 | SC-12 | A | Leaver accounts remain enabled for months after departure | Process | Variant | T1078.002 | 00 | 06 |
 | SC-13 | A | File shares with customer exports readable by Domain Users | Exposure | Core | T1039 | 00, 10 | 10 |
@@ -88,7 +88,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-80 | B | Obfuscated loader used by the intruder is not detected by antivirus signatures | Visibility | Core | T1027 | 15, 23 | 13, 23 |
 | SC-81 | A | Non-admin group can create objects in an OU, enabling dMSA abuse with the BadSuccessor technique even after the CVE-2025-53779 patch | Exposure | Core | T1098 | 00, 12 | 06 |
 | SC-82 | C | Support assistant's MCP tool server has broad database access and trusts tool descriptions without verification | Exposure | Core | OWASP Agentic Top 10 (2026) | 19 | 19 |
-| SC-83 | A | Finance approves payment detail changes on voice or video calls with no call-back verification | Process | Core | T1656 | 20, 21 | 20, 21 |
+| SC-83 | A | Finance approves payment detail changes on voice or video calls with no call-back verification | Process | Core | T1684.001 | 20, 21 | 20, 21 |
 | SC-84 | C | No bot controls or rate limiting on public endpoints and no DDoS response plan | Exposure | Core | T1498, T1499 | 08 | 08 |
 | SC-85 | A | BitLocker not enforced on part of the laptop fleet and Credential Guard disabled | Exposure | Variant | T1003.001 | 07, 11 | 07 |
 | SC-86 | A | Lookalike domains of Orvessa registered and unmonitored — *Safe build: Simulated in a lab DNS zone; no lookalike of any real organisation is registered* | Exposure | Core | T1583.001 | 14 | 14 |
