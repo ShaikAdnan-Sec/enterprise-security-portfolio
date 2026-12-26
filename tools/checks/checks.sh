@@ -33,8 +33,14 @@ check_versions() {
     echo "$tool environment=$built workflows=$pinned"
     [ -n "$pinned" ] && [ "$built" = "$pinned" ] || status=1
   done
+  built=$(sed -n "s/^ARG ACTIONS_LOCK_VERSION=//p" tools/checks/Dockerfile)
+  pinned=$(sed -nE "s/^ +- uses: github\/gh-actions-lock@verify\/v([0-9.]+)$/\1/p" .github/workflows/*.yml | sort -u)
+  echo "ACTIONS_LOCK environment=$built workflows=$pinned"
+  [ -n "$pinned" ] && [ "$built" = "$pinned" ] || status=1
   return $status
 }
+
+check_lockfile() { actions-lock --verify-local; }
 
 check_catalog() { python tools/build_catalog.py --check; }
 

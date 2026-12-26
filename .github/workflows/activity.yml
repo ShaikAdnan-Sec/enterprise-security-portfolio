@@ -34,8 +34,8 @@ jobs:
   schedule:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.12"
       - run: pip install pytest -r tools/requirements.txt
@@ -47,7 +47,7 @@ jobs:
           plan --channel files --entity orvessa --people 12 --limit 8 --out plans/files.jsonl
           plan --channel loan-system --people 18 --limit 5 --out plans/loan-system.jsonl
           plan --channel back-office --people 15 --limit 6 --out plans/back-office.jsonl
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: activity-plans
           path: plans
@@ -55,8 +55,8 @@ jobs:
   agent-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: "26"
           cache: npm
@@ -83,11 +83,11 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: activity-plans
           path: plans
@@ -129,7 +129,7 @@ jobs:
             if ($delay -lt 0 -or $delay -gt 20) { throw "Carried out $delay seconds from its scheduled time." }
           }
           exit 0
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: windows-file-activity
@@ -158,11 +158,11 @@ jobs:
     env:
       STACK: ${{ matrix.application == 'back-office' && 'orvessapay' || matrix.application }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.14"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: activity-plans
           path: plans
@@ -201,7 +201,7 @@ jobs:
             --performed out/performed.jsonl --audit out/audit.csv --log out/application.log --report out/report.md || status=$?
           cat out/report.md >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: ${{ matrix.application }}-activity

@@ -6,6 +6,8 @@ ARG TFLINT_VERSION=0.66.0
 ARG GITLEAKS_VERSION=8.24.3
 ARG LYCHEE_VERSION=0.24.2
 ARG CHECKOV_VERSION=3.4.14
+ARG ACTIONS_LOCK_VERSION=0.5.1
+ARG ACTIONS_LOCK_SHA256=94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a
 
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 python3-venv shellcheck unzip \
     && rm -rf /var/lib/apt/lists/* \
@@ -29,6 +31,8 @@ RUN set -eu; cd /tmp; \
     lychee="lychee-x86_64-unknown-linux-gnu.tar.gz"; base="https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}"; \
     fetch "$base/$lychee"; fetch "$base/$lychee.sha256"; sha256sum --check --status "$lychee.sha256"; mkdir lychee; tar -xzf "$lychee" -C lychee; \
     install "$(find lychee -type f -name lychee)" /usr/local/bin/lychee; \
+    curl -fsSL --retry 5 -o actions-lock "https://github.com/github/gh-actions-lock/releases/download/v${ACTIONS_LOCK_VERSION}/linux-amd64"; \
+    echo "${ACTIONS_LOCK_SHA256}  actions-lock" | sha256sum --check --status; install actions-lock /usr/local/bin/actions-lock; \
     rm -rf /tmp/*
 
 RUN python3 -m venv /opt/python && python3 -m venv /opt/checkov \

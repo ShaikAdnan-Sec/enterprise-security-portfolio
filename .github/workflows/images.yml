@@ -35,8 +35,8 @@ jobs:
     env:
       PACKER_GITHUB_API_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-packer@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: hashicorp/setup-packer@v3.4.0
         with:
           version: ${{ env.PACKER_VERSION }}
       - name: Formatting
@@ -59,7 +59,7 @@ jobs:
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - name: ShellCheck
         run: shellcheck lab/images/aws/scripts/*.sh lab/images/aws/user-data/*.sh
       - name: PSScriptAnalyzer
@@ -96,11 +96,11 @@ jobs:
       PKR_VAR_assume_role_arn: ${{ vars.IMAGE_ACCOUNT_ROLE_ARN }}
       PKR_VAR_organization_arn: ${{ vars.AWS_ORGANIZATION_ARN }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-packer@v3
+      - uses: actions/checkout@v7.0.1
+      - uses: hashicorp/setup-packer@v3.4.0
         with:
           version: ${{ env.PACKER_VERSION }}
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ap-southeast-5
@@ -117,7 +117,7 @@ jobs:
           else
             packer build -color=false -only="orvessa-aws.amazon-ebs.${{ inputs.build }}" .
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: image-manifest
           path: lab/images/aws/manifest.json

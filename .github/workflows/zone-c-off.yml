@@ -33,12 +33,12 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - name: Let a build that is under way finish
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 lab/infrastructure/aws/zone-c/switch.py wait off
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ZONE_C_OFF_ROLE_ARN }}
           aws-region: ap-southeast-5

@@ -7,6 +7,7 @@ Anything done more than twice is automated. Automation is part of the evidence: 
 | Repository | Catalog-driven docs, generated-file check, link check, secret scanning | `tools/build_catalog.py`, GitHub Actions, lychee, Gitleaks | 0 |
 | Documentation site | Repository published as a searchable site | `tools/build_site.py` and Zensical (the maintained successor to Material for MkDocs), built in strict mode and deployed to GitHub Pages by GitHub Actions | 0 |
 | Dependency currency | Pinned versions of providers, images, packages and actions kept current | Renovate weekly pull requests | 0 |
+| Workflow supply chain | Actions run only at the commits recorded in GitHub's workflow lockfile; a check on every push fails when a workflow and the lockfile differ or a locked version has moved | `gh actions-lock`, kept current by Renovate | 0 |
 | Market coverage | Compare program coverage with published role requirements at each release | `tools/market_coverage.py` with `catalog/skills.yaml` | 0 |
 | Releases | GitHub release and tag published with notes and the one-page overview PDF when a new release folder reaches main | `tools/build_release_overview.py` and the release workflow | 0 |
 | Progress tracking | Program status and README progress derived from each deliverable's status and evidence link | `tools/build_catalog.py` | 0 |

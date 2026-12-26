@@ -7,7 +7,7 @@
 | Current by default | Core platforms (servers, endpoints, identity, cloud, Kubernetes, databases, security tooling) run the newest vendor-supported release when their phase is built |
 | Legacy where it is the point | Legacy appears where real organisations still carry it and where handling it is the skill being shown: applications that force NTLM, old protocol settings left enabled, overdue patches, forgotten accounts, and simulated OT, IoT and appliance devices running end-of-life firmware |
 | No end-of-life general-purpose operating systems | Unsupported Windows or Linux releases are not built; their risk is shown through the containment standard in program 07 instead |
-| Pinned and updated | Versions are pinned in code; Renovate opens weekly update pull requests for Terraform providers, container images, packages and GitHub Actions |
+| Pinned and updated | Versions are pinned in code; Renovate opens weekly update pull requests for Terraform providers, container images, packages and GitHub Actions. Every action the workflows run, and every action those call, is locked to one commit in [`actions.lock`](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/actions.lock) |
 | Standards reviewed each release | Framework versions in the table below are checked at every release, and mappings are updated when a new version is published |
 | Previews only by exception | Preview features are used only when a scenario is about them, and are labelled as preview |
 

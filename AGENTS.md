@@ -75,6 +75,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Catalog and generated docs | `python tools/build_catalog.py --check` |
 | Documentation site | `python tools/build_site.py && zensical build --strict --config-file build/site.yml` |
 | Secrets | `gitleaks git --redact .` |
+| Workflow actions | `python tools/checks/run.py lockfile` finds an action missing from `.github/workflows/actions.lock`; after adding or changing a `uses:`, regenerate the file with `gh actions-lock`, which needs a GitHub sign-in, and never edit it by hand |
 | Terraform (1.17.3) | `terraform fmt -check -recursive`, `terraform validate`, `tflint`, `checkov` in `lab/infrastructure/` |
 | Zone D | `python tools/checks/run.py infrastructure` runs its Terraform and switch tests without Azure; the live tests run only in `.github/workflows/zone-d.yml`. Run `lab/infrastructure` tests on Linux only: their stand-in programs are shell scripts |
 | Zone C | `python tools/checks/run.py infrastructure` runs its Terraform and switch tests without AWS; the live tests run only in `.github/workflows/zone-c.yml` |

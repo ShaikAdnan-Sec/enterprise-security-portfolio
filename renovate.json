@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "extends": ["config:recommended"],
   "labels": ["dependencies"],
   "schedule": ["before 9am on monday"],
   "timezone": "Asia/Kuala_Lumpur",
@@ -16,6 +16,10 @@
     {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "matchDepNames": ["python"],
+      "groupName": "Python"
     },
     {
       "matchManagers": ["terraform"],
