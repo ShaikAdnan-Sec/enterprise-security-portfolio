@@ -419,6 +419,20 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
     assert used == allowed
 
 
+def test_the_off_role_may_ask_everything_the_switch_off_asks():
+    source = text_of(ZONE_C / "switch.py")
+    asked = set()
+    for function in ("servers", "platform"):
+        body = source[source.index(f"def {function}("):source.index("\ndef ", source.index(f"def {function}(") + 1)]
+        asked |= set(re.findall(r'(?:aws|unless_gone)\(\["([\w-]+)", "((?:describe|list)-[\w-]+)"', body))
+    names = {"elbv2": "elasticloadbalancing"}
+    words = {"db": "DB", "acls": "ACLs"}
+    wanted = {f"{names.get(service, service)}:" + "".join(words.get(word, word.capitalize()) for word in command.split("-")) for service, command in asked}
+    role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
+    seeing = role[role.index('sid = "SeeWhatIsRunning"'):role.index('sid = "DeleteWhatTheZoneIsChargedForByTheHour"')]
+    assert len(asked) >= 10 and wanted <= set(re.findall(r'"(\w+:\w+)"', seeing)), wanted - set(re.findall(r'"(\w+:\w+)"', seeing))
+
+
 def test_the_build_role_manages_only_the_zones_own_identities():
     role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
     build = role[role.index('data "aws_iam_policy_document" "build"'):role.index('resource "aws_iam_role_policy" "build"')]

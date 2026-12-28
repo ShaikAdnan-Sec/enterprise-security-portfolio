@@ -251,17 +251,28 @@ run "sc84_the_firewall_has_the_managed_rules_and_no_rate_limit" {
   }
 
   assert {
-    condition     = toset([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].name]) == toset(["AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesSQLiRuleSet"]) && alltrue([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].vendor_name == "AWS" && length(rule.override_action[0].none) == 1])
+    condition     = toset([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].name if length(rule.statement[0].managed_rule_group_statement) > 0]) == toset(["AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesSQLiRuleSet"]) && alltrue([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].vendor_name == "AWS" && length(rule.override_action[0].none) == 1 if length(rule.statement[0].managed_rule_group_statement) > 0])
     error_message = "AWS's common rules, known bad inputs and SQL injection rules block what they match, as the company's IT states."
   }
 
   assert {
-    condition     = flatten([for rule in aws_wafv2_web_acl.this[0].rule : [for override in rule.statement[0].managed_rule_group_statement[0].rule_action_override : "${override.name}:${length(override.action_to_use[0].count)}"]]) == ["SizeRestrictions_BODY:1"]
+    condition     = flatten([for rule in aws_wafv2_web_acl.this[0].rule : [for override in rule.statement[0].managed_rule_group_statement[0].rule_action_override : "${override.name}:${length(override.action_to_use[0].count)}"] if length(rule.statement[0].managed_rule_group_statement) > 0]) == ["SizeRestrictions_BODY:1"]
     error_message = "Only the body size rule only counts, because identity documents of up to 10 MB are uploaded through the API."
   }
 
   assert {
-    condition     = alltrue([for rule in aws_wafv2_web_acl.this[0].rule : length(rule.statement[0].rate_based_statement) == 0])
+    condition = one([for rule in aws_wafv2_web_acl.this[0].rule : {
+      after_the_common_rules = rule.priority > 10 && rule.priority < 20
+      blocks                 = length(rule.action[0].block) == 1
+      label                  = rule.statement[0].and_statement[0].statement[0].label_match_statement[0].key
+      except                 = rule.statement[0].and_statement[0].statement[1].not_statement[0].statement[0].byte_match_statement[0].search_string
+      exactly                = rule.statement[0].and_statement[0].statement[1].not_statement[0].statement[0].byte_match_statement[0].positional_constraint
+    } if rule.name == "large-bodies-outside-document-uploads"]) == { after_the_common_rules = true, blocks = true, label = "awswaf:managed:aws:core-rule-set:SizeRestrictions_Body", except = "/v1/kyc/documents", exactly = "EXACTLY" }
+    error_message = "A body over 8 KB, which the managed rules inspect only in part, is refused everywhere except where documents are uploaded."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_wafv2_web_acl.this[0].rule : length(rule.statement[0].rate_based_statement) == 0]) && length(aws_wafv2_web_acl.this[0].rule) == 4
     error_message = "SC-84: no rule limits how fast a client may send."
   }
 

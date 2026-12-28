@@ -53,10 +53,11 @@ OrvessaPay's IT states that the public API sits behind a web application firewal
 | Rule group | What it blocks |
 |---|---|
 | Common rule set | Cross-site scripting, local and remote file inclusion, requests to the cloud's metadata service, requests without a user agent, and other common attacks. Its rule against bodies over 8 KB only counts, because customers upload identity documents of up to 10 MB through the API |
+| Large bodies outside document uploads | A rule of the lab's own, after the common rules: a body over 8 KB is refused unless it goes to `/v1/kyc/documents`. A load balancer hands the firewall only the first 8 KB of a body, so anything placed after that would otherwise pass every rule |
 | Known bad inputs | Requests that exploit known flaws, among them the Log4j lookups |
 | SQL database | SQL injection in the query, the body, the cookies and the path |
 
-Everything it sees, allowed or blocked, goes to the log group `aws-waf-logs-orvessapay-prod` and from there to Elastic Security. It has no rate-based rule and no bot control, so a client may send as fast as it likes: that is [SC-84](../../../scenario-catalogue.md). Staging has no firewall; it is reached from allowlisted addresses only. The platform's own tests run inside the cluster and do not pass through it.
+Everything it sees, allowed or blocked, goes to the log group `aws-waf-logs-orvessapay-prod` and from there to Elastic Security. It has no rate-based rule and no bot control, so a client may send as fast as it likes: that is [SC-84](../../../scenario-catalogue.md). An uploaded document is inspected in its first 8 KB only; the KYC service then accepts only a PDF, JPEG or PNG and keeps it in S3 without opening it. Staging has no firewall, because the company states one for its public API only. In the lab both load balancers accept allowlisted addresses only, so the firewall sees the lab's own traffic. The platform's own tests run inside the cluster and do not pass through it.
 
 ## Switching on and off
 
@@ -110,7 +111,7 @@ List prices for Malaysia (ap-southeast-5) from the AWS price list on 2026-12-21,
 | Four public addresses: two of the load balancer, one each of the gateway instance and the monitoring server | 0.020 |
 | Disks, 168 GB | 0.020 |
 | Gateway instance, t4g.nano | 0.005 |
-| Firewall: US$5 a month for the web ACL and US$1 for each of its three rule groups, charged by the hour, plus US$0.60 per million requests. From 2027-02-01 AWS charges US$0.01 an hour for each load balancer it protects instead | 0.011 |
+| Firewall: US$5 a month for the web ACL and US$1 for each of its four rules, charged by the hour, plus US$0.60 per million requests and its log at the CloudWatch rate. [AWS has announced](https://aws.amazon.com/blogs/security/introducing-aws-waf-simplified-pricing/) that from 2027-02-01 it charges US$0.01 an hour for each load balancer a web ACL protects instead, as its [pricing page](https://aws.amazon.com/waf/pricing/) also says | 0.012 |
 | **Total** | **0.59** |
 
 Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works above its baseline for long is charged up to US$0.05 per processor hour more, a few cents for a start and a load.
@@ -150,7 +151,7 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 
 1. `deploy.py aws-bootstrap` again, which adds the two roles GitHub uses for this zone, and `deploy.py aws-organization` again, which protects the lab's roles. Until AWS raises the account limit it needs `--waiting shared-services zone-a-datacentre zone-b-sendera`, as the [foundation](../../README.md#operating-notes) explains.
 2. `deploy.py aws-seeding` again, which lets the build read the sealed draw.
-3. `deploy.py aws-zone-c-identity`, which creates the build and the switch-off role in the production and the security account and prints their account numbers.
+3. `deploy.py aws-zone-c-identity`, which creates the build and the switch-off role in the production and the security account and prints their account numbers. Apply it again whenever [the roles module](../modules/zone-roles/main.tf) changes, before pushing a switch that needs the new rights: on 2026-12-28 the switch-off was taught to remove the firewall before its role could list one, and every switch-off would have failed until the stack was applied and both switch-offs were run again by hand
 4. In GitHub: the repository variables `AWS_ZONE_C_ROLE_ARN`, `AWS_ZONE_C_OFF_ROLE_ARN`, `AWS_PRODUCTION_ACCOUNT_ID` and `AWS_SECURITY_ACCOUNT_ID`; a `zone-c-apply` environment with a reviewer and the secret `LAB_ALLOWLIST`; an `aws-off` environment without a reviewer and a `zone-c-session` environment with a wait timer of 300 minutes, each limited to `main`; and the `orvessapay` container package set to public.
 5. Run **Zone C on** and approve it.
 
@@ -183,7 +184,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 - The switch-off after five hours, which has not been needed yet
 - The measured cost per hour; the figures above are list prices. AWS's bill for December 2026 showed US$0.62 with tax for the two accounts before run 3, which is runs 1 and 2 and everything kept in between
 - A switch-on since the platform became a module. Planned against production's real state on 2026-12-26, the module gave the same action and the same values for all 147 resources as the code before it, and moved 103 of them to their new names
-- The [firewall](#firewall), added after run 3. Its Terraform, the switch-off's removal of it and its live tests are tested offline; the next switch-on builds it, and its live tests check that it is attached with the three rule groups and no rate limit, that a script, a Log4j lookup and an SQL injection in a query are refused, that a normal request is answered and that a burst of 150 requests is answered in full, and the build waits for its log in Elastic Security
+- The [firewall](#firewall), added after run 3. Its Terraform, the switch-off's removal of it and its live tests are tested offline; the next switch-on builds it, and its live tests check that it is attached with the three rule groups and no rate limit, that a script, a Log4j lookup and an SQL injection in a query are refused, that a PNG and a PDF of over 8 KB reach the API's sign-in check, that a large body anywhere else is refused, that a normal request is answered and that a burst of 150 requests is answered in full, and the build waits for its log in Elastic Security
 
 ## Independent review
 

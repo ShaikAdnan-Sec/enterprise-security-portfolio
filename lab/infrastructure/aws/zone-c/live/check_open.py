@@ -1,6 +1,6 @@
 import re
 
-from shared import BUILT, PRODUCTION, SECURITY, anonymous, aws, bucket, gateway
+from shared import BUILT, PRODUCTION, SECURITY, anonymous, aws, bucket, gateway, multipart, pdf, png
 
 
 def test_the_load_balancer_serves_the_customer_api_with_the_lab_certificate():
@@ -71,4 +71,15 @@ def test_the_firewall_blocks_a_script_a_lookup_and_an_injection_in_a_query_and_l
 def test_sc84_a_burst_of_requests_is_not_slowed_down():
     answers = [gateway("api.orvessapay.example", "/healthz") for _ in range(150)]
     assert answers.count(200) == 150
+
+
+def test_identity_documents_reach_the_api_through_the_firewall():
+    for name, content, kind in (("mykad-front.png", png(32), "image/png"), ("mykad-back.png", png(33), "image/png"), ("mykad.pdf", pdf(), "application/pdf")):
+        body, content_type = multipart(name, content, kind)
+        assert len(body) > 8192 and gateway("api.orvessapay.example", "/v1/kyc/documents", "POST", body, content_type) == 401, name
+
+
+def test_a_large_body_anywhere_else_is_refused_before_it_reaches_the_api():
+    body = b'{"to": "C0000002", "amount": "1.00", "note": "' + b"x" * 9000 + b'"}'
+    assert gateway("api.orvessapay.example", "/v1/transfers", "POST", body, "application/json") == 403
 

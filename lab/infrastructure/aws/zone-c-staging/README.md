@@ -40,7 +40,7 @@ Both sessions of the day were charged for about 70 minutes together, about US$0.
 | Network | 10.50.0.0/16 | 10.51.0.0/16 |
 | Worker nodes | Two t3.large | One t3.large |
 | Switch-off tag | `zone-c` | `zone-c-staging`, so switching one off leaves the other alone |
-| Firewall | AWS WAF with AWS's managed rules in front of the load balancer | None; staging is reached from allowlisted addresses only |
+| Firewall | AWS WAF with AWS's managed rules in front of the load balancer | None, because the company states a firewall for its public API only |
 | Monitoring | Elastic Security | None, which is SC-99; its trail, flow logs and load balancer log go to an archive of their own in the security account |
 | Who may build it | The same GitHub identity and the same approval as production, through a role of its own in each account. That role has wide rights in the security account, where production's logs are kept, so staging is separate from production for an attacker inside it, not for whoever controls the build |
 | Lab authority | Its own | Its own, so a certificate of one is not trusted in the other. Both use the names under `orvessapay.example`, which never exist outside a client's own settings |

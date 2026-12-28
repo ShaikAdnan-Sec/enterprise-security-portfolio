@@ -345,6 +345,52 @@ resource "aws_wafv2_web_acl" "this" {
   }
 
   rule {
+    name     = "large-bodies-outside-document-uploads"
+    priority = 15
+
+    action {
+      block {}
+    }
+
+    statement {
+      and_statement {
+        statement {
+          label_match_statement {
+            scope = "LABEL"
+            key   = "awswaf:managed:aws:core-rule-set:SizeRestrictions_Body"
+          }
+        }
+
+        statement {
+          not_statement {
+            statement {
+              byte_match_statement {
+                search_string         = "/v1/kyc/documents"
+                positional_constraint = "EXACTLY"
+
+                field_to_match {
+                  uri_path {}
+                }
+
+                text_transformation {
+                  priority = 0
+                  type     = "NONE"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-large-bodies"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
     name     = "known-bad-inputs"
     priority = 20
 
