@@ -45,8 +45,18 @@ export function totp(secret: string, at = Date.now()): string {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
+export async function visit(page: Page, url: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await page.goto(url);
+    } catch (error) {
+      if (attempt === 3 || !String(error).includes("net::ERR_NETWORK_CHANGED")) throw error;
+    }
+  }
+}
+
 export async function signIn(page: Page, origin: string, username: string, password: string, secret: string) {
-  await page.goto(origin);
+  await visit(page, origin);
   await page.getByRole("link", { name: /sign in/i }).click();
   await page.locator("#username").fill(username);
   await page.locator("#password").fill(password);

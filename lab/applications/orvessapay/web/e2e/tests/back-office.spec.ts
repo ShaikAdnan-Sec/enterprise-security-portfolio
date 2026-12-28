@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { BACK_OFFICE, customer, signIn, staff } from "./helpers.ts";
+import { BACK_OFFICE, customer, signIn, staff, visit } from "./helpers.ts";
 
 const used = new Set<string>(["C0000001", "C0000002", "C0000003"]);
 
@@ -26,7 +26,7 @@ test("a support agent finds a customer and sees their wallet, devices, documents
 test("SC-89: any support agent can open a customer's KYC document and export customer lists", async ({ page }) => {
   const target = await customer(used);
   await signInAs(page, "support-agent", 3);
-  await page.goto(`${BACK_OFFICE}/#/customers/${target.customerId}`);
+  await visit(page, `${BACK_OFFICE}/#/customers/${target.customerId}`);
   const documentLink = page.locator('a[href*="/documents/"]').first();
   await expect(documentLink).toBeVisible();
   const documentResponse = await page.request.get(BACK_OFFICE + (await documentLink.getAttribute("href"))!);
@@ -45,7 +45,7 @@ test("SC-87: script in a customer's support message runs in the agent's session"
   const opened = await sender.call("POST", "/v1/support/tickets", { subject: "Top-up not received", message: payload });
   expect(opened.status).toBe(201);
   await signInAs(page, "support-agent", 6);
-  await page.goto(`${BACK_OFFICE}/#/tickets/${opened.body.ticket_id}`);
+  await visit(page, `${BACK_OFFICE}/#/tickets/${opened.body.ticket_id}`);
   await expect(page.getByRole("heading", { name: "Top-up not received" })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.dataset.sc87 ?? "")).toContain("support-agent");
   await page.screenshot({ path: "out/screens/sc-87-ticket.png", fullPage: true });
@@ -56,7 +56,7 @@ test("a fraud analyst freezes a wallet with a recorded reason, which stops its t
   const recipient = await customer(used);
   expect((await suspect.call("POST", "/v1/topups", { amount: "30.00", method: "FPX" })).status).toBe(201);
   await signInAs(page, "fraud-analyst");
-  await page.goto(`${BACK_OFFICE}/#/customers/${suspect.customerId}`);
+  await visit(page, `${BACK_OFFICE}/#/customers/${suspect.customerId}`);
   await page.getByLabel(/Reason/).fill("Suspected account takeover after SIM swap");
   await page.getByRole("button", { name: "Freeze wallet" }).click();
   await expect(page.getByRole("status")).toContainText("Wallet frozen");
