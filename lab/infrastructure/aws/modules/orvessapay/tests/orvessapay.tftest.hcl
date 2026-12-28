@@ -286,3 +286,26 @@ run "sc84_the_firewall_has_the_managed_rules_and_no_rate_limit" {
     error_message = "AWS WAF logs only to a group whose name starts with aws-waf-logs-, kept for a year like the other logs."
   }
 }
+
+run "an_environment_built_before_the_firewall" {
+  command   = apply
+  state_key = "before-the-firewall"
+}
+
+run "a_refresh_before_the_firewall_exists_can_read_every_output" {
+  command   = plan
+  state_key = "before-the-firewall"
+
+  plan_options {
+    mode = refresh-only
+  }
+
+  variables {
+    firewall = true
+  }
+
+  assert {
+    condition     = output.firewall_log == "aws-waf-logs-orvessapay-test"
+    error_message = "The name of the firewall's log is known before the firewall exists."
+  }
+}

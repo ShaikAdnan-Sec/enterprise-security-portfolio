@@ -86,7 +86,7 @@ output "document_store" {
 
 output "firewall" {
   description = "The web ACL in front of the load balancer, or null without one."
-  value       = var.firewall ? { name = aws_wafv2_web_acl.this[0].name, arn = aws_wafv2_web_acl.this[0].arn } : null
+  value       = var.firewall ? { name = one(aws_wafv2_web_acl.this[*].name), arn = one(aws_wafv2_web_acl.this[*].arn) } : null
 }
 
 output "firewall_log" {
