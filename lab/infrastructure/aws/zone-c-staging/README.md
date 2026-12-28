@@ -7,7 +7,7 @@
 
 OrvessaPay tries its changes in an AWS account of its own before they reach [production](../zone-c/README.md).
 
-**Status:** the free part (network, storage, log archive, registry, roles and the two users) is built in AWS since 2026-12-27; the part charged by the hour has never been built completely. Two switch-ons on 2026-12-26 and 27 stopped in the free part and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
+**Status:** the free part (network, storage, log archive, registry, roles and the two users) is built in AWS since 2026-12-27; the part charged by the hour has never been built completely. Two switch-ons on 2026-12-26 and 27 stopped in the free part and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range. [Run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52225857743) on 2026-12-28 built the free part and most of the hourly part, then stopped after 11 minutes on a firewall rule that AWS refused, and switched itself off. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
 
 ## How it differs from production
 
@@ -82,6 +82,7 @@ Cluster and database logs add about US$0.55 a gigabyte. The one node carries wha
 | A rehearsal on 2026-12-27 found that the cluster's network policy named production's database range, which would have cut every service in staging off from its database | The range comes from Terraform, a zone that does not state it is refused, and a test keeps environments' ranges out of the manifests |
 | A build of the free part by hand, meant to prove it, also started the cluster and the gateway instance for ten minutes, because a user's policy read a value that was grouped with values of the cluster. It cost about US$0.02 and was removed by the off workflow | The free part is planned first, and the switch refuses to build it if the plan holds a server, disk, address, cluster, node group, database, load balancer, NAT gateway or interface endpoint, which are the kinds the switch-off looks for. A test finds such a dependency in the code |
 | The log of run 2 showed the identifier of the committed key, without its secret | Identifiers are shortened to four characters, and that key was deleted |
+| Run 3: AWS refused the rule that lets the gateway instance reach the cluster's API, because its description held an apostrophe. AWS checks a description only when the rule is created, so neither a plan nor the free part could show it | The description has no apostrophe, and a [test](../../test_zone_c.py) checks every firewall description in the AWS code against the characters AWS accepts |
 
 ## Switching off
 

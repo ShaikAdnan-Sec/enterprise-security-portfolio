@@ -160,6 +160,18 @@ def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
             assert '"Interface"' not in text_of(path)
 
 
+def test_every_firewall_description_uses_only_what_aws_accepts():
+    groups = ("aws_security_group", "aws_security_group_rule", "aws_vpc_security_group_ingress_rule", "aws_vpc_security_group_egress_rule")
+    accepted = re.compile(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{0,255}")
+    found = []
+    for path in sorted((HERE / "aws").rglob("*.tf")):
+        for block in text_of(path).split('\nresource "')[1:]:
+            if block.split('"', 1)[0] in groups:
+                found += [(path.name, block.split("\n", 1)[0], text) for text in re.findall(r'\bdescription\s*=\s*"([^"]*)"', block)]
+    assert len(found) > 10
+    assert [one for one in found if not accepted.fullmatch(one[2])] == []
+
+
 @pytest.mark.parametrize("found,changed,code", [(None, False, 0), ("CREATING", False, 0), ("ACTIVE", True, 0), ("CLOSED", False, 0), ("STUCK", True, 1), ("SILENT", True, 0)])
 def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, monkeypatch, tmp_path, found, changed, code):
     done, asked, polls = runs(), [], []

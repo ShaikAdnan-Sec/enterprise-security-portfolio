@@ -19,7 +19,7 @@ resource "aws_eks_access_policy_association" "pipeline" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "tunnel" {
-  description                  = "The cluster's API from the gateway instance, for the pipeline's tunnel"
+  description                  = "The cluster API from the gateway instance, for the pipeline tunnel"
   security_group_id            = module.platform.access.cluster_group
   referenced_security_group_id = module.platform.access.gateway_group
   ip_protocol                  = "tcp"
