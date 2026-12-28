@@ -55,10 +55,13 @@ def test_production_activity_reaches_the_security_account():
 def test_the_firewall_in_front_of_the_load_balancer_has_the_managed_rules_and_no_rate_limit():
     balancer = aws(PRODUCTION, "elbv2", "describe-load-balancers", "--names", BUILT["cluster_name"])["LoadBalancers"][0]["LoadBalancerArn"]
     firewall = aws(PRODUCTION, "wafv2", "get-web-acl-for-resource", "--resource-arn", balancer)["WebACL"]
-    groups = {rule["Statement"]["ManagedRuleGroupStatement"]["Name"]: rule["Statement"]["ManagedRuleGroupStatement"] for rule in firewall["Rules"]}
+    groups = {rule["Statement"]["ManagedRuleGroupStatement"]["Name"]: rule["Statement"]["ManagedRuleGroupStatement"] for rule in firewall["Rules"] if "ManagedRuleGroupStatement" in rule["Statement"]}
     assert firewall["ARN"] == BUILT["firewall"]["arn"] and set(groups) == {"AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesSQLiRuleSet"}
     assert [override["Name"] for override in groups["AWSManagedRulesCommonRuleSet"].get("RuleActionOverrides", [])] == ["SizeRestrictions_BODY"]
-    assert not any("RateBasedStatement" in str(rule["Statement"]) for rule in firewall["Rules"])
+    assert len(firewall["Rules"]) == 4 and not any("RateBasedStatement" in str(rule["Statement"]) for rule in firewall["Rules"])
+    own = [rule for rule in firewall["Rules"] if "ManagedRuleGroupStatement" not in rule["Statement"]]
+    assert [(rule["Name"], list(rule["Action"]), rule["Statement"]["AndStatement"]["Statements"][0]["LabelMatchStatement"]["Key"]) for rule in own] == [
+        ("large-bodies-outside-document-uploads", ["Block"], "awswaf:managed:aws:core-rule-set:SizeRestrictions_Body")]
 
 
 def test_the_firewall_blocks_a_script_a_lookup_and_an_injection_in_a_query_and_lets_the_api_answer():

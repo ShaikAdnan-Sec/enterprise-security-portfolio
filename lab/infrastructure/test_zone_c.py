@@ -3,6 +3,7 @@ import importlib.util
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -417,6 +418,42 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
     used = set(re.findall(r'"(delete-[\w-]+|terminate-[\w-]+|release-[\w-]+)"', text_of(ZONE_C / "switch.py")))
     allowed = {re.sub(r"(?<!^)([A-Z])", r"-\1", action.partition(":")[2]).lower().replace("d-b-", "db-").replace("a-c-l", "acl") for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting)}
     assert used == allowed
+
+
+def firewall_as_aws_reports_it():
+    managed = lambda name, priority, group, overrides=(): {"Name": name, "Priority": priority, "OverrideAction": {"None": {}},
+        "Statement": {"ManagedRuleGroupStatement": {"VendorName": "AWS", "Name": group, **({"RuleActionOverrides": [{"Name": rule, "ActionToUse": {"Count": {}}} for rule in overrides]} if overrides else {})}}}
+    own = {"Name": "large-bodies-outside-document-uploads", "Priority": 15, "Action": {"Block": {}}, "Statement": {"AndStatement": {"Statements": [
+        {"LabelMatchStatement": {"Scope": "LABEL", "Key": "awswaf:managed:aws:core-rule-set:SizeRestrictions_Body"}},
+        {"NotStatement": {"Statement": {"ByteMatchStatement": {"SearchString": "/v1/kyc/documents", "FieldToMatch": {"UriPath": {}}, "PositionalConstraint": "EXACTLY"}}}}]}}}
+    return {"ARN": "arn:aws:wafv2:ap-southeast-5:111111111111:regional/webacl/orvessapay-prod/id", "Rules": [
+        managed("common", 10, "AWSManagedRulesCommonRuleSet", ["SizeRestrictions_BODY"]), own,
+        managed("known-bad-inputs", 20, "AWSManagedRulesKnownBadInputsRuleSet"), managed("sql-injection", 30, "AWSManagedRulesSQLiRuleSet")]}
+
+
+@pytest.mark.parametrize("change,passes", [(None, True), ("own rule counts", False), ("rate rule", False), ("no sql rules", False)])
+def test_the_live_check_of_the_firewall_reads_every_kind_of_rule(monkeypatch, change, passes):
+    reported = firewall_as_aws_reports_it()
+    if change == "own rule counts":
+        reported["Rules"][1]["Action"] = {"Count": {}}
+    elif change == "rate rule":
+        reported["Rules"].append({"Name": "rate", "Priority": 40, "Action": {"Block": {}}, "Statement": {"RateBasedStatement": {"Limit": 100}}})
+    elif change == "no sql rules":
+        reported["Rules"].pop()
+    shared = type(sys)("shared")
+    shared.BUILT, shared.PRODUCTION, shared.SECURITY = {"cluster_name": "orvessapay-prod", "firewall": {"arn": reported["ARN"]}}, "production", "security"
+    shared.aws = lambda account, *arguments: {"LoadBalancers": [{"LoadBalancerArn": "arn/balancer"}]} if arguments[0] == "elbv2" else {"WebACL": reported}
+    for name in ("anonymous", "bucket", "gateway", "multipart", "pdf", "png"):
+        setattr(shared, name, None)
+    monkeypatch.setitem(sys.modules, "shared", shared)
+    spec = importlib.util.spec_from_file_location("zone_c_live_open", ZONE_C / "live" / "check_open.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    if passes:
+        live.test_the_firewall_in_front_of_the_load_balancer_has_the_managed_rules_and_no_rate_limit()
+    else:
+        with pytest.raises(AssertionError):
+            live.test_the_firewall_in_front_of_the_load_balancer_has_the_managed_rules_and_no_rate_limit()
 
 
 def test_the_off_role_may_ask_everything_the_switch_off_asks():
