@@ -134,7 +134,9 @@ def create_app(pool=None, verifier=None, wallet=None, model=None, tools=None, es
                     stop = answer["stop_reason"]
                     calls = [block for block in answer["content"] if block["type"] == "tool_use"]
                     if stop != "tool_use" or not calls:
-                        kept = [block for block in answer["content"] if block["type"] != "tool_use"] or [{"type": "text", "text": UNFINISHED}]
+                        kept = [block for block in answer["content"] if block["type"] != "tool_use"]
+                        if not any(block["type"] == "text" and block.get("text", "").strip() for block in kept):
+                            kept.append({"type": "text", "text": UNFINISHED})
                         turns.append({"role": "assistant", "content": kept})
                         break
                     turns.append({"role": "assistant", "content": answer["content"]})

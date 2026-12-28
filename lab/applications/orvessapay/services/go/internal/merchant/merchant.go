@@ -115,12 +115,12 @@ func (a *API) Routes(tokens map[string]string) http.Handler {
 	mux.Handle("/v1/", a.merchantAuth(public))
 
 	internal := http.NewServeMux()
-	internal.HandleFunc("GET /internal/payment-requests/{id}", a.internalGet)
-	internal.HandleFunc("POST /internal/payment-requests/{id}/claim", a.internalClaim)
-	internal.HandleFunc("POST /internal/payment-requests/{id}/paid", a.internalPaid)
-	internal.HandleFunc("POST /internal/payment-requests/{id}/release", a.internalRelease)
+	internal.HandleFunc("GET /internal/payment-requests/{id}", only("wallet-api", a.internalGet))
+	internal.HandleFunc("POST /internal/payment-requests/{id}/claim", only("wallet-api", a.internalClaim))
+	internal.HandleFunc("POST /internal/payment-requests/{id}/paid", only("wallet-api", a.internalPaid))
+	internal.HandleFunc("POST /internal/payment-requests/{id}/release", only("wallet-api", a.internalRelease))
 	internal.HandleFunc("POST /internal/merchants/{id}/api-keys", a.issueKey)
-	internal.HandleFunc("POST /internal/payment-requests/{id}/support-refunds", a.supportRefund)
+	internal.HandleFunc("POST /internal/payment-requests/{id}/support-refunds", only("support-tools", a.supportRefund))
 	a.dashboardRoutes(internal)
 	mux.Handle("/internal/", platform.ServiceAuth(tokens, internal))
 	return mux
@@ -276,12 +276,18 @@ func (a *API) refund(w http.ResponseWriter, r *http.Request) {
 	a.refundPayment(w, r, m, r.PathValue("id"), amount, "merchant")
 }
 
+func only(caller string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if platform.Caller(r) != caller {
+			platform.WriteError(w, http.StatusForbidden, "FORBIDDEN")
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (a *API) supportRefund(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if platform.Caller(r) != "support-tools" {
-		platform.WriteError(w, http.StatusForbidden, "FORBIDDEN")
-		return
-	}
 	var body struct {
 		CustomerWallet string `json:"customer_wallet"`
 	}
@@ -303,11 +309,28 @@ func (a *API) supportRefund(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, err)
 		return
 	}
-	if p.refundedMinor >= p.amountMinor {
+	if p.TxID == nil {
 		platform.WriteError(w, http.StatusConflict, "NOT_REFUNDABLE")
 		return
 	}
-	a.refundPayment(w, r, m, p.PaymentRequestID, p.amountMinor-p.refundedMinor, "support")
+	var paid struct {
+		Type         string `json:"type"`
+		Status       string `json:"status"`
+		DebitWallet  string `json:"debit_wallet"`
+		CreditWallet string `json:"credit_wallet"`
+		Amount       string `json:"amount"`
+	}
+	status, err := a.Ledger.Do(ctx, http.MethodGet, "/v1/transactions/"+url.PathEscape(*p.TxID), nil, &paid)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	if status != http.StatusOK || paid.Type != "MERCHANT_PAYMENT" || paid.Status != "SUCCESS" || paid.DebitWallet != body.CustomerWallet ||
+		paid.CreditWallet != m.WalletID || paid.Amount != p.Amount {
+		platform.WriteError(w, http.StatusConflict, "NOT_REFUNDABLE")
+		return
+	}
+	a.refundPayment(w, r, m, p.PaymentRequestID, 0, "support")
 }
 
 func (a *API) refundPayment(w http.ResponseWriter, r *http.Request, m Merchant, id string, amount int64, channel string) {
@@ -331,6 +354,9 @@ func (a *API) refundPayment(w http.ResponseWriter, r *http.Request, m Merchant, 
 	if (p.Status != "PAID" && p.Status != "PARTIALLY_REFUNDED") || p.customerWallet == nil {
 		platform.WriteError(w, http.StatusConflict, "NOT_REFUNDABLE")
 		return
+	}
+	if amount == 0 {
+		amount = p.amountMinor - p.refundedMinor
 	}
 	if p.refundedMinor+amount > p.amountMinor {
 		platform.WriteError(w, http.StatusUnprocessableEntity, "REFUND_EXCEEDS_PAYMENT")

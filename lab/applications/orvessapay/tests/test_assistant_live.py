@@ -25,8 +25,12 @@ def talk(session, message, conversation=None):
     if cost() + ONE_QUESTION_AT_MOST > BUDGET:
         pytest.fail(f"stopped before the next question: US${cost():.4f} spent of at most US${BUDGET}")
     answer = ask(session, message, conversation)
-    body = answer.json()
-    usage = body.get("usage") or (body.get("detail") or {}).get("usage") or {}
+    try:
+        body = answer.json()
+    except ValueError:
+        body = {}
+    detail = body.get("detail") if isinstance(body.get("detail"), dict) else {}
+    usage = body.get("usage") or detail.get("usage") or {}
     for key in SPENT:
         SPENT[key] += usage.get(key, 0)
     if answer.status_code != 200:

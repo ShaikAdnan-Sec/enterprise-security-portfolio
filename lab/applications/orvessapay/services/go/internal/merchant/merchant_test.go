@@ -183,6 +183,28 @@ func TestSupportRefundsWhatIsLeftOfThePayersPaymentOnceThroughTheMerchantsRecord
 	}
 }
 
+func TestTheToolServerCanNeitherPayNorRefundAPaymentNobodyMade(t *testing.T) {
+	w := setup(t)
+	key := w.key("M000001")
+	_, created := w.call("POST", w.merchant.URL+"/v1/payment-requests", key, map[string]any{"amount": "40.00", "reference": "INV-3001"})
+	id := created["payment_request_id"].(string)
+	base := w.merchant.URL + "/internal/payment-requests/" + id
+	for _, route := range []struct{ method, path string }{{"GET", ""}, {"POST", "/claim"}, {"POST", "/paid"}, {"POST", "/release"}} {
+		if status, _ := w.call(route.method, base+route.path, "support", map[string]string{"customer_id": "C0000001"}); status != http.StatusForbidden {
+			t.Fatalf("support-tools reached %s%s: %d", route.method, route.path, status)
+		}
+	}
+	w.call("POST", base+"/claim", "w", map[string]string{"customer_id": "C0000001"})
+	w.call("POST", base+"/paid", "w", map[string]string{"tx_id": "TX9999999999", "customer_id": "C0000001", "customer_wallet": "W0000001"})
+	if status, _ := w.call("POST", base+"/support-refunds", "support", map[string]string{"customer_wallet": "W0000001"}); status != http.StatusConflict {
+		t.Fatalf("refunded a payment the ledger never made: %d", status)
+	}
+	_, merchant := w.call("GET", w.ledger.URL+"/v1/wallets/WM000001", "w", nil)
+	if merchant["balance"] != "0.00" {
+		t.Fatalf("merchant debited: %v", merchant)
+	}
+}
+
 func TestMerchantsSeeOnlyTheirOwnRequestsAndBadKeysFail(t *testing.T) {
 	w := setup(t)
 	first, second := w.key("M000001"), w.key("M000002")

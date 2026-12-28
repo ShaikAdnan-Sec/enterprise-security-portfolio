@@ -7,6 +7,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -154,9 +155,11 @@ def create_app(pool=None, wallet=None, ledger=None, merchants=None, tokens=None,
 
     @server.custom_route("/healthz", methods=["GET"])
     async def healthz(request: Request):
-        for database in (pool, wallet):
-            with database.connection() as conn:
-                conn.execute("SELECT 1")
+        def check():
+            for database in (pool, wallet):
+                with database.connection() as conn:
+                    conn.execute("SELECT 1")
+        await run_in_threadpool(check)
         return JSONResponse({"status": "ok"})
 
     def refresher():
