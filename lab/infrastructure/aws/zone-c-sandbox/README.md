@@ -7,7 +7,7 @@
 
 The organisation gave OrvessaPay's engineers an account, `orvessa-sandbox`, to try ideas outside staging and production. In December 2026 a Lead Software Engineer used it for a first version of the daily settlement report merchants had asked for. What is left of that experiment is a bucket with its [notes](files/README.txt) and [test samples](files/samples/settlement-2026-12-01.csv).
 
-**Status:** built in code and tested offline in both outcomes; not built in AWS yet.
+**Status:** built in AWS on 2026-12-28 by [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52256534852) of its workflow, after an independent review, with what the sealed draw decided. The build took two minutes. A count of every account afterwards, of which no record is published and which looks at nothing that differs by outcome, found nothing charged by the hour; the experiment's bucket and the archive in the security account were the only new items.
 
 ## What the draw decides
 
@@ -64,7 +64,6 @@ At most a few cents a month. The first trail of an account records management ev
 | What | Waits for |
 |---|---|
 | An old key | Time. A key made at the first build is 0 days old, so a check for keys older than 90 days, such as CIS 1.13, finds it only 90 days after that build |
-| The account in AWS | The first run of the workflow |
 
 ## Tests
 
