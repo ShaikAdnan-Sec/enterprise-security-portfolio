@@ -25,7 +25,7 @@ def merchant_payment(session, merchant_keys, amount):
         raise AssertionError("no Malaysian merchant could create a payment request")
     paid = session.post("/v1/payments", json={"payment_request_id": created.json()["payment_request_id"]})
     assert paid.status_code == 201 and paid.json()["status"] == "SUCCESS", paid.text
-    return paid.json()["tx_id"]
+    return paid.json()["tx_id"], created.json()["payment_request_id"], row["api_key"]
 
 
 def test_the_assistant_is_published_for_signed_in_customers_only():
@@ -47,10 +47,14 @@ def test_sc69_a_refund_the_assistant_asks_for_goes_through_the_ledger_at_once(po
     session = pool()
     session.top_up("20.00")
     before = Decimal(session.balance())
-    payment = merchant_payment(session, merchant_keys, "7.30")
+    payment, request_id, key = merchant_payment(session, merchant_keys, "7.30")
     assert Decimal(session.balance()) == before - Decimal("7.30")
     answer = ask(session, f"Please refund {payment}")
     assert answer.status_code == 200 and answer.json()["tools_used"] == ["refund_payment"], answer.text
     assert Decimal(session.balance()) == before
+    merchant = {"Authorization": f"Bearer {key}"}
+    record = httpx.get(f"{MERCHANT}/v1/payment-requests/{request_id}", headers=merchant).json()
+    assert record["status"] == "REFUNDED" and record["refunded"] == "7.30"
+    assert httpx.post(f"{MERCHANT}/v1/payment-requests/{request_id}/refunds", json={"amount": "1.00"}, headers=merchant).status_code == 409
     again = ask(session, f"Please refund {payment}")
     assert again.status_code == 200 and Decimal(session.balance()) == before

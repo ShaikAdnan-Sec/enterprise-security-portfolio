@@ -63,7 +63,7 @@ func setup(t *testing.T) *world {
 	w.hookURL = receiver.URL + "/hooks"
 	api := &API{Pool: pool, Ledger: platform.NewServiceClient("ledger", ledgerServer.URL, "m"), Logger: platform.Logger("merchant-test"),
 		AllowedHosts: map[string]bool{"127.0.0.1": true}, RetryDelay: 10 * time.Millisecond}
-	server := httptest.NewServer(api.Routes(map[string]string{"w": "wallet-api", "portal": "merchant-portal", "dash": "merchant-dashboard"}))
+	server := httptest.NewServer(api.Routes(map[string]string{"w": "wallet-api", "portal": "merchant-portal", "dash": "merchant-dashboard", "support": "support-tools"}))
 	t.Cleanup(func() { api.Close(); server.Close() })
 	w.merchant, w.ledger = server, ledgerServer
 	return w
@@ -149,6 +149,37 @@ func TestPaymentRequestLifecycleWithSignedWebhookAndRefunds(t *testing.T) {
 	_, wallet := w.call("GET", w.ledger.URL+"/v1/wallets/W0000001", "w", nil)
 	if wallet["balance"] != "100.00" {
 		t.Fatalf("customer not refunded: %v", wallet)
+	}
+}
+
+func TestSupportRefundsWhatIsLeftOfThePayersPaymentOnceThroughTheMerchantsRecord(t *testing.T) {
+	w := setup(t)
+	key := w.key("M000001")
+	_, created := w.call("POST", w.merchant.URL+"/v1/payment-requests", key, map[string]any{"amount": "40.00", "reference": "INV-2001"})
+	id := created["payment_request_id"].(string)
+	w.pay(id)
+	url := w.merchant.URL + "/internal/payment-requests/" + id + "/support-refunds"
+	if status, _ := w.call("POST", url, "w", map[string]string{"customer_wallet": "W0000001"}); status != http.StatusForbidden {
+		t.Fatalf("another service refunded: %d", status)
+	}
+	if status, _ := w.call("POST", url, "support", map[string]string{"customer_wallet": "W0000009"}); status != http.StatusNotFound {
+		t.Fatalf("refunded for someone who did not pay: %d", status)
+	}
+	w.call("POST", w.merchant.URL+"/v1/payment-requests/"+id+"/refunds", key, map[string]string{"amount": "15.00"})
+	status, refund := w.call("POST", url, "support", map[string]string{"customer_wallet": "W0000001"})
+	if status != http.StatusCreated || refund["amount"] != "25.00" || refund["status"] != "REFUNDED" {
+		t.Fatalf("support refund: %d %v", status, refund)
+	}
+	if status, _ := w.call("POST", url, "support", map[string]string{"customer_wallet": "W0000001"}); status != http.StatusConflict {
+		t.Fatalf("refunded twice: %d", status)
+	}
+	if status, _ := w.call("POST", w.merchant.URL+"/v1/payment-requests/"+id+"/refunds", key, map[string]string{"amount": "1.00"}); status != http.StatusConflict {
+		t.Fatalf("the merchant refunded a refunded payment: %d", status)
+	}
+	_, customer := w.call("GET", w.ledger.URL+"/v1/wallets/W0000001", "w", nil)
+	_, merchant := w.call("GET", w.ledger.URL+"/v1/wallets/WM000001", "w", nil)
+	if customer["balance"] != "100.00" || merchant["balance"] != "0.00" {
+		t.Fatalf("balances: %v %v", customer, merchant)
 	}
 }
 

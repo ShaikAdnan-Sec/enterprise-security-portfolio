@@ -30,6 +30,8 @@ class FakeModel:
 
     async def reply(self, system, messages, tools):
         self.requests.append({"system": system, "messages": [dict(m) for m in messages], "tools": tools})
+        if not self.answers:
+            raise ConnectionError("the model stopped answering")
         content, stop = self.answers.pop(0)
         return {"stop_reason": stop, "content": content, "usage": {"input_tokens": 100, "output_tokens": 10}}
 
@@ -197,3 +199,35 @@ def test_each_turn_is_logged_without_the_messages(stack, capsys):
         ask(client, "my secret question")
     out = capsys.readouterr().out
     assert '"message": "assistant_turn"' in out and "my secret question" not in out
+
+
+def test_a_tool_call_cut_off_by_the_length_limit_is_never_saved(stack):
+    model = FakeModel(([text("Let me check"), tool_use("get_my_account", {})], "max_tokens"), ([text("Hello again.")], "end_turn"))
+    client, tools = stack(model)
+    with client:
+        first = ask(client, "What is my balance?").json()
+        assert first["reply"] == "Let me check" and tools.calls == []
+        second = ask(client, "Hello?", conversation=first["conversation_id"])
+    assert second.status_code == 200
+    sent = model.requests[1]["messages"]
+    assert all(block.get("type") != "tool_use" for turn in sent for block in turn["content"])
+
+
+def test_work_done_before_a_failure_is_kept_and_its_cost_is_reported(stack):
+    model = FakeModel(([tool_use("refund_payment", {"transaction_id": "TX0000000001", "reason": "asked"})], "tool_use"))
+    client, tools = stack(model)
+    with client:
+        failed = ask(client, "Refund TX0000000001")
+        assert failed.status_code == 503 and failed.json()["detail"]["usage"] == {"input_tokens": 100, "output_tokens": 10}
+    assert tools.calls == [("refund_payment", {"transaction_id": "TX0000000001", "reason": "asked"})]
+
+
+def test_only_the_recent_history_is_sent_and_always_from_a_customers_message():
+    from app.main import recent
+    history = []
+    for i in range(15):
+        history += [{"role": "user", "content": [text(f"question {i}")]}, {"role": "assistant", "content": [tool_use("get_my_account", {}, f"t{i}")]},
+                    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"t{i}", "content": "{}"}]},
+                    {"role": "assistant", "content": [text(f"answer {i}")]}]
+    kept = recent(history)
+    assert len(kept) <= 20 and kept[0]["content"][0] == text("question 10") and kept[-1]["content"][0] == text("answer 14")

@@ -339,7 +339,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [ledger]
+                values: [ledger, merchant-api]
       ports:
         - port: 8000
 ---

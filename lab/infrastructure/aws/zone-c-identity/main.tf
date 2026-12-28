@@ -90,13 +90,15 @@ module "security_sandbox" {
   trusted_role_arns  = local.trusted
 }
 
+data "aws_partition" "current" {}
+
 data "aws_iam_role" "assistant_tests" {
   name = "lab-github-zone-c-assistant"
 }
 
 data "aws_iam_policy_document" "assistant_trust" {
   statement {
-    actions = ["sts:AssumeRole", "sts:TagSession"]
+    actions = ["sts:AssumeRole"]
 
     principals {
       type        = "AWS"
@@ -109,7 +111,7 @@ data "aws_iam_policy_document" "assistant_model" {
   statement {
     sid       = "AskTheModelInSingapore"
     actions   = ["bedrock:InvokeModel"]
-    resources = ["arn:aws:bedrock:ap-southeast-1::foundation-model/anthropic.claude-sonnet-5"]
+    resources = ["arn:${data.aws_partition.current.partition}:bedrock:ap-southeast-1::foundation-model/anthropic.claude-sonnet-5"]
   }
 }
 

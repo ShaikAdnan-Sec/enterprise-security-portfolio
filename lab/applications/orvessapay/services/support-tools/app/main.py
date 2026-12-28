@@ -1,7 +1,6 @@
 import hmac
 import os
 import threading
-from decimal import Decimal
 from urllib.parse import quote
 
 from mcp.server import MCPServer
@@ -23,12 +22,9 @@ def parse_tokens(value):
     tokens = {}
     for item in filter(None, (part.strip() for part in value.split(","))):
         caller, _, token = item.partition("=")
-        tokens[token] = caller
+        if caller and token:
+            tokens[token] = caller
     return tokens
-
-
-def money(value):
-    return f"{Decimal(value):.2f}"
 
 
 class Index:
@@ -38,15 +34,13 @@ class Index:
         self.tickets = tickets
 
     def refresh(self):
-        if not self.tickets:
-            return 0
         with self.wallet.connection() as conn:
             rows = conn.execute(
                 """SELECT m.message_id, t.subject, m.body FROM ticket_messages m JOIN support_tickets t USING (ticket_id)
                    WHERE t.status = 'CLOSED' AND m.author_type = 'customer' ORDER BY m.message_id""").fetchall()
         with self.pool.connection() as conn:
             with conn.transaction():
-                for message_id, subject, body in rows:
+                for message_id, subject, body in rows if self.tickets else []:
                     conn.execute(
                         """INSERT INTO documents (source, ref, title, body) VALUES ('ticket', %s, %s, %s)
                            ON CONFLICT (source, ref) DO NOTHING""", (str(message_id), subject, body))
@@ -60,12 +54,13 @@ class Index:
         return [{"title": title, "body": body} for title, body in rows]
 
 
-def create_app(pool=None, wallet=None, ledger=None, tokens=None, index_tickets=None, refresh_seconds=60, hosts=None):
+def create_app(pool=None, wallet=None, ledger=None, merchants=None, tokens=None, index_tickets=None, refresh_seconds=60, hosts=None):
     logs.configure()
     pool = pool or db.connect(db.database_url())
     db.migrate(pool)
     wallet = wallet or db.connect(os.environ["WALLET_DATABASE_URL"])
     ledger = ledger or Upstream("ledger", os.environ["LEDGER_URL"], os.environ["LEDGER_TOKEN"])
+    merchants = merchants or Upstream("merchant-api", os.environ["MERCHANT_API_URL"], os.environ["MERCHANT_API_TOKEN"])
     tokens = tokens if tokens is not None else parse_tokens(os.environ.get("SERVICE_TOKENS", ""))
     if index_tickets is None:
         index_tickets = os.environ.get("INDEX_CLOSED_TICKETS", "false") == "true"
@@ -136,27 +131,32 @@ def create_app(pool=None, wallet=None, ledger=None, tokens=None, index_tickets=N
 
     @server.tool()
     def refund_payment(ctx: Context, transaction_id: str, reason: str) -> dict:
-        """Refund one of the signed-in customer's merchant payments in full, from the merchant's wallet back to the customer's."""
+        """Refund what is left of one of the signed-in customer's merchant payments, from the merchant's wallet back to the customer's."""
         me = customer(ctx)
         payment = ledger_json(f"/v1/transactions/{quote(transaction_id.strip(), safe='')}")
         if payment["type"] != "MERCHANT_PAYMENT" or payment["status"] != "SUCCESS" or payment["debit_wallet"] != me["wallet_id"]:
             raise ToolError("only a completed merchant payment of this customer can be refunded")
+        request_id = (payment.get("context") or {}).get("payment_request_id")
+        if not request_id:
+            raise ToolError("this payment can be refunded only by the merchant")
         try:
-            response = ledger.post("/v1/transactions", json={
-                "type": "REFUND", "debit_wallet": payment["credit_wallet"], "credit_wallet": me["wallet_id"], "amount": money(payment["amount"]),
-                "currency": payment["currency"], "method": "WALLET", "reference": f"Support refund of {payment['tx_id']}"[:140],
-                "idempotency_key": f"support-refund:{payment['tx_id']}", "context": {"reason": reason[:200], "channel": "assistant"}})
+            response = merchants.post(f"/internal/payment-requests/{quote(request_id, safe='')}/support-refunds", json={"customer_wallet": me["wallet_id"]})
         except Unavailable:
-            raise ToolError("the refund was not posted")
-        if response.status_code not in (200, 201):
-            raise ToolError("the refund was not posted")
+            raise ToolError("the refund was not made")
+        if response.status_code == 409:
+            raise ToolError("this payment has already been refunded")
+        if response.status_code != 201:
+            raise ToolError("the refund was not made")
         refund = response.json()
         logs.event("refund_issued", tool="refund_payment", customer_id=me["customer_id"], payment=payment["tx_id"],
-                   refund=refund["tx_id"], amount=refund["amount"])
-        return {"refund_id": refund["tx_id"], "amount": refund["amount"], "currency": refund["currency"], "status": refund["status"]}
+                   refund=refund["refund_id"], amount=refund["amount"], reason_length=len(reason))
+        return {"refund_id": refund["refund_id"], "amount": refund["amount"], "currency": payment["currency"], "status": refund["status"]}
 
     @server.custom_route("/healthz", methods=["GET"])
     async def healthz(request: Request):
+        for database in (pool, wallet):
+            with database.connection() as conn:
+                conn.execute("SELECT 1")
         return JSONResponse({"status": "ok"})
 
     def refresher():
@@ -168,7 +168,7 @@ def create_app(pool=None, wallet=None, ledger=None, tokens=None, index_tickets=N
                 logs.event("index_refresh_failed")
 
     index.refresh()
-    if index_tickets and refresh_seconds:
+    if refresh_seconds:
         threading.Thread(target=refresher, daemon=True).start()
     inner = server.streamable_http_app(stateless_http=True, json_response=True,
                                        transport_security=TransportSecuritySettings(allowed_hosts=hosts, validate_origin=False))
@@ -177,7 +177,7 @@ def create_app(pool=None, wallet=None, ledger=None, tokens=None, index_tickets=N
         if scope["type"] == "http" and scope["path"] != "/healthz":
             headers = dict(scope.get("headers") or [])
             scheme, _, token = headers.get(b"authorization", b"").decode("latin-1").partition(" ")
-            if scheme.lower() != "bearer" or not any(hmac.compare_digest(known, token) for known in tokens):
+            if scheme.lower() != "bearer" or not token or not any(hmac.compare_digest(known, token) for known in tokens):
                 await JSONResponse({"detail": "unauthorised"}, status_code=401)(scope, receive, send)
                 return
         await inner(scope, receive, send)

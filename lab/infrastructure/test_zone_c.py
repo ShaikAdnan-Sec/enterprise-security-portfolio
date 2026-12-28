@@ -651,3 +651,22 @@ def test_the_shared_modules_know_nothing_of_one_environment():
         for path in (HERE / "aws" / "modules" / folder).glob("*.tf*"):
             found = re.search(r"\b10\.\d+\.\d+\.\d+/\d+|\bprod(uction)?\b|\bstaging\b|zone-c", text_of(path).replace('service_ipv4_cidr = "10.96.0.0/16"', ""))
             assert not found, f"{path.name}: {found[0]}"
+
+
+def test_the_assistants_live_tests_ask_only_the_model_in_staging_from_an_environment_of_their_own():
+    bootstrap = text_of(HERE / "aws" / "bootstrap" / "main.tf")
+    role = bootstrap[bootstrap.index("    assistant = {"):]
+    role = role[:role.index("}")]
+    assert 'zones       = ["zone-c-staging"]' in role and "var.assistant_environment" in role
+    assert "for zone in each.value.zones" in bootstrap and 'default     = "assistant-live"' in text_of(HERE / "aws" / "bootstrap" / "variables.tf")
+    identity = text_of(HERE / "aws" / "zone-c-identity" / "main.tf")
+    policy = identity[identity.index('data "aws_iam_policy_document" "assistant_model"'):]
+    policy = policy[:policy.index("\n}\n")]
+    assert policy.count("statement {") == 1 and 'actions   = ["bedrock:InvokeModel"]' in policy and policy.rstrip().endswith('foundation-model/anthropic.claude-sonnet-5"]\n  }')
+    trust = identity[identity.index('data "aws_iam_policy_document" "assistant_trust"'):]
+    trust = trust[:trust.index("\n}\n")]
+    assert 'actions = ["sts:AssumeRole"]' in trust and "data.aws_iam_role.assistant_tests.arn" in trust
+    live = workflow(WORKFLOW.with_name("support-assistant-live.yml"))
+    job = live["jobs"]["live"]
+    assert list(live["on"]) == ["workflow_dispatch"] and job["environment"] == "assistant-live" and job["if"] == "github.ref == 'refs/heads/main'"
+    assert "role/lab-zone-c-staging-assistant" in json.dumps(job["steps"]) and 'ASSISTANT_BUDGET_USD: "0.50"' in text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "tests" / "model-live.yaml")

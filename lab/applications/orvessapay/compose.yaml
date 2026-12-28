@@ -166,7 +166,7 @@ services:
       DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
       LEDGER_URL: http://ledger:8000
       LEDGER_TOKEN: ${LEDGER_TOKEN_MERCHANT}
-      SERVICE_TOKENS: wallet-api=${MERCHANT_TOKEN_WALLET},merchant-portal=${MERCHANT_TOKEN_PORTAL},merchant-dashboard=${MERCHANT_TOKEN_DASHBOARD}
+      SERVICE_TOKENS: wallet-api=${MERCHANT_TOKEN_WALLET},merchant-portal=${MERCHANT_TOKEN_PORTAL},merchant-dashboard=${MERCHANT_TOKEN_DASHBOARD},support-tools=${MERCHANT_TOKEN_SUPPORT}
       WEBHOOK_ALLOWED_HOSTS: tests
     depends_on:
       ledger:
@@ -205,12 +205,16 @@ services:
       WALLET_DATABASE_URL: postgresql://wallet:${WALLET_DB_PASSWORD}@postgres:5432/wallet
       LEDGER_URL: http://ledger:8000
       LEDGER_TOKEN: ${LEDGER_TOKEN_SUPPORT}
+      MERCHANT_API_URL: http://merchant-api:8000
+      MERCHANT_API_TOKEN: ${MERCHANT_TOKEN_SUPPORT}
       SERVICE_TOKENS: support-assistant=${SUPPORT_TOKEN_ASSISTANT}
       MCP_ALLOWED_HOSTS: support-tools:8000
     depends_on:
       wallet-api:
         condition: service_healthy
       ledger:
+        condition: service_healthy
+      merchant-api:
         condition: service_healthy
     healthcheck: *python-health
 

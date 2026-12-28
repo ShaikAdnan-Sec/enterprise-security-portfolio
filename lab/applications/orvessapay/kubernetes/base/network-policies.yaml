@@ -75,7 +75,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [gateway, wallet-api, merchant-dashboard]
+                values: [gateway, wallet-api, merchant-dashboard, support-tools]
       ports:
         - port: 8000
 ---

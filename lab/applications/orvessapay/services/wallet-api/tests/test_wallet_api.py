@@ -51,7 +51,7 @@ def stack(pool):
     app = create_app(pool=pool, verifier=TokenVerifier(None, ISSUER, "orvessapay-api", jwks_client=FakeJwks()),
                      ledger=upstream("ledger", ledger.handle), promotions=upstream("promotions", promotions.handle),
                      merchants=upstream("merchant-api", merchants.handle), notifications=upstream("notifications", notifications.handle),
-                     tokens={"office-token": "back-office"})
+                     tokens={"office-token": "back-office", "assistant-token": "support-assistant"})
     with TestClient(app) as client:
         yield client, ledger, promotions, merchants, notifications
 
@@ -204,3 +204,14 @@ def test_staff_lookups_need_the_service_token(stack):
     profile = client.get("/internal/customers/C0000001", headers=OFFICE).json()
     assert profile["national_id"].startswith("900101") and profile["cards"][0]["last4"] == "1111"
     assert client.get("/internal/customers/C9999999", headers=OFFICE).status_code == 404
+
+
+def test_the_assistants_key_reads_tickets_and_nothing_else(stack):
+    client, *_ = stack
+    assistant = {"Authorization": "Bearer assistant-token"}
+    ticket_id = client.post("/v1/support/tickets", json={"subject": "Top-up missing", "message": "Still waiting"}, headers=auth("C0000002")).json()["ticket_id"]
+    assert client.get("/internal/tickets", params={"status": "ALL"}, headers=assistant).json()["tickets"][0]["customer_name"] == "Benjamin Tan"
+    assert client.get(f"/internal/tickets/{ticket_id}", headers=assistant).status_code == 200
+    assert client.get("/internal/customers", params={"q": "+600111100"}, headers=assistant).status_code == 403
+    assert client.get("/internal/customers/C0000001", headers=assistant).status_code == 403
+    assert client.post(f"/internal/tickets/{ticket_id}/replies", json={"body": "x", "author": "bot"}, headers=assistant).status_code == 403

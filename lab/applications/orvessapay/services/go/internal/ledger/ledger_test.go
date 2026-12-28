@@ -129,8 +129,11 @@ func TestCallersMayOnlyPostTheirOwnTransactionTypes(t *testing.T) {
 	}
 	refund := transfer("W0000002", "W0000001", "1.00", "support-refund")
 	refund["type"] = "REFUND"
-	if status, _ := h.call("POST", "/v1/transactions", "support-token", refund); status != http.StatusCreated {
-		t.Fatalf("support-tools could not post a refund: %d", status)
+	if status, _ := h.call("POST", "/v1/transactions", "support-token", refund); status != http.StatusForbidden {
+		t.Fatalf("support-tools posted a refund itself: %d", status)
+	}
+	if status, _ := h.call("GET", "/v1/wallets/W0000001", "support-token", nil); status != http.StatusOK {
+		t.Fatalf("support-tools could not read a wallet: %d", status)
 	}
 }
 

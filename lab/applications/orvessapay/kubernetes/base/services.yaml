@@ -598,6 +598,8 @@ spec:
           env:
             - name: LEDGER_URL
               value: http://ledger:8000
+            - name: MERCHANT_API_URL
+              value: http://merchant-api:8000
             - name: MCP_ALLOWED_HOSTS
               value: support-tools:8000
           securityContext:

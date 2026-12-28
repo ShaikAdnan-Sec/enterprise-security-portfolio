@@ -2,7 +2,7 @@ from anthropic import AsyncAnthropicBedrock
 
 
 class Bedrock:
-    def __init__(self, model, region, max_tokens=1024, effort="low"):
+    def __init__(self, model, region, max_tokens=2048, effort="low"):
         self.client = AsyncAnthropicBedrock(aws_region=region)
         self.model = model
         self.max_tokens = max_tokens

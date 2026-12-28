@@ -7,3 +7,4 @@ httpx==0.29.0
 pyjwt[crypto]==2.15.1
 anthropic[bedrock]==2.25.0
 mcp==2.4.1
+httpx2==2.18.3

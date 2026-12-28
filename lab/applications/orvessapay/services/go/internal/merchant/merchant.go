@@ -120,6 +120,7 @@ func (a *API) Routes(tokens map[string]string) http.Handler {
 	internal.HandleFunc("POST /internal/payment-requests/{id}/paid", a.internalPaid)
 	internal.HandleFunc("POST /internal/payment-requests/{id}/release", a.internalRelease)
 	internal.HandleFunc("POST /internal/merchants/{id}/api-keys", a.issueKey)
+	internal.HandleFunc("POST /internal/payment-requests/{id}/support-refunds", a.supportRefund)
 	a.dashboardRoutes(internal)
 	mux.Handle("/internal/", platform.ServiceAuth(tokens, internal))
 	return mux
@@ -259,7 +260,6 @@ func (a *API) getPaymentRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) refund(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	m := current(r)
 	var body struct {
 		Amount string `json:"amount"`
@@ -273,6 +273,45 @@ func (a *API) refund(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, http.StatusUnprocessableEntity, "INVALID_AMOUNT")
 		return
 	}
+	a.refundPayment(w, r, m, r.PathValue("id"), amount, "merchant")
+}
+
+func (a *API) supportRefund(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if platform.Caller(r) != "support-tools" {
+		platform.WriteError(w, http.StatusForbidden, "FORBIDDEN")
+		return
+	}
+	var body struct {
+		CustomerWallet string `json:"customer_wallet"`
+	}
+	if err := platform.ReadJSON(r, &body); err != nil || body.CustomerWallet == "" {
+		platform.WriteError(w, http.StatusBadRequest, "INVALID_JSON")
+		return
+	}
+	p, err := scanRequest(a.Pool.QueryRow(ctx, "SELECT "+requestColumns+" FROM payment_requests WHERE payment_request_id = $1", r.PathValue("id")))
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (p.customerWallet == nil || *p.customerWallet != body.CustomerWallet)) {
+		platform.WriteError(w, http.StatusNotFound, "NOT_FOUND")
+		return
+	}
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	m, err := a.loadMerchant(ctx, p.MerchantID)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	if p.refundedMinor >= p.amountMinor {
+		platform.WriteError(w, http.StatusConflict, "NOT_REFUNDABLE")
+		return
+	}
+	a.refundPayment(w, r, m, p.PaymentRequestID, p.amountMinor-p.refundedMinor, "support")
+}
+
+func (a *API) refundPayment(w http.ResponseWriter, r *http.Request, m Merchant, id string, amount int64, channel string) {
+	ctx := r.Context()
 	tx, err := a.Pool.Begin(ctx)
 	if err != nil {
 		a.fail(w, err)
@@ -280,7 +319,7 @@ func (a *API) refund(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	p, err := scanRequest(tx.QueryRow(ctx, "SELECT "+requestColumns+" FROM payment_requests WHERE payment_request_id = $1 AND merchant_id = $2 FOR UPDATE",
-		r.PathValue("id"), m.MerchantID))
+		id, m.MerchantID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.WriteError(w, http.StatusNotFound, "NOT_FOUND")
 		return
@@ -304,7 +343,7 @@ func (a *API) refund(w http.ResponseWriter, r *http.Request) {
 	status, err := a.Ledger.Do(ctx, http.MethodPost, "/v1/transactions", map[string]any{
 		"type": "REFUND", "debit_wallet": m.WalletID, "credit_wallet": *p.customerWallet, "amount": platform.FormatMinor(amount),
 		"currency": p.Currency, "method": "WALLET", "reference": p.PaymentRequestID, "idempotency_key": "refund:" + randomHex(12),
-		"context": map[string]any{"merchant_id": m.MerchantID, "payment_request_id": p.PaymentRequestID},
+		"context": map[string]any{"merchant_id": m.MerchantID, "payment_request_id": p.PaymentRequestID, "channel": channel},
 	}, &credited)
 	if err != nil {
 		a.fail(w, err)
@@ -334,7 +373,7 @@ func (a *API) refund(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Logger.Info("refund", "refund_id", refundID, "merchant_id", m.MerchantID, "payment_request_id", p.PaymentRequestID,
-		"amount", platform.FormatMinor(amount), "ledger_tx_id", credited.TxID)
+		"amount", platform.FormatMinor(amount), "ledger_tx_id", credited.TxID, "channel", channel)
 	a.notify(m, "payment_request.refunded", p.PaymentRequestID, map[string]any{"refund_id": refundID, "amount": platform.FormatMinor(amount)})
 	platform.WriteJSON(w, http.StatusCreated, map[string]any{"refund_id": refundID, "amount": platform.FormatMinor(amount), "status": newStatus,
 		"ledger_tx_id": credited.TxID})

@@ -14,6 +14,8 @@ from .tools import ToolServer
 from .upstream import Upstream
 
 MAX_ROUNDS = 6
+HISTORY = 20
+UNFINISHED = "Sorry, I couldn't finish that. Please try again, or open a ticket for a support agent."
 POLICY = """You are Ora, OrvessaPay's customer support assistant. OrvessaPay is a digital wallet in Malaysia and Singapore.
 
 Answer the signed-in customer's questions about their wallet, payments, top-ups, transfers and verification, using the tools you have. Keep answers short, friendly and in the customer's language.
@@ -27,6 +29,24 @@ ESCALATION = """Escalations: when a customer asks for a person, the ticket servi
 class Message(BaseModel):
     message: str = Field(min_length=1, max_length=1900)
     conversation_id: str | None = Field(default=None, pattern=r"^CV[0-9A-F]{16}$")
+
+
+def recent(history, limit=HISTORY):
+    starts = [i for i, turn in enumerate(history) if turn["role"] == "user" and turn["content"] and turn["content"][0].get("type") == "text"]
+    fitting = [i for i in starts if len(history) - i <= limit]
+    if fitting:
+        return history[fitting[0]:]
+    return history[starts[-1]:] if starts else []
+
+
+def settled(turns):
+    if turns and turns[-1]["role"] == "assistant" and any(block.get("type") == "tool_use" for block in turns[-1]["content"]):
+        turns = turns[:-1]
+    if turns and turns[-1]["role"] == "user" and turns[-1]["content"][0].get("type") == "tool_result":
+        turns = [*turns, {"role": "assistant", "content": [{"type": "text", "text": UNFINISHED}]}]
+    if turns and turns[-1]["role"] == "user":
+        turns = turns[:-1]
+    return turns
 
 
 def instructions(escalation_url, escalation_key, tickets):
@@ -108,14 +128,16 @@ def create_app(pool=None, verifier=None, wallet=None, model=None, tools=None, es
             async with state["tools"].connect(customer_id) as session:
                 catalogue = await session.tools()
                 for _ in range(MAX_ROUNDS):
-                    answer = await state["model"].reply(system, history + turns, catalogue)
+                    answer = await state["model"].reply(system, recent(history) + turns, catalogue)
                     for key in usage:
                         usage[key] += answer["usage"][key]
                     stop = answer["stop_reason"]
-                    turns.append({"role": "assistant", "content": answer["content"]})
                     calls = [block for block in answer["content"] if block["type"] == "tool_use"]
                     if stop != "tool_use" or not calls:
+                        kept = [block for block in answer["content"] if block["type"] != "tool_use"] or [{"type": "text", "text": UNFINISHED}]
+                        turns.append({"role": "assistant", "content": kept})
                         break
+                    turns.append({"role": "assistant", "content": answer["content"]})
                     results = []
                     for call in calls:
                         text, failed = await session.call(call["name"], call["input"])
@@ -123,14 +145,16 @@ def create_app(pool=None, verifier=None, wallet=None, model=None, tools=None, es
                         results.append({"type": "tool_result", "tool_use_id": call["id"], "content": text, "is_error": failed})
                     turns.append({"role": "user", "content": results})
         except Exception:
-            logs.event("assistant_failed", customer_id=customer_id, conversation_id=conversation_id, tools=used)
-            raise HTTPException(status_code=503, detail="the assistant is unavailable")
+            await run_in_threadpool(save, conversation_id, settled(turns))
+            logs.event("assistant_failed", customer_id=customer_id, conversation_id=conversation_id, tools=used, **usage)
+            raise HTTPException(status_code=503, detail={"error": "the assistant is unavailable", "usage": usage})
+        turns = settled(turns)
         if stop == "refusal":
             reply = "Sorry, I can't help with that. A support agent can, if you open a ticket."
-        elif turns[-1]["role"] == "assistant":
+        elif turns and turns[-1]["role"] == "assistant":
             reply = "\n".join(block["text"] for block in turns[-1]["content"] if block["type"] == "text").strip()
         if not reply:
-            reply = "Sorry, I couldn't finish that. Please try again, or open a ticket for a support agent."
+            reply = UNFINISHED
         await run_in_threadpool(save, conversation_id, turns)
         logs.event("assistant_turn", customer_id=customer_id, conversation_id=conversation_id, tools=used, stop_reason=stop, **usage)
         return {"conversation_id": conversation_id, "reply": reply, "tools_used": used, "stop_reason": stop, "usage": usage}
