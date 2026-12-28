@@ -118,6 +118,20 @@ def test_the_switch_and_terraform_name_the_same_things():
     assert f'"{staging.PIPELINE_USER}"' in pipeline
 
 
+def test_sc99_staging_and_its_pipeline_are_watched_by_nothing():
+    terraform = "\n".join(path.read_text(encoding="utf-8") for path in sorted(STAGING.glob("*.tf")))
+    on, production = ((WORKFLOWS / name).read_text(encoding="utf-8") for name in ("zone-c-staging.yml", "zone-c.yml"))
+    company = HERE.parent / "delivery" / "company"
+    shipping = ("lab/monitoring/check.py", "deploy.py monitor", "switch.py monitoring")
+    assert all(step in production for step in shipping)
+    assert not any(step in on for step in shipping)
+    assert not any(f'resource "{kind}"' in terraform for kind in ("aws_sqs_queue", "aws_s3_bucket_notification", "aws_cloudwatch_log_subscription_filter"))
+    assert "monitoring" not in terraform.lower()
+    scripts = [path for folder in (company / ".github" / "workflows", company / "ci") for path in sorted(folder.iterdir())]
+    assert len(scripts) >= 6
+    assert not any(word in path.read_text(encoding="utf-8").lower() for path in scripts for word in ("elastic", "siem", "audit-log", "logs-"))
+
+
 def test_the_free_part_holds_nothing_that_lives_for_a_session_only():
     targets = {target.removeprefix("-target=") for target in switch.free_resources()}
     assert {"module.platform.aws_vpc.this", "module.archive.aws_s3_bucket.this", "aws_iam_user.pipeline", "aws_iam_access_key.developer", "aws_ecr_repository.service"} <= targets

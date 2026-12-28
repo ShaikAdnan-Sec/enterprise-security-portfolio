@@ -40,7 +40,7 @@ Both sessions of the day were charged for about 70 minutes together, about US$0.
 | Network | 10.50.0.0/16 | 10.51.0.0/16 |
 | Worker nodes | Two t3.large | One t3.large |
 | Switch-off tag | `zone-c` | `zone-c-staging`, so switching one off leaves the other alone |
-| Monitoring | Elastic Security | None; its trail, flow logs and load balancer log go to an archive of their own in the security account |
+| Monitoring | Elastic Security | None, which is SC-99; its trail, flow logs and load balancer log go to an archive of their own in the security account |
 | Who may build it | The same GitHub identity and the same approval as production, through a role of its own in each account. That role has wide rights in the security account, where production's logs are kept, so staging is separate from production for an attacker inside it, not for whoever controls the build |
 | Lab authority | Its own | Its own, so a certificate of one is not trusted in the other. Both use the names under `orvessapay.example`, which never exist outside a client's own settings |
 
@@ -63,6 +63,7 @@ Everything else is the same code. The seeded conditions SC-30 and SC-31 belong t
 |---|---|---|---|
 | SC-29 | [pipeline.tf](pipeline.tf) | The AWS key in the company repository's history still works. The lab's boundary, which no real company would have, keeps it from doing anything until an exercise lifts it. The database password beside it opens nothing: no database of that name exists | Terraform test |
 | SC-60 | [running.tf](running.tf) | The pipeline deploys with a stored key that does not expire. Whoever gets it can read every service's secrets and run a pod as the notifications service, whose role can create a function that runs as administrator (SC-30). By the policies the key therefore leads to the whole staging account; nobody has tried it yet | Terraform test |
+| SC-99 | [main.tf](main.tf), [the on workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/zone-c-staging.yml) | Nothing watches staging or the pipeline that deploys to it. CloudTrail, flow and load balancer logs reach an archive in the security account that nothing reads, the cluster's audit log stays in staging's own CloudWatch, container logs are lost with the node, and the company's pipeline runs are collected nowhere. Production's logs reach Elastic Security, so an attacker who comes in through the pipeline or the committed key is unseen in staging. The reason given is a common one: staging holds no real customers | [Test](../../test_zone_c_staging.py) that staging starts none of the log shipping that production starts |
 
 ## Switching on
 

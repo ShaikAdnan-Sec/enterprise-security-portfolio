@@ -71,8 +71,8 @@ Elastic Security, Elastic Defend, Microsoft Sentinel, Microsoft Defender XDR, Sp
 
 | Role in program | Conditions |
 |---|---|
-| Finds | SC-20, SC-41, SC-53, SC-75 |
-| Fixes | SC-19, SC-20, SC-27, SC-53, SC-75, SC-80 |
+| Finds | SC-20, SC-41, SC-53, SC-75, SC-99 |
+| Fixes | SC-19, SC-20, SC-27, SC-53, SC-75, SC-80, SC-99 |
 
 Details in the [scenario catalogue](../../lab/scenario-catalogue.md).
 
