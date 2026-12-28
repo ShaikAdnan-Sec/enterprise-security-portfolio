@@ -118,6 +118,13 @@ def test_a_failure_shows_nothing_of_what_terraform_said(terraform, tmp_path, cap
     assert err.startswith("error: ") and sandbox.SILENT in err
 
 
+@pytest.mark.parametrize("reference", ["aws_iam_user.forgotten[0].arn", "local.trail_or_not", "aws_cloudtrail.this[0].arn"])
+def test_a_resource_that_leans_on_the_outcome_is_never_shown(reference):
+    text = text_of(SANDBOX / "main.tf").replace("locals {\n", "locals {\n  trail_or_not = var.forgotten ? \"none\" : \"sandbox\"\n", 1)
+    text += f'\nresource "aws_s3_object" "note" {{\n  bucket  = aws_s3_bucket.experiment.id\n  key     = "note"\n  content = {reference}\n}}\n'
+    assert "-target=aws_s3_object.note" not in sandbox.shared(text) and "-target=aws_s3_bucket.experiment" in sandbox.shared(text)
+
+
 def test_a_plan_with_something_charged_is_refused_without_naming_it(terraform, tmp_path, capsys):
     fake = terraform(plan=[("aws_instance.experiment", "aws_instance")])
     assert sandbox.main(["apply", "--variables", str(variables(tmp_path, False))]) == 1
@@ -204,6 +211,8 @@ def test_the_workflow_reads_the_draw_without_showing_it():
     assert not any(re.search(r"(?m)^\s*terraform ", run) for run in runs)
     cleanup = next(step for step in jobs["build"]["steps"] if "Remove the private files" == step.get("name"))
     assert cleanup["if"] == "always()" and "selection.json" in cleanup["run"] and "sandbox.tfvars.json" in cleanup["run"]
+    saving = next(step for step in jobs["build"]["steps"] if step.get("name") == "Save the state if Terraform could not")
+    assert saving["if"] == "failure() || cancelled()" and "build.py save-state" in saving["run"]
 
 
 def test_the_workflow_never_says_what_was_built():

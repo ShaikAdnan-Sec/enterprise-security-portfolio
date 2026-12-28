@@ -12,6 +12,7 @@ CONDITION = "SC-32"
 PLAN = "sandbox.tfplan"
 SHARED_PLAN = "shared.tfplan"
 RESOURCE = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}$', re.MULTILINE | re.DOTALL)
+LOCAL = re.compile(r"^  (\w+)\s+= (.+)$", re.MULTILINE)
 SILENT = "its output is not shown, because it would tell what the sealed draw decided"
 
 spec = importlib.util.spec_from_file_location("zone_c_switch_for_the_sandbox", HERE.parent / "zone-c" / "switch.py")
@@ -39,8 +40,17 @@ def write_variables(variants, out):
     print("Variables written")
 
 
-def shared():
-    return ["-target=module.archive", *(f"-target={kind}.{name}" for kind, name, body in RESOURCE.findall((HERE / "main.tf").read_text(encoding="utf-8")) if "var.forgotten" not in body)]
+def shared(text=None):
+    text = (HERE / "main.tf").read_text(encoding="utf-8") if text is None else text
+    resources = {f"{kind}.{name}": body for kind, name, body in RESOURCE.findall(text)}
+    locals_ = dict(LOCAL.findall(text[text.index("locals {"):text.index("\n}\n", text.index("locals {"))])) if "locals {" in text else {}
+    outcome = {"var.forgotten"}
+    while True:
+        grown = outcome | {address for address, body in resources.items() if any(word in body for word in outcome)} | {f"local.{name}" for name, value in locals_.items() if any(word in value for word in outcome)}
+        if grown == outcome:
+            break
+        outcome = grown
+    return ["-target=module.archive", *(f"-target={address}" for address in resources if address not in outcome)]
 
 
 def refuse_what_is_charged(plan):

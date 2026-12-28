@@ -90,7 +90,7 @@ jobs:
       - name: Build the sandbox with what the draw decides
         run: python lab/infrastructure/aws/zone-c-sandbox/build.py apply --variables "$RUNNER_TEMP/sandbox.tfvars.json"
       - name: Save the state if Terraform could not
-        if: failure()
+        if: failure() || cancelled()
         run: python lab/infrastructure/aws/zone-c-sandbox/build.py save-state
       - name: Remove the private files
         if: always()
