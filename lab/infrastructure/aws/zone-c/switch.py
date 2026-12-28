@@ -30,12 +30,12 @@ PARTS = {HERE: "", HERE.parent / "modules" / "log-archive": "module.archive.", H
 CLUSTER = "orvessapay-prod"
 NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
-CHARGED = {"aws_db_instance", "aws_ebs_volume", "aws_eip", "aws_eks_cluster", "aws_eks_node_group", "aws_instance", "aws_lb", "aws_nat_gateway"}
+CHARGED = {"aws_db_instance", "aws_ebs_volume", "aws_eip", "aws_eks_cluster", "aws_eks_node_group", "aws_instance", "aws_lb", "aws_nat_gateway", "aws_wafv2_web_acl"}
 FREE_PLAN = "free-part.tfplan"
 RENAMED = re.compile(r"^\s+from\s+= (\S+)$", re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
-GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound")
+GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound", "WAFNonexistentItemException")
 
 
 class SwitchError(Exception):
@@ -426,16 +426,20 @@ def platform(env, region=REGION):
         found.append({"kind": "NAT gateway", "name": gateway["NatGatewayId"], "leaving": False, "delete": None})
     for endpoint in aws(["ec2", "describe-vpc-endpoints", "--filters", "Name=vpc-endpoint-type,Values=Interface"], env, region)["VpcEndpoints"]:
         found.append({"kind": "interface endpoint", "name": endpoint["VpcEndpointId"], "leaving": False, "delete": None})
+    for firewall in aws(["wafv2", "list-web-acls", "--scope", "REGIONAL"], env, region)["WebACLs"]:
+        found.append({"kind": "firewall", "name": firewall["Name"], "leaving": False,
+                      "delete": ["wafv2", "delete-web-acl", "--scope", "REGIONAL", "--name", firewall["Name"], "--id", firewall["Id"], "--lock-token", firewall["LockToken"]]})
     return found
 
 
 def remaining(production, security):
     platforms = platform(production)
     clusters = any(item["kind"] == "cluster" for item in platforms)
+    balancers = any(item["kind"] == "load balancer" for item in platforms)
     left = [(item, production) for item in [*platforms, *servers(production, own_account=True)]]
     left += [(item, security) for item in servers(security, own_account=False)]
     for item, _ in left:
-        if item["kind"] == "node" and clusters:
+        if (item["kind"] == "node" and clusters) or (item["kind"] == "firewall" and balancers):
             item["leaving"] = True
     return left
 

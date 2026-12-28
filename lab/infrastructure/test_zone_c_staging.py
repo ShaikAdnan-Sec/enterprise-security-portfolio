@@ -57,7 +57,7 @@ class Account:
         if action == "describe-cluster":
             return answer(out={"cluster": {"status": "ACTIVE"}})
         empty = {"list-nodegroups": "nodegroups", "describe-db-instances": "DBInstances", "describe-load-balancers": "LoadBalancers", "describe-nat-gateways": "NatGateways",
-                 "describe-vpc-endpoints": "VpcEndpoints", "describe-instances": "Reservations", "describe-volumes": "Volumes", "describe-addresses": "Addresses"}
+                 "describe-vpc-endpoints": "VpcEndpoints", "describe-instances": "Reservations", "describe-volumes": "Volumes", "describe-addresses": "Addresses", "list-web-acls": "WebACLs"}
         return answer(out={empty[action]: []})
 
 
@@ -258,7 +258,7 @@ def test_nothing_in_the_free_part_reads_a_value_of_the_hourly_part():
     outputs = (HERE / "aws" / "modules" / "orvessapay" / "outputs.tf").read_text(encoding="utf-8")
     hourly = "|".join(f"{kind}\\.{name}" for kind, name in switch.DECLARED.findall((HERE / "aws" / "modules" / "orvessapay" / "running.tf").read_text(encoding="utf-8")))
     paid = {name for name, body in re.findall(r'output "(\w+)" \{(.*?)\n\}', outputs, re.DOTALL) if re.search(hourly, body)}
-    assert {"access", "cluster_name", "database"} <= paid and "document_store" not in paid
+    assert {"access", "cluster_name", "database", "firewall"} <= paid and not {"document_store", "firewall_log"} & paid
     for folder in ("zone-c", "zone-c-staging"):
         for path in (HERE / "aws" / folder).glob("*.tf"):
             if path.name not in (switch.HOURLY, "outputs.tf"):

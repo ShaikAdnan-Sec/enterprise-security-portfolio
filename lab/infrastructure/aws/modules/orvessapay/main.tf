@@ -5,10 +5,11 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  zones       = slice(data.aws_availability_zones.available.names, 0, 2)
-  arn         = "arn:${data.aws_partition.current.partition}"
-  cluster_log = "/aws/eks/${var.name}/cluster"
-  hourly      = { lab-switch = var.switch }
+  zones        = slice(data.aws_availability_zones.available.names, 0, 2)
+  arn          = "arn:${data.aws_partition.current.partition}"
+  cluster_log  = "/aws/eks/${var.name}/cluster"
+  hourly       = { lab-switch = var.switch }
+  firewall_log = "aws-waf-logs-${var.name}"
 
   node_ports = {
     public = 30443

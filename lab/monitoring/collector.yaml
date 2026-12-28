@@ -66,3 +66,18 @@ inputs:
         start_position: end
         scan_frequency: 30s
         latency: 1m
+  - id: firewall
+    type: aws-cloudwatch
+    use_output: default
+    data_stream:
+      namespace: orvessapay
+    streams:
+      - id: firewall
+        data_stream:
+          dataset: aws.waf
+          type: logs
+        log_group_arn: ${env.FIREWALL_LOG_GROUP}
+        role_arn: ${env.READER_ROLE}
+        start_position: end
+        scan_frequency: 30s
+        latency: 1m

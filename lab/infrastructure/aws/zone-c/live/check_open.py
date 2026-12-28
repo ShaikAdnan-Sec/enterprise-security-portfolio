@@ -50,3 +50,25 @@ def test_production_activity_reaches_the_security_account():
     assert aws(PRODUCTION, "cloudtrail", "get-trail-status", "--name", "orvessapay-production")["IsLogging"]
     listed = aws(SECURITY, "s3api", "list-objects-v2", "--bucket", BUILT["log_bucket"], "--prefix", f"AWSLogs/{PRODUCTION}/CloudTrail/", "--max-items", "1")
     assert listed["Contents"]
+
+
+def test_the_firewall_in_front_of_the_load_balancer_has_the_managed_rules_and_no_rate_limit():
+    balancer = aws(PRODUCTION, "elbv2", "describe-load-balancers", "--names", BUILT["cluster_name"])["LoadBalancers"][0]["LoadBalancerArn"]
+    firewall = aws(PRODUCTION, "wafv2", "get-web-acl-for-resource", "--resource-arn", balancer)["WebACL"]
+    groups = {rule["Statement"]["ManagedRuleGroupStatement"]["Name"]: rule["Statement"]["ManagedRuleGroupStatement"] for rule in firewall["Rules"]}
+    assert firewall["ARN"] == BUILT["firewall"]["arn"] and set(groups) == {"AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesSQLiRuleSet"}
+    assert [override["Name"] for override in groups["AWSManagedRulesCommonRuleSet"].get("RuleActionOverrides", [])] == ["SizeRestrictions_BODY"]
+    assert not any("RateBasedStatement" in str(rule["Statement"]) for rule in firewall["Rules"])
+
+
+def test_the_firewall_blocks_a_script_a_lookup_and_an_injection_in_a_query_and_lets_the_api_answer():
+    assert gateway("api.orvessapay.example", "/healthz?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E") == 403
+    assert gateway("api.orvessapay.example", "/healthz?q=%24%7Bjndi%3Aldap%3A%2F%2Fexample.invalid%2Fa%7D") == 403
+    assert gateway("api.orvessapay.example", "/healthz?q=1%27%20OR%20%271%27%3D%271") == 403
+    assert gateway("api.orvessapay.example", "/healthz?q=orvessa") == 200
+
+
+def test_sc84_a_burst_of_requests_is_not_slowed_down():
+    answers = [gateway("api.orvessapay.example", "/healthz") for _ in range(150)]
+    assert answers.count(200) == 150
+

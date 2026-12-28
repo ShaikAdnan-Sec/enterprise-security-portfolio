@@ -149,7 +149,7 @@ def test_the_free_endpoint_to_storage_is_not_taken_for_a_charged_one(monkeypatch
 
 def test_everything_the_switch_off_removes_is_known_as_charged():
     declared = {kind for path in FILES for kind, _ in switch.DECLARED.findall(text_of(path)) if path.name == switch.HOURLY}
-    assert {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb"} == declared & switch.CHARGED
+    assert {"aws_instance", "aws_eks_cluster", "aws_eks_node_group", "aws_db_instance", "aws_lb", "aws_wafv2_web_acl"} == declared & switch.CHARGED
 
 
 def test_nothing_charged_by_the_hour_is_declared_outside_the_hourly_file():
@@ -249,7 +249,7 @@ TAG = [{"Key": "lab-switch", "Value": "zone-c"}]
 class Cloud:
     def __init__(self, stuck=(), extra_in_security=False, gateway=False, stranger=False, silent=0):
         self.stranger, self.silent, self.vanishing, self.polls = stranger, silent, None, 0
-        self.nodegroups, self.clusters, self.databases, self.balancers = ["group"], ["cluster"], ["database"], ["balancer"]
+        self.nodegroups, self.clusters, self.databases, self.balancers, self.firewalls = ["group"], ["cluster"], ["database"], ["balancer"], ["firewall"]
         self.production = {"i-node": [*TAG, {"Key": "eks:cluster-name", "Value": "cluster"}], "i-egress": TAG}
         self.security = {"i-elastic": TAG} | ({"i-other": []} if extra_in_security else {})
         self.volumes, self.nat, self.stuck, self.deleted = {"production": ["vol-left"], "security": []}, ["nat"] if gateway else [], set(stuck), []
@@ -279,6 +279,7 @@ class Cloud:
             "describe-nat-gateways": {"NatGateways": [{"NatGatewayId": name} for name in self.nat]}, "describe-vpc-endpoints": {"VpcEndpoints": []},
             "describe-instances": {"Reservations": [{"Instances": [{"InstanceId": name, "State": {"Name": "running"}, "Tags": tags}]} for name, tags in instances.items()]},
             "describe-volumes": {"Volumes": [{"VolumeId": name, "State": "available", "Tags": TAG} for name in self.volumes[account]]}, "describe-addresses": {"Addresses": []},
+            "list-web-acls": {"WebACLs": [{"Name": name, "Id": f"id-{name}", "LockToken": "token"} for name in self.firewalls]},
         }
         assert action in replies, (action, named)
         return answer(out=replies[action])
@@ -286,21 +287,26 @@ class Cloud:
     def abroad(self, action, command):
         instances = [{"Instances": [{"InstanceId": "i-abroad", "State": {"Name": "running"}}]}] if self.stranger and "us-east-1" in command else []
         kinds = {"list-clusters": "clusters", "describe-db-instances": "DBInstances", "describe-load-balancers": "LoadBalancers", "describe-nat-gateways": "NatGateways",
-                 "describe-vpc-endpoints": "VpcEndpoints", "describe-volumes": "Volumes", "describe-addresses": "Addresses"}
+                 "describe-vpc-endpoints": "VpcEndpoints", "describe-volumes": "Volumes", "describe-addresses": "Addresses", "list-web-acls": "WebACLs"}
         return answer(out={"Reservations": instances} if action == "describe-instances" else {kinds[action]: []})
 
     def delete(self, action, command, instances, account):
         named = command[command.index("--region") - 1]
         name = {"delete-db-instance": "database", "delete-load-balancer": "balancer"}.get(action, named)
+        if action == "delete-web-acl":
+            name = command[command.index("--name") + 1]
+            assert command[command.index("--lock-token") + 1] == "token" and command[command.index("--id") + 1] == f"id-{name}"
         self.deleted.append((account, name))
         if name in self.stuck:
             return answer(1, err="An error occurred (InvalidState): try again")
+        if action == "delete-web-acl" and self.balancers:
+            return answer(1, err="An error occurred (WAFAssociatedItemException) when calling the DeleteWebACL operation")
         if action == "delete-cluster" and self.nodegroups:
             return answer(1, err="ResourceInUseException")
         if action == "delete-nodegroup":
             self.nodegroups = []
             self.production.pop("i-node", None)
-        for held in (self.clusters, self.databases, self.balancers, self.volumes[account]):
+        for held in (self.clusters, self.databases, self.balancers, self.firewalls, self.volumes[account]):
             if name in held:
                 held.remove(name)
         instances.pop(name, None)
@@ -318,9 +324,10 @@ def switch_off(monkeypatch, cloud):
 def test_off_empties_both_accounts_in_an_order_aws_accepts(monkeypatch, clock, capsys):
     cloud = Cloud()
     assert switch_off(monkeypatch, cloud) == 0
-    assert not (cloud.clusters or cloud.nodegroups or cloud.databases or cloud.balancers or cloud.production or cloud.security or cloud.volumes["production"])
+    assert not (cloud.clusters or cloud.nodegroups or cloud.databases or cloud.balancers or cloud.firewalls or cloud.production or cloud.security or cloud.volumes["production"])
     order = [name for _, name in cloud.deleted]
     assert order.index("group") < order.index("cluster") and order.count("cluster") == 1
+    assert order.index("balancer") < order.index("firewall") and order.count("firewall") == 1
     assert "i-node" not in order
     assert "Zone C is off." in capsys.readouterr().out
 
@@ -408,7 +415,7 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
     assert all(re.search(r":(Delete|Release|Terminate)", action) for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting) if not action.startswith("aws:"))
     assert 'variable = "aws:ResourceTag/lab-switch"' in deleting and "values   = [var.zone]" in deleting
     used = set(re.findall(r'"(delete-[\w-]+|terminate-[\w-]+|release-[\w-]+)"', text_of(ZONE_C / "switch.py")))
-    allowed = {re.sub(r"(?<!^)([A-Z])", r"-\1", action.partition(":")[2]).lower().replace("d-b-", "db-") for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting)}
+    allowed = {re.sub(r"(?<!^)([A-Z])", r"-\1", action.partition(":")[2]).lower().replace("d-b-", "db-").replace("a-c-l", "acl") for action in re.findall(r'"(\w+:[A-Z]\w+)"', deleting)}
     assert used == allowed
 
 
@@ -440,14 +447,14 @@ def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
 def test_staging_differs_from_production_only_in_its_settings():
     production, staging = (text_of(HERE / "aws" / name / "main.tf") for name in ("zone-c", "zone-c-staging"))
     blocks = [text[text.index('module "archive"'):] for text in (production, staging)]
-    assert blocks[0].replace("production_account_id", "staging_account_id").replace("10.50.0.0", "10.51.0.0").replace("count = 2", "count = 1") == blocks[1]
+    assert blocks[0].replace("production_account_id", "staging_account_id").replace("10.50.0.0", "10.51.0.0").replace("count = 2", "count = 1").replace("  firewall           = true\n", "") == blocks[1]
     assert not switch.DECLARED.findall(staging)
 
 
 def test_the_build_waits_for_every_log_source_the_platform_collects():
     collected = set(re.findall(r"dataset: ([\w.]+)", text_of(REPOSITORY / "lab" / "monitoring" / "collector.yaml") + text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "kubernetes" / "monitoring" / "agent.yaml")))
     command = next(step["run"] for step in steps() if "lab/monitoring/check.py" in step.get("run", ""))
-    assert collected == set(re.findall(r"(?:aws|kubernetes)\.\w+", command)) and len(collected) == 5
+    assert collected == set(re.findall(r"(?:aws|kubernetes)\.\w+", command)) and len(collected) == 6
 
 
 def test_only_logs_of_this_session_count_as_arrived():

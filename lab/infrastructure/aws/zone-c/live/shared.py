@@ -23,7 +23,7 @@ def gateway(host, path, timeout=20):
     context = ssl.create_default_context(cadata=BUILT["authority"])
     with socket.create_connection((BUILT["balancer_address"], 443), timeout=timeout) as plain:
         with context.wrap_socket(plain, server_hostname=host) as secured:
-            secured.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+            secured.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: orvessa-lab-live-check/1\r\nConnection: close\r\n\r\n".encode())
             answer = b""
             while chunk := secured.recv(4096):
                 answer += chunk

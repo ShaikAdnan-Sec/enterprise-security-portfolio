@@ -42,9 +42,21 @@ flowchart LR
 | Part | Holds | While off |
 |---|---|---|
 | Kept: [network](../modules/orvessapay/network.tf), [storage](../modules/orvessapay/storage.tf), [log archive](../modules/log-archive/main.tf), [identities](../modules/orvessapay/identity.tf), [certificate](../modules/orvessapay/certificate.tf) | Network and security groups, KYC buckets, the CloudTrail trail, roles, the lab certificate authority, and in the security account the log archive, its queues and the monitoring network | Kept; free or a few cents |
-| Hourly: [the platform](../modules/orvessapay/running.tf) and [the monitoring server](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer, t4g.nano gateway instance, and the [Elastic Security](../../../monitoring/README.md) server in the security account | Deleted |
+| Hourly: [the platform](../modules/orvessapay/running.tf) and [the monitoring server](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer with the [firewall](#firewall) in front of it, t4g.nano gateway instance, and the [Elastic Security](../../../monitoring/README.md) server in the security account | Deleted |
 
 The platform is a [module](../modules/orvessapay/main.tf) that knows nothing about production: [main.tf](main.tf) gives it the account, the network, the sizes and the addresses that may reach it, so another environment is the same code with other settings. The log archive is a second module, because it lives in the security account.
+
+## Firewall
+
+OrvessaPay's IT states that the public API sits behind a web application firewall with managed rules. It does: AWS WAF stands in front of the load balancer with three of AWS's managed rule groups.
+
+| Rule group | What it blocks |
+|---|---|
+| Common rule set | Cross-site scripting, local and remote file inclusion, requests to the cloud's metadata service, requests without a user agent, and other common attacks. Its rule against bodies over 8 KB only counts, because customers upload identity documents of up to 10 MB through the API |
+| Known bad inputs | Requests that exploit known flaws, among them the Log4j lookups |
+| SQL database | SQL injection in the query, the body, the cookies and the path |
+
+Everything it sees, allowed or blocked, goes to the log group `aws-waf-logs-orvessapay-prod` and from there to Elastic Security. It has no rate-based rule and no bot control, so a client may send as fast as it likes: that is [SC-84](../../../scenario-catalogue.md). Staging has no firewall; it is reached from allowlisted addresses only. The platform's own tests run inside the cluster and do not pass through it.
 
 ## Switching on and off
 
@@ -58,7 +70,7 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build on the build machine and stores them in the cluster, creates the databases, and starts the services |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
-| Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, cluster and container logs about something that happened since this build began have all arrived |
+| Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, firewall, cluster and container logs about something that happened since this build began have all arrived |
 | Closing | The build machine's access is removed and [check_closed.py](live/check_closed.py) must be refused |
 | Way in | From the same refused address, [connect.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/connect.py) must reach the platform and Kibana with an AWS sign-in. Until that has worked once on AWS, a failure only warns and leaves the zone on |
 
@@ -98,7 +110,8 @@ List prices for Malaysia (ap-southeast-5) from the AWS price list on 2026-12-21,
 | Four public addresses: two of the load balancer, one each of the gateway instance and the monitoring server | 0.020 |
 | Disks, 168 GB | 0.020 |
 | Gateway instance, t4g.nano | 0.005 |
-| **Total** | **0.58** |
+| Firewall: US$5 a month for the web ACL and US$1 for each of its three rule groups, charged by the hour, plus US$0.60 per million requests. From 2027-02-01 AWS charges US$0.01 an hour for each load balancer it protects instead | 0.011 |
+| **Total** | **0.59** |
 
 Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works above its baseline for long is charged up to US$0.05 per processor hour more, a few cents for a start and a load.
 
@@ -116,6 +129,8 @@ Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works
 | SC-30 | [identity.tf](../modules/orvessapay/identity.tf) | The notifications pod may create Lambda functions and pass them any OrvessaPay role, among them `orvessapay-platform-automation`, which is an administrator. Whoever controls that pod can run code as administrator of the production account | Terraform test, [live test](live/check_open.py) |
 | SC-31 | [storage.tf](../modules/orvessapay/storage.tf) | The bucket with exported identity documents allows anyone to list and read it, with S3's block on public access switched off. The lab's allowlist is the only limit | Terraform test, [live test](live/check_open.py) |
 | SC-33 | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) | A variant. Whether it is in the build is decided by the sealed draw and is not stated before the reveal; both outcomes are tested on the local cluster | [Offline test](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/test_kubernetes.py) and cluster test of both outcomes |
+
+| SC-84 | [running.tf](../modules/orvessapay/running.tf) | The firewall has no rate-based rule and no bot control, and the platform itself sets no limits either, so a burst of requests is answered in full | Terraform test, [live test](live/check_open.py) |
 
 The weaknesses in the application itself, such as SC-34 and SC-62, come with the [OrvessaPay platform](../../../applications/orvessapay/README.md#seeded-conditions).
 
@@ -168,7 +183,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 - The switch-off after five hours, which has not been needed yet
 - The measured cost per hour; the figures above are list prices. AWS's bill for December 2026 showed US$0.62 with tax for the two accounts before run 3, which is runs 1 and 2 and everything kept in between
 - A switch-on since the platform became a module. Planned against production's real state on 2026-12-26, the module gave the same action and the same values for all 147 resources as the code before it, and moved 103 of them to their new names
-- The [staging environment](../zone-c-staging/README.md), whose free part exists, and the pipeline conditions
+- The [firewall](#firewall), added after run 3. Its Terraform, the switch-off's removal of it and its live tests are tested offline; the next switch-on builds it, and its live tests check that it is attached with the three rule groups and no rate limit, that a script, a Log4j lookup and an SQL injection in a query are refused, that a normal request is answered and that a burst of 150 requests is answered in full, and the build waits for its log in Elastic Security
 
 ## Independent review
 

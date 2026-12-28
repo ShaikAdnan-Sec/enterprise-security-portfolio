@@ -83,3 +83,14 @@ output "document_store" {
   description = "Bucket for identity documents, on its own because what needs it is built before anything charged by the hour."
   value       = aws_s3_bucket.kyc["documents"].arn
 }
+
+output "firewall" {
+  description = "The web ACL in front of the load balancer, or null without one."
+  value       = var.firewall ? { name = aws_wafv2_web_acl.this[0].name, arn = aws_wafv2_web_acl.this[0].arn } : null
+}
+
+output "firewall_log" {
+  description = "Name of the log group the firewall writes to, known before anything is built, or null without a firewall."
+  value       = var.firewall ? local.firewall_log : null
+}
+

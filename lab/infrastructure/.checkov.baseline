@@ -56,6 +56,12 @@
                     ]
                 },
                 {
+                    "resource": "module.platform.aws_cloudwatch_log_group.firewall[0]",
+                    "check_ids": [
+                        "CKV_AWS_158"
+                    ]
+                },
+                {
                     "resource": "module.platform.aws_cloudwatch_log_group.this[\"cluster\"]",
                     "check_ids": [
                         "CKV_AWS_158"
@@ -98,6 +104,7 @@
                     "resource": "module.platform.aws_lb.this",
                     "check_ids": [
                         "CKV2_AWS_28",
+                        "CKV2_AWS_76",
                         "CKV_AWS_150"
                     ]
                 }

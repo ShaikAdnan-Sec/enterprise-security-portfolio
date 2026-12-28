@@ -31,6 +31,14 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:acm:ap-southeast-5:111111111111:certificate/mock" }
   }
 
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = { arn = "arn:aws:wafv2:ap-southeast-5:111111111111:regional/webacl/orvessapay-prod/00000000-0000-0000-0000-000000000000" }
+  }
+
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:ap-southeast-5:111111111111:log-group:mock" }
+  }
+
   mock_resource "aws_lb" {
     defaults = { arn = "arn:aws:elasticloadbalancing:ap-southeast-5:111111111111:loadbalancer/app/mock/0" }
   }
@@ -137,6 +145,11 @@ run "sizes_and_the_switch_off_tag_are_the_approved_ones" {
   assert {
     condition     = module.platform.sizes == { nodes = "2 x t3.large", database = "db.t4g.micro", gateway = "t4g.nano" }
     error_message = "Two t3.large nodes, one db.t4g.micro and one t4g.nano gateway were approved."
+  }
+
+  assert {
+    condition     = output.firewall != null && module.platform.firewall_log == "aws-waf-logs-orvessapay-prod"
+    error_message = "Production's API sits behind the firewall that OrvessaPay's IT states, and its log reaches the monitoring platform."
   }
 
   assert {

@@ -31,6 +31,14 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:acm:ap-southeast-5:111111111111:certificate/mock" }
   }
 
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = { arn = "arn:aws:wafv2:ap-southeast-5:111111111111:regional/webacl/orvessapay-test/00000000-0000-0000-0000-000000000000" }
+  }
+
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:ap-southeast-5:111111111111:log-group:mock" }
+  }
+
   mock_resource "aws_lb" {
     defaults = { arn = "arn:aws:elasticloadbalancing:ap-southeast-5:111111111111:loadbalancer/app/mock/0" }
   }
@@ -218,5 +226,52 @@ run "every_subnet_lies_in_the_network_the_environment_asked_for" {
   assert {
     condition     = output.database.range == "10.77.8.0/23" && toset([for key, subnet in aws_subnet.this : subnet.cidr_block if startswith(key, "data")]) == toset(cidrsubnets(output.database.range, 1, 1))
     error_message = "The range the pods may reach is exactly the database's subnets."
+  }
+}
+
+run "without_the_setting_there_is_no_firewall" {
+  command = apply
+
+  assert {
+    condition     = length(aws_wafv2_web_acl.this) == 0 && length(aws_wafv2_web_acl_association.this) == 0 && output.firewall == null && output.firewall_log == null
+    error_message = "Only an environment that asks for the firewall gets one."
+  }
+}
+
+run "sc84_the_firewall_has_the_managed_rules_and_no_rate_limit" {
+  command = apply
+
+  variables {
+    firewall = true
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl.this[0].scope == "REGIONAL" && length(aws_wafv2_web_acl.this[0].default_action[0].allow) == 1 && aws_wafv2_web_acl.this[0].tags["lab-switch"] == "zone-test"
+    error_message = "The firewall lets through what no rule blocks, and the switch-off may delete it."
+  }
+
+  assert {
+    condition     = toset([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].name]) == toset(["AWSManagedRulesCommonRuleSet", "AWSManagedRulesKnownBadInputsRuleSet", "AWSManagedRulesSQLiRuleSet"]) && alltrue([for rule in aws_wafv2_web_acl.this[0].rule : rule.statement[0].managed_rule_group_statement[0].vendor_name == "AWS" && length(rule.override_action[0].none) == 1])
+    error_message = "AWS's common rules, known bad inputs and SQL injection rules block what they match, as the company's IT states."
+  }
+
+  assert {
+    condition     = flatten([for rule in aws_wafv2_web_acl.this[0].rule : [for override in rule.statement[0].managed_rule_group_statement[0].rule_action_override : "${override.name}:${length(override.action_to_use[0].count)}"]]) == ["SizeRestrictions_BODY:1"]
+    error_message = "Only the body size rule only counts, because identity documents of up to 10 MB are uploaded through the API."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_wafv2_web_acl.this[0].rule : length(rule.statement[0].rate_based_statement) == 0])
+    error_message = "SC-84: no rule limits how fast a client may send."
+  }
+
+  assert {
+    condition     = aws_wafv2_web_acl_association.this[0].resource_arn == aws_lb.this.arn && toset(aws_wafv2_web_acl_logging_configuration.this[0].log_destination_configs) == toset([aws_cloudwatch_log_group.firewall[0].arn])
+    error_message = "The firewall stands in front of the load balancer and logs every request."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.firewall[0].name == "aws-waf-logs-orvessapay-test" && output.firewall_log == aws_cloudwatch_log_group.firewall[0].name && aws_cloudwatch_log_group.firewall[0].retention_in_days == 365
+    error_message = "AWS WAF logs only to a group whose name starts with aws-waf-logs-, kept for a year like the other logs."
   }
 }

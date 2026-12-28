@@ -95,6 +95,7 @@ services:
       FLOW_QUEUE: ${FLOW_QUEUE:-}
       BALANCER_QUEUE: ${BALANCER_QUEUE:-}
       CLUSTER_LOG_GROUP: ${CLUSTER_LOG_GROUP:-}
+      FIREWALL_LOG_GROUP: ${FIREWALL_LOG_GROUP:-}
       READER_ROLE: ${READER_ROLE:-}
     volumes:
       - ./collector.yaml:/configuration/collector.yaml:ro

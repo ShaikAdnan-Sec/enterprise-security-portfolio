@@ -18,11 +18,12 @@ locals {
   }
 
   siem_start = templatefile("${path.module}/siem.yaml.tftpl", {
-    files       = local.siem_files
-    region      = var.region
-    queues      = { for name, queue in aws_sqs_queue.logs : name => queue.url }
-    log_group   = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"
-    reader_role = aws_iam_role.log_reader.arn
+    files              = local.siem_files
+    region             = var.region
+    queues             = { for name, queue in aws_sqs_queue.logs : name => queue.url }
+    log_group          = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"
+    firewall_log_group = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.firewall_log}:*"
+    reader_role        = aws_iam_role.log_reader.arn
   })
 
   log_sources = {
@@ -351,15 +352,18 @@ data "aws_iam_policy_document" "log_reader_trust" {
 
 resource "aws_iam_role" "log_reader" {
   name               = "orvessapay-log-reader"
-  description        = "Lets the monitoring platform read the cluster's log"
+  description        = "Lets the monitoring platform read the logs of the cluster and the firewall"
   assume_role_policy = data.aws_iam_policy_document.log_reader_trust.json
 }
 
 data "aws_iam_policy_document" "log_reader" {
   statement {
-    sid       = "ReadTheClusterLog"
-    actions   = ["logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"]
-    resources = ["${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"]
+    sid     = "ReadTheClusterAndFirewallLogs"
+    actions = ["logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"]
+    resources = [
+      "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*",
+      "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.firewall_log}:*",
+    ]
   }
 
   statement {

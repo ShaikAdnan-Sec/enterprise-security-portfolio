@@ -34,7 +34,18 @@ def cluster(moment):
     return json.dumps({"kind": "Event", "apiVersion": "audit.k8s.io/v1", "level": "Metadata", "verb": "get", "requestReceivedTimestamp": moment.strftime("%Y-%m-%dT%H:%M:%S.000000Z")})
 
 
-SOURCES = {"aws.cloudtrail": (trail, False), "aws.vpcflow": (flow, False), "aws.elb_logs": (balancer, False), "aws.cloudwatch_logs": (cluster, True)}
+def firewall(moment):
+    return json.dumps({"timestamp": int(moment.timestamp() * 1000), "formatVersion": 1,
+                       "webaclId": f"arn:aws:wafv2:ap-southeast-5:{ACCOUNT}:regional/webacl/orvessapay-prod/3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b",
+                       "terminatingRuleId": "AWS-AWSManagedRulesCommonRuleSet", "terminatingRuleType": "MANAGED_RULE_GROUP", "action": "BLOCK", "terminatingRuleMatchDetails": [],
+                       "httpSourceName": "ALB", "httpSourceId": f"{ACCOUNT}-app/orvessapay-prod/50dc6c495c0c9188", "ruleGroupList": [], "rateBasedRuleList": [], "nonTerminatingMatchingRules": [],
+                       "requestHeadersInserted": None, "responseCodeSent": None,
+                       "httpRequest": {"clientIp": "192.0.2.10", "country": "MY", "headers": [{"name": "Host", "value": "api.orvessapay.example"}, {"name": "User-Agent", "value": "orvessa-lab-live-check/1"}],
+                                       "uri": "/healthz", "args": "q=%3Cscript%3Ealert(1)%3C%2Fscript%3E", "httpVersion": "HTTP/1.1", "httpMethod": "GET", "requestId": "1-58337262-36d228ad5d99923122bbe354"},
+                       "labels": [{"name": "awswaf:managed:aws:core-rule-set:CrossSiteScripting_QueryArguments"}]})
+
+
+SOURCES = {"aws.cloudtrail": (trail, False), "aws.vpcflow": (flow, False), "aws.elb_logs": (balancer, False), "aws.cloudwatch_logs": (cluster, True), "aws.waf": (firewall, False)}
 
 
 def send(target, dataset, moment):

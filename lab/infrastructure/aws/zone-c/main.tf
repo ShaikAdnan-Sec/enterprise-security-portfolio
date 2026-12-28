@@ -43,6 +43,7 @@ module "platform" {
   kubernetes_version = var.kubernetes_version
   nodes              = { type = "t3.large", count = 2 }
   database_class     = "db.t4g.micro"
+  firewall           = true
   switch             = local.hourly["lab-switch"]
   tags               = local.tags
 }

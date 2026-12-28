@@ -15,7 +15,8 @@ Elastic Security 9.6 for the group's AWS zones. It runs on one server in the sec
 | CloudTrail of the production account | Log archive bucket, announced through a queue | `logs-aws.cloudtrail` |
 | Network flow logs | Log archive bucket, announced through a queue | `logs-aws.vpcflow` |
 | Load balancer access logs | Log archive bucket, announced through a queue | `logs-aws.elb_logs` |
-| EKS audit, API and sign-in logs | Read from the production account's log group, from the moment this server starts, through a role that can read that group only | `logs-aws.cloudwatch_logs` |
+| EKS audit, API and sign-in logs | Read from the production account's log group, from the moment this server starts, through a role that can read that group and the firewall's only | `logs-aws.cloudwatch_logs` |
+| Firewall logs, every request it allowed or blocked | Read from the production account's log group `aws-waf-logs-orvessapay-prod` in the same way | `logs-aws.waf` |
 
 The archive in S3 keeps CloudTrail, flow and load balancer logs for a year whether this server runs or not. EKS and database logs are kept for a year as well, but in the production account itself, where an administrator of that account could delete them; database logs are not collected here yet. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
 
@@ -48,4 +49,4 @@ Detection rules are not switched on, and no one is on watch: [program 13](../../
 |---|---|
 | CI | The platform starts from an empty disk with the files AWS uses, a cluster ships its container logs to it, and they are found again through Kibana. An old and a new line of every AWS log are sent, and only the new one may [count as arrived](try-parsing.py) |
 | Infrastructure | [Terraform tests](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/tests/zone_c.tftest.hcl) that only the allowlist reaches Kibana, only worker nodes reach Elasticsearch, and no password is in the start-up instructions |
-| Live | The switch-on of Zone C waits until every source in the table above has delivered. On 2026-12-26 all five were [found through Kibana](../infrastructure/aws/zone-c/README.md#proven-on-aws), counting only what happened since that build began |
+| Live | The switch-on of Zone C waits until every source in the table above has delivered. On 2026-12-26 the first five were [found through Kibana](../infrastructure/aws/zone-c/README.md#proven-on-aws), counting only what happened since that build began; the firewall's log, added since, is found at the next switch-on |

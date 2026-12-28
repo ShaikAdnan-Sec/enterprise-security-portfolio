@@ -167,7 +167,7 @@ jobs:
           python lab/infrastructure/aws/zone-c/switch.py monitoring --out "$RUNNER_TEMP/monitoring.json"
           python lab/applications/orvessapay/kubernetes/deploy.py monitor --target "$RUNNER_TEMP/monitoring.json"
           python lab/monitoring/check.py --target "$RUNNER_TEMP/monitoring.json" --minutes 20 --since "$ZONE_C_BUILT_FROM" \
-            kubernetes.container_logs aws.cloudtrail aws.vpcflow aws.elb_logs aws.cloudwatch_logs
+            kubernetes.container_logs aws.cloudtrail aws.vpcflow aws.elb_logs aws.cloudwatch_logs aws.waf
       - name: Sign in again, because waiting for the logs can outlast the third session
         if: always()
         uses: aws-actions/configure-aws-credentials@v6.3.3

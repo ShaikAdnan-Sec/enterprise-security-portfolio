@@ -70,6 +70,12 @@ variable "database_class" {
   type        = string
 }
 
+variable "firewall" {
+  description = "Whether the public load balancer sits behind AWS WAF with AWS's managed rules, as OrvessaPay's IT states for its public API."
+  type        = bool
+  default     = false
+}
+
 variable "switch" {
   description = "Value of the lab-switch tag, without which the switch-off may delete nothing."
   type        = string

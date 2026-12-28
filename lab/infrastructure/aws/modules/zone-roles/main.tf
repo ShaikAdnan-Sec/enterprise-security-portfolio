@@ -85,6 +85,7 @@ data "aws_iam_policy_document" "off" {
       "elasticloadbalancing:DescribeTags",
       "rds:DescribeDBInstances",
       "rds:ListTagsForResource",
+      "wafv2:ListWebACLs",
     ]
     resources = ["*"]
   }
@@ -99,6 +100,7 @@ data "aws_iam_policy_document" "off" {
       "eks:DeleteNodegroup",
       "elasticloadbalancing:DeleteLoadBalancer",
       "rds:DeleteDBInstance",
+      "wafv2:DeleteWebACL",
     ]
     resources = ["*"]
 

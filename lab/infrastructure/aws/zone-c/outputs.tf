@@ -8,6 +8,11 @@ output "balancer_address" {
   value       = module.platform.balancer_address
 }
 
+output "firewall" {
+  description = "The web ACL in front of the load balancer."
+  value       = module.platform.firewall
+}
+
 output "database" {
   description = "Address and master user of PostgreSQL, and the secret in which RDS keeps the master password."
   value       = module.platform.database

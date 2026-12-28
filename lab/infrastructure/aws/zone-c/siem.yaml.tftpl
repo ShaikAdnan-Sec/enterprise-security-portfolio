@@ -33,6 +33,7 @@ write_files:
         echo "${upper(name)}_QUEUE=${url}"
 %{ endfor ~}
         echo "CLUSTER_LOG_GROUP=${log_group}"
+        echo "FIREWALL_LOG_GROUP=${firewall_log_group}"
         echo "READER_ROLE=${reader_role}"
       } > .env
       docker compose --profile aws up --detach
