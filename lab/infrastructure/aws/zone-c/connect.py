@@ -128,7 +128,7 @@ def ask(port, host, path, authority, timeout=20):
     context = ssl.create_default_context(cadata=authority)
     with socket.create_connection(("127.0.0.1", port), timeout=timeout) as plain:
         with context.wrap_socket(plain, server_hostname=host) as secured:
-            secured.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+            secured.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: orvessa-connect-check\r\nConnection: close\r\n\r\n".encode())
             status = b""
             while b"\r\n" not in status and (chunk := secured.recv(4096)):
                 status += chunk

@@ -48,8 +48,12 @@ def website(certificate):
             try:
                 plain, _ = listener.accept()
                 with context.wrap_socket(plain, server_side=True) as secured:
-                    path = secured.recv(4096).split(b" ")[1]
-                    secured.sendall(b"HTTP/1.1 200 OK\r\n\r\n" if path != b"/missing" else b"HTTP/1.1 404 Not Found\r\n\r\n")
+                    request = secured.recv(4096)
+                    path = request.split(b" ")[1]
+                    if b"\r\nuser-agent: " not in request.lower():
+                        secured.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                    else:
+                        secured.sendall(b"HTTP/1.1 200 OK\r\n\r\n" if path != b"/missing" else b"HTTP/1.1 404 Not Found\r\n\r\n")
             except ssl.SSLError:
                 continue
             except OSError:
@@ -60,7 +64,7 @@ def website(certificate):
     listener.close()
 
 
-def test_answers_are_believed_only_with_the_labs_certificate_and_name(website, tmp_path):
+def test_answers_are_believed_only_with_the_labs_certificate_and_name_and_pass_the_firewalls_user_agent_rule(website, tmp_path):
     port, authority = website
     status, presented = connect.ask(port, connect.KIBANA, "/login", authority)
     assert status == 200 and connect.ask(port, connect.KIBANA, "/missing", authority)[0] == 404
@@ -233,5 +237,6 @@ def test_the_names_are_the_ones_terraform_gives():
 def test_the_switch_on_proves_the_way_in_from_an_address_that_was_just_refused():
     text = (ZONE_C.parents[3] / ".github" / "workflows" / "zone-c.yml").read_text(encoding="utf-8")
     assert text.index("live/check_closed.py") < text.index("connect.py --check --role build")
+    assert "run: python lab/infrastructure/aws/zone-c/connect.py --check --role build\n" in text and "::warning::The way in" not in text
     assert text.index("session-manager-plugin --version") < text.index("switch.py apply")
     assert all("snap install amazon-ssm-agent --classic" in path.read_text(encoding="utf-8") for path in (ZONE_C / "siem.yaml.tftpl", PLATFORM / "egress.yaml.tftpl"))

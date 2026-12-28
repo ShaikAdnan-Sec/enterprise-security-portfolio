@@ -7,7 +7,7 @@
 
 OrvessaPay is the group's digital wallet. This stack builds its production environment in its own AWS account in Malaysia and runs the [OrvessaPay platform](../../../applications/orvessapay/README.md) on it, with the weaknesses the assessment is meant to find.
 
-**Status:** built on AWS and proven by its live tests. [Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22 passed every step in 27 minutes, and the [off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51069055323) then removed everything charged by the hour in under 12. [Proven on AWS](#proven-on-aws) records both, and [Not proven yet](#not-proven-yet) what is still open. [Run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176), earlier that day, built the zone and passed the payment proof but failed two of the platform's 15 tests, for reasons only AWS could show, and switched itself off.
+**Status:** built on AWS and proven by its live tests, with the firewall and the way in with an AWS sign-in. [Run 6](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52301712199) on 2026-12-28 passed every step in 32 minutes, and the off workflow then removed everything charged by the hour. [Proven on AWS](#proven-on-aws) records it, [What the later runs changed](#what-the-later-runs-changed) what runs 4 to 6 found, and [Not proven yet](#not-proven-yet) what is still open. Runs 2 and 3 had passed before the firewall was added; [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176) on 2026-12-22 built the zone and passed the payment proof but failed two of the platform's 15 tests, for reasons only AWS could show, and switched itself off.
 
 ## What is built
 
@@ -73,7 +73,7 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
 | Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, firewall, cluster and container logs about something that happened since this build began have all arrived |
 | Closing | The build machine's access is removed and [check_closed.py](live/check_closed.py) must be refused |
-| Way in | From the same refused address, [connect.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/connect.py) must reach the platform and Kibana with an AWS sign-in. Until that has worked once on AWS, a failure only warns and leaves the zone on |
+| Way in | From the same refused address, [connect.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/infrastructure/aws/zone-c/connect.py) must reach the platform and Kibana with an AWS sign-in. A failure fails the build, which switches the zone off |
 
 The build machine's address is one Terraform variable. Taking it away changes only the three kept resources that name it, and then the cluster through the EKS API if there is one, so closing access after a failed build cannot go on to build the rest.
 
@@ -95,7 +95,7 @@ python lab/infrastructure/aws/zone-c/connect.py --password
 | Check | Both must present a certificate of the lab authority for the right name |
 | Browser | Chrome or Edge opens the merchant dashboard and Kibana in a window with a profile of its own. It resolves only the zone's names to the tunnels and accepts only the keys that were just checked, so nothing is installed or changed on the computer. AWS ends a tunnel after 20 idle minutes; it is opened again while the browser runs. Quitting the browser closes the tunnels and deletes the profile |
 
-`--password` copies the password of the Kibana user `elastic` to the clipboard and removes it when the browser is closed, and `--check` only tests the way in. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
+`--password` copies the password of the Kibana user `elastic` to the clipboard and removes it when the browser is closed, and `--check` only tests the way in. Its requests name themselves in a `User-Agent` header, because the firewall refuses requests without one; browsers always send one. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
 
 ## Cost
 
@@ -157,34 +157,43 @@ The weaknesses in the application itself, such as SC-34 and SC-62, come with the
 
 ## Proven on AWS
 
-[Run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51938297299) on 2026-12-26, at commit 8b28ecc and after the independent review. [Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22 had passed the same steps before it.
+[Run 6](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52301712199) on 2026-12-28, at commit a74df2f, with the firewall, after two independent looks at it. [Run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51938297299) on 2026-12-26 and [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51059100554) on 2026-12-22 had passed the same steps without it.
 
 | What | Evidence |
 |---|---|
-| The zone is built from code | Terraform took under 12 minutes, starting the platform four, and loading the synthetic population four |
-| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch. Run 2 gave the same result |
+| The zone is built from code | Terraform took 11 minutes, starting the platform four, and loading the synthetic population four |
+| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch. Runs 2, 3 and 5 gave the same result |
 | The platform works on EKS and RDS | Its 16 end-to-end tests passed inside the cluster, among them the signed webhook, a refund, a client that tries to choose the address recorded for it, and the conditions SC-34, SC-35, SC-66, SC-67 and SC-84 |
 | The network policies hold on EKS | From a running pod Keycloak answered, and another service, the cluster's API and the node's AWS identity did not, while the whole platform kept working |
 | Pods use their own AWS identities | Identity documents were served from S3 and a compliance export was written to it, with no access key in the cluster |
 | Only the intended routes are published | Through the load balancer the customer API, merchant dashboard and sign-in page answered 200; internal routes, the administration console and the master realm answered 404 |
 | The database is private | It has no public address and its storage is encrypted |
 | SC-30 and SC-31 are in place | AWS's policy simulator allows the notifications role to create a function and pass it the administrator role; an exported document was listed and read without signing in |
+| The [firewall](#firewall) stands in front of the API | AWS reports it attached to the load balancer with the common, known bad inputs and SQL database rule groups, the common rule set's body size rule only counting, the lab's rule for large bodies, and no rate-based rule. A script, a Log4j lookup and an SQL injection in a query were refused with 403 while a normal request was answered; two PNG images and a PDF, each over 8 KB, reached the API's sign-in check; a large body to any other path was refused. Run 5 passed the same checks except the one that read the rules, whose test took the lab's own rule for a managed group |
+| SC-84 is in place | A burst of 150 requests through the firewall was answered in full |
 | An address outside the allowlist is refused | The load balancer, Elastic Security, the cluster's API and the export bucket all refused the build machine once its access was removed and EKS had confirmed the change |
+| The way in needs only an AWS sign-in | From the owner's laptop, `connect.py --check` opened both Session Manager tunnels and the customer API, the merchant dashboard and Kibana each presented the lab's certificate for its own name. The first try was refused with 403 by the firewall, because the check sent no `User-Agent`; [what the later runs changed](#what-the-later-runs-changed) says what was fixed |
 | The build has its own approval | It waited for the reviewer of `zone-c-apply` and signed in to AWS through that environment, the only one its role trusts |
-| Logs of this session reach Elastic Security | Since the build began: 2,294 container, 1,198 CloudTrail, 7,506 flow, 6 load balancer and 18,295 cluster log records had arrived when the build checked |
-| Switching off removes everything charged by the hour | [The off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51942354261) found nothing left after 13 minutes, and a count of both accounts by hand, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, interface endpoint, network interface or stored secret. The same was found after runs 1 and 2; [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/50806555176) had failed and switched itself off |
+| Logs of this session reach Elastic Security | Since the build began: 2,596 container, 1,405 CloudTrail, 11,303 flow, 164 load balancer, 17,358 cluster and 164 firewall log records had arrived when the build checked. The firewall's records are in `logs-aws.waf`, one for each request it saw |
+| Switching off removes everything charged by the hour | [The off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52309017799) found nothing left after 12 minutes, the firewall included, and a count of both accounts by hand, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, NAT gateway, interface endpoint, network interface, stored secret or web ACL. Counts by hand after runs 1, 2, 3 and 5 found the same; runs 1 and 5 had failed and switched themselves off, and run 4 stopped before it built anything charged by the hour |
 
 Run 1 failed on two things a local cluster does not show. EKS replaced its controller during the tests, so the webhook receiver was published 28 seconds late, and Keycloak opened most of its database connections during a rush of sign-ins, which the small database answered too slowly. [On Kubernetes](../../../applications/orvessapay/README.md#on-kubernetes) states what changed.
 
+## What the later runs changed
+
+| What happened | What prevents it now |
+|---|---|
+| [Run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52278494755) stopped before it built anything: recording new names refreshes Terraform's state and reads its outputs, and the output that took the first of the firewall's counted resources failed while there was none | The output takes whatever there is, never the first by number, and a Terraform test refreshes an environment built before the firewall and reads every output |
+| [Run 5](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52283151207) built the zone and the firewall and passed 12 of its 13 live tests. The one that read the firewall's rules from AWS took the lab's own rule for a managed group, so the build stopped before the logs and the way in were checked, and switched itself off | The test reads the managed groups and the lab's rule apart, and an offline test runs it against rules shaped as AWS reports them |
+| Run 6 passed, but the way in was refused with 403 from the runner and from the owner's laptop: the firewall's common rules refuse a request without a `User-Agent`, and `connect.py` sent none. The live tests already sent one | `connect.py` sends one; its offline test now answers 403 to a request without it, and the switch-on fails if the way in does |
+
 ## Not proven yet
 
-- [Working in the zone](#working-in-the-zone) from the owner's own computer. In run 3 the owner's mobile network had changed its address since the switch-on, so the owner was refused as anyone else would be. The way in with an AWS sign-in was written after that run: its tunnel handling, certificate check and clean-up are tested offline with stand-ins for AWS and the browser, and the next switch-on tests it on AWS
+- The switch-on's own check of the way in, from the runner's address that was refused a moment before. In run 6 it was refused by the firewall for the same missing `User-Agent` and, as it then only warned, the zone stayed on; it now fails the build, and the next switch-on proves it
 - The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
 - The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
 - The measured cost per hour; the figures above are list prices. AWS's bill for December 2026 showed US$0.62 with tax for the two accounts before run 3, which is runs 1 and 2 and everything kept in between
-- A switch-on since the platform became a module. Planned against production's real state on 2026-12-26, the module gave the same action and the same values for all 147 resources as the code before it, and moved 103 of them to their new names
-- The [firewall](#firewall), added after run 3. Its Terraform, the switch-off's removal of it and its live tests are tested offline; the next switch-on builds it, and its live tests check that it is attached with the three rule groups and no rate limit, that a script, a Log4j lookup and an SQL injection in a query are refused, that a PNG and a PDF of over 8 KB reach the API's sign-in check, that a large body anywhere else is refused, that a normal request is answered and that a burst of 150 requests is answered in full, and the build waits for its log in Elastic Security
 
 ## Independent review
 
