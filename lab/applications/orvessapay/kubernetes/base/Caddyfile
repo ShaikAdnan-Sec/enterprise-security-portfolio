@@ -42,6 +42,9 @@ https://api.orvessapay.example:8443 {
 		}
 		import to kyc:8000
 	}
+	handle /v1/support/assistant/* {
+		import to support-assistant:8000
+	}
 	handle /v1/* {
 		import to wallet-api:8000
 	}

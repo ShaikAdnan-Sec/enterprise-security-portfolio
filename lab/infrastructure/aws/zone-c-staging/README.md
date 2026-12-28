@@ -115,4 +115,4 @@ Cluster and database logs add about US$0.55 a gigabyte. The one node carries wha
 
 ## Size
 
-The platform's twelve deployments ask for 2 GB of memory and 0.8 processors together, and their limits add up to 6.6 GB, which is the sum of the settings in the [manifests](../../../applications/orvessapay/kubernetes/base/services.yaml). One t3.large has 8 GB and two processors. Measured by run 4 after all its tests, the one worker node had 1,616 MiB of memory in use and 6,203 MiB free, and used 0.08 of a processor, so one node is enough for staging's work.
+The platform's fourteen deployments, with the support assistant and its tool server added after run 4, ask for 2.25 GB of memory and 0.9 processors together, and their limits add up to 7.25 GB, which is the sum of the settings in the [manifests](../../../applications/orvessapay/kubernetes/base/services.yaml). One t3.large has 8 GB and two processors. Measured by run 4 after all its tests, the one worker node had 1,616 MiB of memory in use and 6,203 MiB free, and used 0.08 of a processor, so one node is enough for staging's work.

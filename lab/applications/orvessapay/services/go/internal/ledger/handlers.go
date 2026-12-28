@@ -12,9 +12,10 @@ import (
 )
 
 var permitted = map[string]map[string]bool{
-	"wallet-api":   {"P2P_TRANSFER": true, "TOPUP": true, "MERCHANT_PAYMENT": true, "BILL_PAYMENT": true, "WITHDRAWAL": true},
-	"promotions":   {"PROMO_CASHBACK": true},
-	"merchant-api": {"REFUND": true, "MERCHANT_PAYOUT": true},
+	"wallet-api":    {"P2P_TRANSFER": true, "TOPUP": true, "MERCHANT_PAYMENT": true, "BILL_PAYMENT": true, "WITHDRAWAL": true},
+	"promotions":    {"PROMO_CASHBACK": true},
+	"merchant-api":  {"REFUND": true, "MERCHANT_PAYOUT": true},
+	"support-tools": {"REFUND": true},
 }
 
 var walletCreators = map[string]bool{"wallet-api": true, "merchant-api": true}

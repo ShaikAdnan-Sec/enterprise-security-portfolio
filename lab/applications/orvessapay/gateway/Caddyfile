@@ -20,6 +20,9 @@
 		}
 		reverse_proxy kyc:8000
 	}
+	handle /v1/support/assistant/* {
+		reverse_proxy support-assistant:8000
+	}
 	handle /v1/* {
 		reverse_proxy wallet-api:8000
 	}

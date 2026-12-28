@@ -36,7 +36,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [identity, wallet-api, kyc, notifications, ledger, promotions, merchant-api, merchant-dashboard, back-office, keycloak]
+        values: [identity, wallet-api, kyc, notifications, ledger, promotions, merchant-api, merchant-dashboard, back-office, keycloak, support-tools, support-assistant]
   policyTypes: [Egress]
   egress:
     - to:
@@ -54,7 +54,7 @@ spec:
     matchExpressions:
       - key: app
         operator: In
-        values: [kyc, notifications]
+        values: [kyc, notifications, support-assistant]
   policyTypes: [Egress]
   egress:
     - to:
@@ -83,7 +83,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [identity, wallet-api, kyc, merchant-api]
+                values: [identity, wallet-api, kyc, merchant-api, support-assistant]
       ports:
         - port: 8000
     - to:
@@ -323,3 +323,49 @@ spec:
   policyTypes: [Egress]
   egress:
     - {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: support-tools-out
+spec:
+  podSelector:
+    matchLabels:
+      app: support-tools
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [ledger]
+      ports:
+        - port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: support-assistant-out
+spec:
+  podSelector:
+    matchLabels:
+      app: support-assistant
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [keycloak]
+      ports:
+        - port: 8180
+    - to:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [wallet-api, support-tools]
+      ports:
+        - port: 8000

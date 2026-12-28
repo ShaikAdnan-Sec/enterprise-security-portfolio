@@ -1,0 +1,59 @@
+name: Support assistant live
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: support-assistant-live
+
+jobs:
+  live:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: assistant-live
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      COMPOSE_FILE: compose.yaml:tests/model-live.yaml
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - name: The account the model is asked in is configured
+        env:
+          ROLE: ${{ vars.AWS_ASSISTANT_TESTS_ROLE_ARN }}
+          STAGING: ${{ vars.AWS_STAGING_ACCOUNT_ID }}
+        run: test -n "$ROLE" && test -n "$STAGING"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ASSISTANT_TESTS_ROLE_ARN }}
+          aws-region: ap-southeast-1
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_STAGING_ACCOUNT_ID }}:role/lab-zone-c-staging-assistant
+          role-chaining: true
+          role-skip-session-tagging: true
+          aws-region: ap-southeast-1
+      - name: Generate per-build secrets
+        run: python scripts/new-env.py --scale small
+      - name: Build and start the platform with the real model
+        run: docker compose up -d --build --wait --wait-timeout 420
+      - name: Load the synthetic population
+        run: docker compose run --rm loader
+      - name: Ask the model, at most US$0.50 of questions
+        run: docker compose run --rm --use-aliases tests python -m pytest -q -s --tb=short -p no:cacheprovider test_assistant_live.py
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 120 support-assistant support-tools
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

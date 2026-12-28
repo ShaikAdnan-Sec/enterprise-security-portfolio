@@ -17,9 +17,10 @@ data "aws_iam_policy_document" "pod_trust" {
 
 locals {
   pods = {
-    kyc           = data.aws_iam_policy_document.kyc_service.json
-    loader        = data.aws_iam_policy_document.loader.json
-    notifications = data.aws_iam_policy_document.notifications.json
+    kyc               = data.aws_iam_policy_document.kyc_service.json
+    loader            = data.aws_iam_policy_document.loader.json
+    notifications     = data.aws_iam_policy_document.notifications.json
+    support-assistant = data.aws_iam_policy_document.support_assistant.json
   }
 }
 
@@ -78,6 +79,14 @@ data "aws_iam_policy_document" "notifications" {
     sid       = "PassTheHandlersRole"
     actions   = ["iam:PassRole"]
     resources = ["${local.arn}:iam::${var.account_id}:role/orvessapay-*"]
+  }
+}
+
+data "aws_iam_policy_document" "support_assistant" {
+  statement {
+    sid       = "AskTheModelInSingapore"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["${local.arn}:bedrock:ap-southeast-1::foundation-model/anthropic.claude-sonnet-5"]
   }
 }
 

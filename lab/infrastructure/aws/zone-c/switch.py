@@ -34,7 +34,7 @@ CHARGED = {"aws_db_instance", "aws_ebs_volume", "aws_eip", "aws_eks_cluster", "a
 FREE_PLAN = "free-part.tfplan"
 RENAMED = re.compile(r"^\s+from\s+= (\S+)$", re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
-SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests"]
+SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests", "support-tools", "support-assistant"]
 GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound", "WAFNonexistentItemException")
 
 

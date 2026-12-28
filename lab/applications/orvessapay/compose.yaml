@@ -40,6 +40,8 @@ services:
       NOTIFICATIONS_DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD}
       MERCHANT_WEB_DB_PASSWORD: ${MERCHANT_WEB_DB_PASSWORD}
       BACK_OFFICE_DB_PASSWORD: ${BACK_OFFICE_DB_PASSWORD}
+      SUPPORT_DB_PASSWORD: ${SUPPORT_DB_PASSWORD}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD}
     volumes:
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
       - postgres-data:/var/lib/postgresql
@@ -134,7 +136,7 @@ services:
         SERVICE: ledger
     environment:
       DATABASE_URL: postgresql://ledger:${LEDGER_DB_PASSWORD}@postgres:5432/ledger
-      SERVICE_TOKENS: wallet-api=${LEDGER_TOKEN_WALLET},promotions=${LEDGER_TOKEN_PROMOTIONS},merchant-api=${LEDGER_TOKEN_MERCHANT},back-office=${LEDGER_TOKEN_OFFICE}
+      SERVICE_TOKENS: wallet-api=${LEDGER_TOKEN_WALLET},promotions=${LEDGER_TOKEN_PROMOTIONS},merchant-api=${LEDGER_TOKEN_MERCHANT},back-office=${LEDGER_TOKEN_OFFICE},support-tools=${LEDGER_TOKEN_SUPPORT}
     depends_on:
       postgres:
         condition: service_healthy
@@ -184,7 +186,7 @@ services:
       MERCHANT_API_TOKEN: ${MERCHANT_TOKEN_WALLET}
       NOTIFICATIONS_URL: http://notifications:8000
       NOTIFICATIONS_TOKEN: ${NOTIFY_TOKEN_WALLET}
-      SERVICE_TOKENS: back-office=${WALLET_TOKEN_OFFICE}
+      SERVICE_TOKENS: back-office=${WALLET_TOKEN_OFFICE},support-assistant=${WALLET_TOKEN_ASSISTANT}
     depends_on:
       keycloak:
         condition: service_healthy
@@ -193,6 +195,38 @@ services:
       merchant-api:
         condition: service_healthy
       notifications:
+        condition: service_healthy
+    healthcheck: *python-health
+
+  support-tools:
+    build: ./services/support-tools
+    environment:
+      DATABASE_URL: postgresql://support:${SUPPORT_DB_PASSWORD}@postgres:5432/support
+      WALLET_DATABASE_URL: postgresql://wallet:${WALLET_DB_PASSWORD}@postgres:5432/wallet
+      LEDGER_URL: http://ledger:8000
+      LEDGER_TOKEN: ${LEDGER_TOKEN_SUPPORT}
+      SERVICE_TOKENS: support-assistant=${SUPPORT_TOKEN_ASSISTANT}
+      MCP_ALLOWED_HOSTS: support-tools:8000
+    depends_on:
+      wallet-api:
+        condition: service_healthy
+      ledger:
+        condition: service_healthy
+    healthcheck: *python-health
+
+  support-assistant:
+    build: ./services/support-assistant
+    environment:
+      <<: *token-claims
+      DATABASE_URL: postgresql://assistant:${ASSISTANT_DB_PASSWORD}@postgres:5432/assistant
+      WALLET_API_URL: http://wallet-api:8000
+      WALLET_API_TOKEN: ${WALLET_TOKEN_ASSISTANT}
+      SUPPORT_TOOLS_URL: http://support-tools:8000/mcp
+      SUPPORT_TOOLS_TOKEN: ${SUPPORT_TOKEN_ASSISTANT}
+      ASSISTANT_MODEL: anthropic.claude-sonnet-5
+      BEDROCK_REGION: ap-southeast-1
+    depends_on:
+      support-tools:
         condition: service_healthy
     healthcheck: *python-health
 
@@ -285,6 +319,8 @@ services:
         condition: service_healthy
       merchant-api:
         condition: service_healthy
+      support-assistant:
+        condition: service_healthy
 
   loader:
     profiles: [tools]
@@ -301,6 +337,7 @@ services:
       MERCHANT_DATABASE_URL: postgresql://merchant:${MERCHANT_DB_PASSWORD}@postgres:5432/merchant
       IDENTITY_DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@postgres:5432/identity
       KYC_DATABASE_URL: postgresql://kyc:${KYC_DB_PASSWORD}@postgres:5432/kyc
+      SUPPORT_DATABASE_URL: postgresql://support:${SUPPORT_DB_PASSWORD}@postgres:5432/support
       KEYCLOAK_URL: http://keycloak:8180
       KC_ADMIN_USERNAME: lab-admin
       KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}

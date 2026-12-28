@@ -15,7 +15,8 @@ deploy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deploy)
 
 EXTRA = {"keycloak": {"KC_DB_POOL_INITIAL_SIZE", "KC_DB_POOL_MIN_SIZE", "KC_DB_POOL_MAX_SIZE", "KC_HTTP_POOL_MAX_THREADS", "KC_CACHE", "KC_HOSTNAME_BACKCHANNEL_DYNAMIC", "KC_PROXY_HEADERS"}, "merchant-dashboard": {"NODE_EXTRA_CA_CERTS"},
-         "back-office": {"NODE_EXTRA_CA_CERTS"}, "tests": {"SSL_CERT_FILE"}, "browser-tests": {"NODE_EXTRA_CA_CERTS", "ACCEPT_LAB_CERTIFICATE"}}
+         "back-office": {"NODE_EXTRA_CA_CERTS"}, "tests": {"SSL_CERT_FILE"}, "browser-tests": {"NODE_EXTRA_CA_CERTS", "ACCEPT_LAB_CERTIFICATE"},
+         "support-tools": {"INDEX_CLOSED_TICKETS"}}
 
 
 def documents(folder):
@@ -39,8 +40,11 @@ def secrets():
 @pytest.mark.parametrize("name", sorted(set(WORKLOADS) - {"gateway", "database"}))
 def test_each_workload_gets_the_same_settings_as_in_compose(name, secrets):
     given = {item["name"] for item in container(name).get("env", [])} | set(secrets.get("tests" if name == "browser-tests" else name, {}))
-    if any("configMapRef" in source for source in container(name).get("envFrom", [])):
+    maps = {source["configMapRef"]["name"] for source in container(name).get("envFrom", []) if "configMapRef" in source}
+    if "documents" in maps:
         given |= set(deploy.STAND_IN_STORE)
+    if "support-index" in maps:
+        given |= set(deploy.help_index([])["data"])
     expected = set(deploy.composed()[name]["environment"]) | EXTRA.get(name, set())
     if name == "browser-tests":
         expected |= {"KYC_TOKEN_COMPLIANCE", "LEDGER_TOKEN_OFFICE"}
@@ -51,13 +55,18 @@ def test_each_service_can_read_only_its_own_secret(secrets):
     for name, pod in WORKLOADS.items():
         used = {source["secretRef"]["name"] for item in [*pod.get("initContainers", []), *pod["containers"]] for source in item.get("envFrom", []) if "secretRef" in source}
         assert used <= {"tests" if name == "browser-tests" else name}, name
-    for name in set(secrets) - {"database", "loader"}:
+    for name in set(secrets) - {"database", "loader", "support-tools"}:
         assert sum("DATABASE_URL" in key or key == "KC_DB_URL" for key in secrets[name]) <= 1
+
+
+def test_sc82_the_support_tools_also_log_in_as_the_wallet_service(secrets):
+    assert sorted(key for key in secrets["support-tools"] if "DATABASE_URL" in key) == ["DATABASE_URL", "WALLET_DATABASE_URL"]
+    assert secrets["support-tools"]["WALLET_DATABASE_URL"] == secrets["wallet-api"]["DATABASE_URL"]
 
 
 def test_every_database_address_checks_the_server_certificate(secrets):
     addresses = [value for secret in secrets.values() for value in secret.values() if "postgresql://" in value]
-    assert len(addresses) == 16
+    assert len(addresses) == 20
     assert all("db.example:5432/" in value and value.endswith("?sslmode=verify-full&sslrootcert=/etc/orvessapay/database-ca.pem") for value in addresses)
     assert secrets["database"]["PGSSLMODE"] == "verify-full"
 
@@ -81,7 +90,20 @@ def test_sc33_both_outcomes(drawn):
         assert bindings[0]["roleRef"]["name"] == "cluster-admin" and bindings[0]["subjects"][0]["name"] == "merchant-api"
 
 
-@pytest.mark.parametrize("enabled", [[], ["SC-33"], ["SC-37", "SC-61"]])
+@pytest.mark.parametrize("drawn", [False, True])
+def test_sc71_both_outcomes(drawn):
+    index = deploy.help_index(["SC-71"] if drawn else ["SC-33"])
+    assert index["kind"] == "ConfigMap" and index["metadata"]["name"] == "support-index"
+    assert index["data"] == {"INDEX_CLOSED_TICKETS": "true" if drawn else "false"}
+
+
+def test_the_help_index_takes_its_sources_only_from_what_deploy_applies():
+    pod = WORKLOADS["support-tools"]
+    assert {"configMapRef": {"name": "support-index"}} in pod["containers"][0]["envFrom"]
+    assert not any(document["kind"] == "ConfigMap" and document["metadata"]["name"] == "support-index" for document in BASE)
+
+
+@pytest.mark.parametrize("enabled", [[], ["SC-33"], ["SC-71"], ["SC-33", "SC-71"], ["SC-37", "SC-61"]])
 def test_the_output_is_the_same_whatever_the_draw_says(monkeypatch, capsys, enabled):
     monkeypatch.setattr(deploy, "call", lambda command, stdin=None, timeout=None: subprocess.CompletedProcess([], 0, stdout="clusterrolebinding created", stderr=""))
     deploy.apply_variants(enabled)

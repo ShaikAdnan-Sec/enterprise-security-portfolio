@@ -105,6 +105,16 @@ run "sc30_a_pod_can_pass_the_administrator_role_to_a_new_function" {
     condition     = aws_eks_pod_identity_association.pod["notifications"].service_account == "notifications"
     error_message = "SC-30 is reached from the notifications pod."
   }
+
+  assert {
+    condition     = aws_eks_pod_identity_association.pod["support-assistant"].service_account == "support-assistant" && aws_iam_role.pod["support-assistant"].name == "orvessapay-support-assistant"
+    error_message = "The support assistant asks the model with its own AWS identity."
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.support_assistant.statement) == 1 && data.aws_iam_policy_document.support_assistant.statement[0].actions == toset(["bedrock:InvokeModel"]) && data.aws_iam_policy_document.support_assistant.statement[0].resources == toset(["arn:aws:bedrock:ap-southeast-1::foundation-model/anthropic.claude-sonnet-5"])
+    error_message = "The assistant may ask one model in Singapore and do nothing else in AWS."
+  }
 }
 
 run "sc31_exports_are_readable_without_signing_in_from_the_allowlist_only" {

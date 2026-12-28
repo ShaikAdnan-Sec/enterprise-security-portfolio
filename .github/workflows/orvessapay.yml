@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [notifications, identity, wallet-api, kyc]
+        service: [notifications, identity, wallet-api, kyc, support-tools, support-assistant]
     services:
       postgres:
         image: postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
@@ -99,6 +99,8 @@ jobs:
 
   end-to-end:
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: compose.yaml:tests/model-stand-in.yaml
     defaults:
       run:
         working-directory: lab/applications/orvessapay
@@ -116,6 +118,11 @@ jobs:
           for service in identity wallet-api kyc notifications ledger promotions merchant-api; do
             test "$(docker compose exec -T "$service" id -u)" = "0"
             docker compose exec -T "$service" grep -q '^VERSION_CODENAME=bookworm$' /etc/os-release
+          done
+      - name: The support assistant and its tool server do not run as root
+        run: |
+          for service in support-tools support-assistant; do
+            test "$(docker compose exec -T "$service" id -u)" = "10001"
           done
       - name: Load the synthetic population
         run: docker compose run --rm loader
@@ -175,12 +182,15 @@ jobs:
           python kubernetes/deploy.py up
           test "$(kubectl auth can-i '*' '*' --as system:serviceaccount:orvessapay:merchant-api || true)" = no
           kubectl exec --namespace orvessapay deployment/merchant-api -- test ! -e /var/run/secrets/kubernetes.io/serviceaccount/token
-      - name: Start it again with the variant, which keeps the databases and secrets
+          test "$(kubectl exec --namespace orvessapay deployment/support-tools -- printenv INDEX_CLOSED_TICKETS)" = false
+      - name: Start it again with the variants, which keeps the databases and secrets
         run: |
-          echo '{"enabled": ["SC-33"]}' > "$RUNNER_TEMP/selection.json"
+          echo '{"enabled": ["SC-33", "SC-71"]}' > "$RUNNER_TEMP/selection.json"
           python kubernetes/deploy.py up --variants "$RUNNER_TEMP/selection.json"
-          kubectl rollout restart --namespace orvessapay deployment/merchant-api
+          kubectl rollout restart --namespace orvessapay deployment/merchant-api deployment/support-tools
           kubectl rollout status --namespace orvessapay deployment/merchant-api --timeout 180s
+          kubectl rollout status --namespace orvessapay deployment/support-tools --timeout 180s
+          test "$(kubectl exec --namespace orvessapay deployment/support-tools -- printenv INDEX_CLOSED_TICKETS)" = true
           test "$(kubectl auth can-i '*' '*' --as system:serviceaccount:orvessapay:merchant-api)" = yes
           kubectl exec --namespace orvessapay deployment/merchant-api -- test -s /var/run/secrets/kubernetes.io/serviceaccount/token
       - name: Load the synthetic population
@@ -231,6 +241,8 @@ jobs:
           - { service: back-office, context: lab/applications/orvessapay/web, arguments: APP=back-office }
           - { service: loader, context: lab, file: lab/applications/orvessapay/loader/Dockerfile }
           - { service: tests, context: lab/applications/orvessapay/tests }
+          - { service: support-tools, context: lab/applications/orvessapay/services/support-tools }
+          - { service: support-assistant, context: lab/applications/orvessapay/services/support-assistant }
     steps:
       - uses: actions/checkout@v7.0.1
         with:

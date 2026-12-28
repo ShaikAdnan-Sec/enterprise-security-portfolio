@@ -90,7 +90,7 @@ def test_sc61_actions_are_pinned_without_the_variant_and_third_party_ones_tagged
 @pytest.mark.parametrize("unknown", ["none", "0" * 40])
 def test_every_service_is_built_when_the_previous_state_is_unknown(repository, unknown):
     found = subprocess.run(["bash", "ci/changed-services.sh", unknown], cwd=repository, check=True, capture_output=True, text=True).stdout
-    assert len(json.loads(found)) == 9
+    assert len(json.loads(found)) == 11
 
 
 def packages(folder):

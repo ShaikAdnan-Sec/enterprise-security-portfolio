@@ -100,7 +100,7 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/orvessapay"
           echo '{}' > "$RUNNER_TEMP/images.json"
-          for service in identity wallet-api kyc notifications ledger promotions merchant-api telco-sim merchant-dashboard back-office loader tests; do
+          for service in identity wallet-api kyc notifications ledger promotions merchant-api telco-sim merchant-dashboard back-office loader tests support-tools support-assistant; do
             digest="$(docker buildx imagetools inspect "$image:$service" --format '{{json .Manifest}}' | jq -r .digest)"
             gh attestation verify "oci://$image@$digest" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/orvessapay.yml" --source-ref refs/heads/main

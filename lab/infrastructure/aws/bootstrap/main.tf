@@ -353,11 +353,19 @@ locals {
       name        = "lab-github-zone-c"
       environment = var.zone_c_environment
       description = "Holds the Zone C state, reads the sealed draw and builds Zone C in its accounts"
+      zones       = ["zone-c", "zone-c-staging", "zone-c-sandbox"]
     }
     off = {
       name        = "lab-github-zone-c-off"
       environment = var.zone_c_off_environment
       description = "Switches Zone C off without a reviewer and can do nothing else"
+      zones       = ["zone-c", "zone-c-staging", "zone-c-sandbox"]
+    }
+    assistant = {
+      name        = "lab-github-zone-c-assistant"
+      environment = var.assistant_environment
+      description = "Asks the support assistant's model in staging for its live tests and can do nothing else"
+      zones       = ["zone-c-staging"]
     }
   }
 }
@@ -402,7 +410,7 @@ data "aws_iam_policy_document" "zone_c_accounts" {
   statement {
     sid       = "ActInTheZoneAccounts"
     actions   = ["sts:AssumeRole"]
-    resources = [for zone in ["zone-c", "zone-c-staging", "zone-c-sandbox"] : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
+    resources = [for zone in each.value.zones : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
 
     condition {
       test     = "StringEquals"

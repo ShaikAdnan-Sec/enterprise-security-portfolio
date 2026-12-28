@@ -81,3 +81,14 @@ variable "zone_c_off_environment" {
   type        = string
   default     = "aws-off"
 }
+
+variable "assistant_environment" {
+  description = "GitHub environment whose jobs ask the support assistant's model in staging. It requires a reviewer, because every question is charged."
+  type        = string
+  default     = "assistant-live"
+
+  validation {
+    condition     = !contains([var.apply_environment, var.zone_c_environment, var.zone_c_off_environment], var.assistant_environment)
+    error_message = "The live tests of the assistant get an environment of their own."
+  }
+}

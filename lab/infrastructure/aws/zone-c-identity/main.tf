@@ -89,3 +89,43 @@ module "security_sandbox" {
   manages_identities = false
   trusted_role_arns  = local.trusted
 }
+
+data "aws_iam_role" "assistant_tests" {
+  name = "lab-github-zone-c-assistant"
+}
+
+data "aws_iam_policy_document" "assistant_trust" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "AWS"
+      identifiers = [data.aws_iam_role.assistant_tests.arn]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "assistant_model" {
+  statement {
+    sid       = "AskTheModelInSingapore"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:ap-southeast-1::foundation-model/anthropic.claude-sonnet-5"]
+  }
+}
+
+resource "aws_iam_role" "assistant_tests" {
+  provider = aws.staging
+
+  name                 = "lab-zone-c-staging-assistant"
+  description          = "Asks the support assistant's model for its live tests and can do nothing else"
+  assume_role_policy   = data.aws_iam_policy_document.assistant_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy" "assistant_model" {
+  provider = aws.staging
+
+  name   = "ask-the-model"
+  role   = aws_iam_role.assistant_tests.id
+  policy = data.aws_iam_policy_document.assistant_model.json
+}

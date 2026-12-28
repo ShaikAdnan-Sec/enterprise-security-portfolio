@@ -1,0 +1,17 @@
+services:
+  model-stand-in:
+    build: ./tests
+    command: ["python", "model_standin.py"]
+
+  support-assistant:
+    environment:
+      ANTHROPIC_BEDROCK_BASE_URL: http://model-stand-in:8000
+      AWS_ACCESS_KEY_ID: stand-in
+      AWS_SECRET_ACCESS_KEY: stand-in
+    depends_on:
+      model-stand-in:
+        condition: service_started
+
+  tests:
+    environment:
+      ASSISTANT_MODEL_STAND_IN: "yes"

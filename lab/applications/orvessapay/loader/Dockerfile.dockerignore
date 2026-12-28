@@ -6,3 +6,4 @@
 !customers/model.yaml
 !applications/orvessapay/loader/requirements.txt
 !applications/orvessapay/loader/load.py
+!applications/orvessapay/loader/help-articles.yaml

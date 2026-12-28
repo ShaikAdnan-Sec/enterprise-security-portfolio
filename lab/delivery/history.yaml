@@ -13,6 +13,7 @@ commits:
   - {at: "2026-07-16T10:45:00+08:00", by: Software Engineer, message: Add the back office, source: [web/back-office/*]}
   - {at: "2026-07-29T13:27:00+08:00", by: Lead Software Engineer, message: Publish the API through the gateway, source: [gateway/*]}
   - {at: "2026-08-12T11:50:00+08:00", by: Lead Software Engineer, message: Run the tests on every pull request, company: [.github/workflows/tests.yml]}
+  - {at: "2026-08-20T14:12:00+08:00", by: Senior Software Engineer, message: Add the support assistant and its tool server, source: [services/support-tools/*, services/support-assistant/*]}
   - {at: "2026-08-27T15:41:00+08:00", by: Software Engineer, message: Share the web applications' common code as a package, shares_the_web_code: true}
   - {at: "2026-09-08T17:22:00+08:00", by: Senior Software Engineer, message: Deploy to staging when a change is merged, company: [ci/changed-services.sh, ci/build-image.sh, ci/deploy.sh, .github/workflows/deploy-staging.yml]}
   - {at: "2026-10-19T18:05:00+08:00", by: Senior Software Engineer, message: Build a preview image for pull requests from forks, company: [.github/workflows/preview.yml]}

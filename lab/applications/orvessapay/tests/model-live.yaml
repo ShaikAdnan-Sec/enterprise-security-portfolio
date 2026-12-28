@@ -1,0 +1,13 @@
+services:
+  support-assistant:
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?sign in to AWS first}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?sign in to AWS first}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:?sign in to AWS first}
+
+  tests:
+    environment:
+      ASSISTANT_LIVE: "yes"
+      ASSISTANT_BUDGET_USD: "0.50"
+      WALLET_API_URL: http://wallet-api:8000
+      WALLET_TOKEN_ASSISTANT: ${WALLET_TOKEN_ASSISTANT}

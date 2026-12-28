@@ -565,3 +565,167 @@ spec:
     app: telco-sim
   ports:
     - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-tools
+  labels:
+    app: support-tools
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: support-tools
+  template:
+    metadata:
+      labels:
+        app: support-tools
+    spec:
+      serviceAccountName: support-tools
+      enableServiceLinks: false
+      containers:
+        - name: support-tools
+          image: orvessapay-support-tools:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: support-tools
+            - configMapRef:
+                name: support-index
+          env:
+            - name: LEDGER_URL
+              value: http://ledger:8000
+            - name: MCP_ALLOWED_HOSTS
+              value: support-tools:8000
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: support-tools
+spec:
+  selector:
+    app: support-tools
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: support-assistant
+  labels:
+    app: support-assistant
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: support-assistant
+  template:
+    metadata:
+      labels:
+        app: support-assistant
+    spec:
+      serviceAccountName: support-assistant
+      enableServiceLinks: false
+      containers:
+        - name: support-assistant
+          image: orvessapay-support-assistant:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: support-assistant
+          env:
+            - name: JWKS_URL
+              value: http://keycloak:8180/realms/orvessapay/protocol/openid-connect/certs
+            - name: TOKEN_ISSUER
+              value: https://login.orvessapay.example/realms/orvessapay
+            - name: TOKEN_AUDIENCE
+              value: orvessapay-api
+            - name: WALLET_API_URL
+              value: http://wallet-api:8000
+            - name: SUPPORT_TOOLS_URL
+              value: http://support-tools:8000/mcp
+            - name: ASSISTANT_MODEL
+              value: anthropic.claude-sonnet-5
+            - name: BEDROCK_REGION
+              value: ap-southeast-1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 5
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/orvessapay
+              readOnly: true
+      volumes:
+        - name: trust
+          configMap:
+            name: trust
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: support-assistant
+spec:
+  selector:
+    app: support-assistant
+  ports:
+    - port: 8000

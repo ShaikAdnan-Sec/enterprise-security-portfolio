@@ -119,9 +119,13 @@ def merchant_identity(variants):
     return ([account, binding], []) if drawn else ([account], ["merchant-api"])
 
 
+def help_index(variants):
+    return named("ConfigMap", "support-index", data={"INDEX_CLOSED_TICKETS": "true" if "SC-71" in variants else "false"})
+
+
 def apply_variants(variants):
     documents, absent = merchant_identity(variants)
-    apply(documents, what="Applying what the sealed draw decides")
+    apply([*documents, help_index(variants)], what="Applying what the sealed draw decides")
     for name in absent:
         kubectl("delete", "clusterrolebinding", name, "--ignore-not-found", what="Applying what the sealed draw decides")
     print("Applied what the sealed draw decides; it is not shown")

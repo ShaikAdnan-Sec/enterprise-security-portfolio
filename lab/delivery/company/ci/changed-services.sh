@@ -8,7 +8,7 @@ else
   changed="$(git ls-files)"
 fi
 found=()
-for service in identity wallet-api kyc notifications; do
+for service in identity wallet-api kyc notifications support-tools support-assistant; do
   if grep -q "^services/$service/" <<<"$changed"; then found+=("$service"); fi
 done
 if grep -q "^services/go/" <<<"$changed"; then found+=(ledger promotions merchant-api); fi

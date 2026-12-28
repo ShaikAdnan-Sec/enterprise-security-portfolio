@@ -1,0 +1,90 @@
+- ref: top-up-methods
+  title: Topping up your wallet
+  body: Top up from the Wallet tab with a saved debit or credit card, FPX online banking in Malaysia or PayNow in Singapore. Card and FPX top-ups usually arrive within a minute; PayNow within five.
+- ref: top-up-missing
+  title: A top-up has not arrived
+  body: If your bank shows the money as taken but your wallet does not, wait 30 minutes and pull down to refresh. If it is still missing, open a support ticket with the time, amount and bank reference. Never share your card number or a one-time passcode.
+- ref: top-up-limits
+  title: Top-up and wallet limits
+  body: A wallet with Basic verification holds up to MYR 1,500 or SGD 500. Full verification raises the limit to MYR 10,000 or SGD 5,000. Verify your identity in Profile, Verification.
+- ref: verify-identity
+  title: Verifying your identity
+  body: Upload the front and back of your MyKad, or your NRIC or passport in Singapore, as a photo or PDF under 10 MB. Reviews take up to two working days. You will get a notification when your level changes.
+- ref: verification-rejected
+  title: My verification was rejected
+  body: Verification is rejected when the photo is blurred, cut off or does not match your name. Upload a clearer photo of the whole document in good light. Each document can be submitted three times a day.
+- ref: send-money
+  title: Sending money to a friend
+  body: Choose Transfer, enter the phone number of another OrvessaPay customer and the amount. Transfers between wallets are instant and free. You can add a note of up to 140 characters.
+- ref: transfer-wrong-person
+  title: I sent money to the wrong person
+  body: Transfers between wallets cannot be cancelled. Ask the person to send it back. If they do not answer, open a ticket with the transaction number and we will contact them; we cannot take money from another customer's wallet.
+- ref: cross-border
+  title: Sending money between Malaysia and Singapore
+  body: Transfers work between wallets of the same currency. Cross-border transfers between MYR and SGD wallets are not supported yet.
+- ref: pay-merchant
+  title: Paying a merchant with the QR code
+  body: Tap Pay, scan the merchant's QR code, check the amount and merchant name, and confirm. The merchant is told at once. Your receipt is in Transactions.
+- ref: charged-twice
+  title: I was charged twice for one purchase
+  body: Check Transactions for two merchant payments with the same amount and merchant a few minutes apart. Tell us the transaction numbers; if the merchant charged you twice, we refund the second payment.
+- ref: merchant-refund
+  title: Getting a refund from a merchant
+  body: Refunds for goods or services you no longer want are given by the merchant. Ask the merchant to refund you through their OrvessaPay dashboard; the money returns to your wallet at once. If the merchant has confirmed a cancellation but not refunded you, contact us.
+- ref: refund-time
+  title: How long a refund takes
+  body: A refund to your OrvessaPay wallet arrives as soon as it is made. A refund that a card scheme handles can take up to ten working days.
+- ref: bill-payments
+  title: Paying bills
+  body: Pay electricity, water, telco and broadband bills from Bills. Payments reach the biller within one working day. Keep the receipt until the biller shows the payment.
+- ref: withdraw
+  title: Withdrawing to your bank account
+  body: Choose Withdraw, enter your bank account number in your own name and the amount. Withdrawals reach Malaysian banks within one working day. A wallet with Basic verification cannot withdraw.
+- ref: cashback
+  title: Monthly cashback
+  body: Eligible wallets receive cashback once a month on qualifying merchant payments. Claim it in Rewards; it is credited once per calendar month.
+- ref: change-phone
+  title: Changing my phone number
+  body: Your phone number is your sign-in. To change it, open a ticket from your current number; we confirm the change with a code to both numbers.
+- ref: lost-phone
+  title: I lost my phone
+  body: Call your mobile operator to block the SIM, then open a ticket from another device so we can freeze your wallet. Nobody can sign in without the code sent to your number.
+- ref: sim-swap
+  title: My phone suddenly has no signal
+  body: A phone that loses signal without reason can be a sign that someone moved your number to another SIM. Contact your mobile operator at once and ask us to freeze your wallet.
+- ref: sign-in-code
+  title: The sign-in code does not arrive
+  body: Codes are sent by SMS and expire after five minutes. Check the signal and that the number is right, then ask for a new code. OrvessaPay will never call you to ask for a code.
+- ref: scam-calls
+  title: Calls and messages that pretend to be OrvessaPay
+  body: OrvessaPay never asks for your password, card number or sign-in code by phone, message or email. If someone does, stop and report it in a ticket.
+- ref: frozen-wallet
+  title: Why my wallet is frozen
+  body: A wallet is frozen after a report of a lost phone, suspected fraud or a verification problem. A frozen wallet cannot pay or send money. Open a ticket and our fraud team will review it.
+- ref: close-account
+  title: Closing my account
+  body: Withdraw your balance first, then open a ticket asking to close the account. Records are kept for seven years as the law requires.
+- ref: fees
+  title: Fees
+  body: Wallet transfers, merchant payments and top-ups by FPX or PayNow are free. Card top-ups above MYR 500 a month carry a fee of 1 percent. Withdrawals are free twice a month.
+- ref: bnpl
+  title: Pay later
+  body: Eligible customers can split a purchase over three months with pay later. Eligibility depends on verification and history and is shown at checkout.
+- ref: cards
+  title: Saving a card
+  body: Add a debit or credit card in Wallet, Cards. We keep only a token from the card network and the last four digits, never the full number.
+- ref: transaction-history
+  title: Finding an old transaction
+  body: Transactions shows the last 90 days. Older statements can be requested in a ticket.
+- ref: business-account
+  title: Accepting payments as a business
+  body: Merchants sign up for OrvessaPay Business, verify their company and get a QR code, payment links and an API. Merchant support is at the merchant dashboard.
+- ref: contact
+  title: Talking to a person
+  body: Open a ticket in Help. A support agent answers within two working days, or sooner for a frozen wallet.
+- ref: privacy
+  title: How we use your data
+  body: We use your data to run your wallet, meet anti-money-laundering rules and prevent fraud, as our privacy notice explains. You can ask for a copy of your data in a ticket.
+- ref: app-update
+  title: The app asks me to update
+  body: Older versions of the app stop working when we fix security problems. Update from the Google Play Store or the App Store.

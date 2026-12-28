@@ -99,7 +99,7 @@ graph LR
 | LMS01 — [Sendera loan management system](applications/loan-system/README.md) (ASP.NET Core 10 with SQL Server 2025 on the same server, as Sendera runs it) | Zone B | t3.medium | Zone B work |
 | RAS01 — remote access gateway | Zone B | t3.micro | Assessment and offensive phases |
 | [EKS cluster](infrastructure/aws/zone-c/README.md) with OrvessaPay's services and Keycloak | Zone C | 2 × t3.large nodes | Cloud, AppSec, mobile, fraud and AI phases only |
-| RDS, S3, support assistant | Zone C | db.t4g.micro, S3, hosted model API | Same as EKS |
+| RDS, S3, support assistant | Zone C | db.t4g.micro, S3, Claude Sonnet 5 on Amazon Bedrock in Singapore, the only Claude model served inside the lab's regions there | Same as EKS; the model is charged per question |
 | Merchant dashboard and staff back-office console (TypeScript) | Zone C | Served from EKS | Application security, fraud and insider risk phases |
 | Fraud and finance analytics on BigQuery | Google Cloud | BigQuery within the free tier | Fraud, data security and cloud phases |
 | [Elastic Security](monitoring/README.md) | Security account | t3.xlarge | Whenever any AWS zone runs |

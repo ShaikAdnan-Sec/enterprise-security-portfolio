@@ -26,6 +26,26 @@ WORDS = ["sayang", "kucing", "rumah", "bunga", "malaysia", "selamat", "nasi", "l
          "bintang", "pantai", "kopi", "teh", "langit", "hujan", "singapore", "orchid", "dragon", "lucky", "sunshine", "manchester"]
 
 
+TICKETS = [
+    ("Top-up not received", "I topped up {amount} by FPX this morning and my bank shows it taken, but my wallet does not.",
+     "Thank you for waiting. The top-up reached your wallet after the bank's delay; you should see it now."),
+    ("Charged twice", "The merchant charged me twice for the same order, {amount} each time.",
+     "We checked the two payments and refunded the second one to your wallet."),
+    ("Verification taking long", "I uploaded my MyKad three days ago and my verification is still pending.",
+     "Your documents are approved and your wallet now has Full verification."),
+    ("Wrong recipient", "I sent {amount} to the wrong number by mistake. Can you get it back?",
+     "We contacted the recipient, who has returned the money to you."),
+    ("Cannot sign in", "The sign-in code never arrives on my phone.",
+     "Your operator had a delay delivering messages. Please try again now; the codes should arrive."),
+    ("Cashback missing", "I paid at three shops last month but did not get cashback.",
+     "Cashback is claimed in Rewards once a month. Your claim for last month is now credited."),
+    ("Withdrawal delayed", "My withdrawal of {amount} to my bank has not arrived after two days.",
+     "The bank has confirmed the transfer; it should show in your account today."),
+    ("Close my account", "Please close my account, I am moving overseas.",
+     "Your account is closed. Thank you for using OrvessaPay."),
+]
+
+
 def minor(value):
     return int((Decimal(value) * 100).to_integral_value()) if value not in ("", None) else None
 
@@ -262,6 +282,30 @@ class Loader:
                       ([d["customer_id"], d["device_id"], d["platform"], d["app_version"], d["first_seen"], d["first_seen"]] for d in devices))
         print(f"identity: {len(devices)} devices")
 
+    def support(self):
+        import yaml
+        articles = yaml.safe_load((HERE / "help-articles.yaml").read_text(encoding="utf-8"))
+        with self.db("support") as conn:
+            copy_rows(conn, "documents", ["source", "ref", "title", "body"], [("article", a["ref"], a["title"], a["body"]) for a in articles])
+        active = [c for c in self.customers if c["status"] == "Active"]
+        chosen = self.rng.sample(active, k=max(1, len(active) // 30))
+        with self.db("wallet") as conn:
+            for customer in chosen:
+                subject, question, answer = self.rng.choice(TICKETS)
+                status = self.rng.choices(["CLOSED", "ANSWERED", "OPEN"], weights=[7, 2, 1])[0]
+                days = self.rng.randint(1, 89)
+                amount = f"{customer['currency']} {self.rng.randint(5, 300)}.{self.rng.randint(0, 99):02d}"
+                ticket = conn.execute(
+                    """INSERT INTO support_tickets (customer_id, subject, status, created_at, updated_at)
+                       VALUES (%s, %s, %s, now() - make_interval(days => %s), now() - make_interval(days => %s)) RETURNING ticket_id""",
+                    (customer["customer_id"], subject, status, days, max(0, days - 2))).fetchone()[0]
+                conn.execute("INSERT INTO ticket_messages (ticket_id, author_type, author, body, created_at) VALUES (%s, 'customer', %s, %s, now() - make_interval(days => %s))",
+                             (ticket, customer["customer_id"], question.format(amount=amount), days))
+                if status != "OPEN":
+                    conn.execute("INSERT INTO ticket_messages (ticket_id, author_type, author, body, created_at) VALUES (%s, 'staff', 'Customer Support', %s, now() - make_interval(days => %s))",
+                                 (ticket, answer, max(0, days - 2)))
+        print(f"support: {len(articles)} help articles, {len(chosen)} past tickets")
+
     def kyc(self):
         s3 = boto3.client("s3", endpoint_url=os.environ.get("S3_ENDPOINT_URL") or None)
         for bucket in (os.environ["KYC_BUCKET"], os.environ["EXPORT_BUCKET"]):
@@ -393,6 +437,7 @@ def main():
     loader.merchant()
     loader.identity()
     loader.kyc()
+    loader.support()
     loader.keycloak(args.reuse_share)
     loader.merchant_users()
     loader.staff_users()

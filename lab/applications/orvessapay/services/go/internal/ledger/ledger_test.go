@@ -15,7 +15,7 @@ import (
 	"orvessapay/internal/platformtest"
 )
 
-var tokens = map[string]string{"wallet-token": "wallet-api", "promo-token": "promotions", "merchant-token": "merchant-api", "office-token": "back-office"}
+var tokens = map[string]string{"wallet-token": "wallet-api", "promo-token": "promotions", "merchant-token": "merchant-api", "office-token": "back-office", "support-token": "support-tools"}
 
 type harness struct {
 	t      *testing.T
@@ -123,6 +123,14 @@ func TestCallersMayOnlyPostTheirOwnTransactionTypes(t *testing.T) {
 	}
 	if status, _ := h.call("GET", "/v1/wallets/W0000001", "nope", nil); status != http.StatusUnauthorized {
 		t.Fatalf("unknown token accepted: %d", status)
+	}
+	if status, _ := h.call("POST", "/v1/transactions", "support-token", transfer("W0000001", "W0000002", "1.00", "s")); status != http.StatusForbidden {
+		t.Fatalf("support-tools posted a transfer: %d", status)
+	}
+	refund := transfer("W0000002", "W0000001", "1.00", "support-refund")
+	refund["type"] = "REFUND"
+	if status, _ := h.call("POST", "/v1/transactions", "support-token", refund); status != http.StatusCreated {
+		t.Fatalf("support-tools could not post a refund: %d", status)
 	}
 }
 
