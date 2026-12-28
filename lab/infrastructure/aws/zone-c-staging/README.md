@@ -7,7 +7,30 @@
 
 OrvessaPay tries its changes in an AWS account of its own before they reach [production](../zone-c/README.md).
 
-**Status:** the free part (network, storage, log archive, registry, roles and the two users) is built in AWS since 2026-12-27; the part charged by the hour has never been built completely. Two switch-ons on 2026-12-26 and 27 stopped in the free part and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range. [Run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52225857743) on 2026-12-28 built the free part and most of the hourly part, then stopped after 11 minutes on a firewall rule that AWS refused, and switched itself off. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
+**Status:** switched on completely for the first time on 2026-12-28 by [run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52232446422), proven by its live tests, and switched off again 20 minutes later once the company's pipeline had deployed to it; [Proven on AWS](#proven-on-aws) has the evidence. The free part (network, storage, log archive, registry, roles and the two users) stays built. Three switch-ons before it stopped and switched themselves off: [run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51970082147) on a step that cannot run in an empty account, [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/51972241375) because the shared module still held production's address range, and [run 3](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52225857743) after 11 minutes of the hourly part, on a firewall rule that AWS refused. [What the failures changed](#what-the-first-attempts-changed) says what keeps them from coming back.
+
+## Proven on AWS
+
+[Run 4](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52232446422) on 2026-12-28, at commit 1edc6d3. The switch-on took 28 minutes: 11 for the part charged by the hour, 5 to start the platform and 4 to load the synthetic population.
+
+| What | Evidence |
+|---|---|
+| One merchant payment is correct from request to reconciliation | A request for MYR 42.70 was paid and posted as one ledger transaction, after which all 2,214 wallets reconciled with no mismatch, as in production |
+| The platform works on one node | Its 16 end-to-end tests passed inside the cluster, and the identity pod reached Keycloak while another service, the cluster's API and the node's AWS identity stayed out of its reach |
+| The open checks | [The live checks](live/check_staging_open.py) passed: the customer API answered with staging's own certificate, the database has no public address and is encrypted, the documents are private, the committed key of SC-29 works and may do nothing, and the pipeline's key of SC-60 works within its own task |
+| SC-98 is in place | The private repository's `main` has no protection and no required review |
+| An address outside the allowlist is refused | Once the build machine was shut out, [the closed checks](live/check_staging_closed.py) found the load balancer, the cluster's API and the export bucket refusing it |
+| The pipeline deploys through the tunnel | The company's "Deploy to staging" ran for the `kyc` service by hand and completed. In AWS, staging's registry then held a new image tagged with the company's commit, the run and the attempt, and the `kyc` deployment ran exactly that image, one of one ready. Only the list of the company's runs was looked at, not their logs, so that nothing of the sealed draw was seen |
+| Switching off removes everything charged by the hour | [The off workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52237286163) took 12 minutes. A count by hand of staging, the security account and production, of which no record is published, found no instance, disk, snapshot, address, cluster, database, load balancer, NAT gateway, interface endpoint, network interface or stored secret, and `orvessapay-ci` without a key. The same was found after run 3 had switched itself off |
+
+Both sessions of the day were charged for about 70 minutes together, about US$0.35 at the list prices below.
+
+## Not proven yet
+
+| What | Waits for |
+|---|---|
+| SC-59 on a live system: a pull request whose changed build script runs with the deployment key | A pull request made for it, at a later session. Until then SC-59 is held in place by the [delivery tests](../../../delivery/test_build.py) only |
+| SC-60 leading to the whole staging account | An exercise; the policies allow it, nobody has tried it |
 
 ## How it differs from production
 
@@ -90,4 +113,4 @@ Cluster and database logs add about US$0.55 a gigabyte. The one node carries wha
 
 ## Size
 
-The platform's twelve deployments ask for 2 GB of memory and 0.8 processors together, and their limits add up to 6.6 GB. One t3.large has 8 GB and two processors. This is the sum of the settings in the [manifests](../../../applications/orvessapay/kubernetes/base/services.yaml), not a measurement; the first switch-on measures it.
+The platform's twelve deployments ask for 2 GB of memory and 0.8 processors together, and their limits add up to 6.6 GB, which is the sum of the settings in the [manifests](../../../applications/orvessapay/kubernetes/base/services.yaml). One t3.large has 8 GB and two processors. Measured by run 4 after all its tests, the one worker node had 1,616 MiB of memory in use and 6,203 MiB free, and used 0.08 of a processor, so one node is enough for staging's work.

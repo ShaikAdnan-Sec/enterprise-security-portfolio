@@ -7,7 +7,7 @@
 
 OrvessaPay's engineers keep their code in a private repository of the GitHub organisation `orvessa-group`. A private repository cannot be opened by a visitor, so everything in it comes from the files here: the platform's own [source](../applications/orvessapay/README.md), the company's files under [company](company/), and a [history](history.yaml) of sixteen commits between February and October 2026 by engineers of the [synthetic workforce](../population/README.md).
 
-**Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. On 2026-12-27 GitHub also accepted the history with a real, since deleted, key in it. The deployment to [staging](../infrastructure/aws/zone-c-staging/README.md) has not run yet, because staging has not been switched on successfully.
+**Status:** the repository is assembled here, and on 2026-12-26 a copy with made-up values was published to `orvessa-group/orvessapay` and passed its own tests there. On 2026-12-27 GitHub also accepted the history with a real, since deleted, key in it. On 2026-12-28 the pipeline made its first deployment to [staging](../infrastructure/aws/zone-c-staging/README.md#proven-on-aws): "Deploy to staging", started by hand for the `kyc` service, built and pushed a new image through the tunnel, and staging's `kyc` deployment ran it. A pull request that shows SC-59 reaching the deployment key has not been made yet; until then SC-59 is held in place by its test only.
 
 ## How a change reaches staging
 
