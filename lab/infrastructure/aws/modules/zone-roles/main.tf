@@ -4,7 +4,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   iam   = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
-  users = var.session_user == null && !var.manages_users ? [] : ["${local.iam}:user/${var.resource_prefix}-*"]
+  users = concat(var.session_user == null ? [] : ["${local.iam}:user/${var.resource_prefix}-*"], var.user_path == null ? [] : ["${local.iam}:user${var.user_path}*"])
 }
 
 data "aws_iam_policy_document" "trust" {
@@ -41,14 +41,18 @@ data "aws_iam_policy_document" "build" {
     resources = ["*"]
   }
 
-  statement {
-    sid     = "ManageTheZonesOwnIdentities"
-    actions = ["iam:*"]
-    resources = concat([
-      "${local.iam}:role/${var.resource_prefix}-*",
-      "${local.iam}:policy/${var.resource_prefix}-*",
-      "${local.iam}:instance-profile/${var.resource_prefix}-*",
-    ], local.users)
+  dynamic "statement" {
+    for_each = var.manages_identities ? [var.resource_prefix] : []
+
+    content {
+      sid     = "ManageTheZonesOwnIdentities"
+      actions = ["iam:*"]
+      resources = concat([
+        "${local.iam}:role/${statement.value}-*",
+        "${local.iam}:policy/${statement.value}-*",
+        "${local.iam}:instance-profile/${statement.value}-*",
+      ], local.users)
+    }
   }
 
   statement {

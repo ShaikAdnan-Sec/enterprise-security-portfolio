@@ -73,7 +73,7 @@ run "with_sc32_the_sandbox_has_no_trail_and_a_key_that_is_never_rotated" {
   }
 
   assert {
-    condition     = aws_iam_user.forgotten[0].name == "sandbox-hannah.nguyen" && length(aws_iam_access_key.forgotten) == 1 && aws_iam_access_key.forgotten[0].user == aws_iam_user.forgotten[0].name
+    condition     = aws_iam_user.forgotten[0].name == "hannah.nguyen" && aws_iam_user.forgotten[0].path == "/engineers/" && length(aws_iam_access_key.forgotten) == 1 && aws_iam_access_key.forgotten[0].user == aws_iam_user.forgotten[0].name
     error_message = "SC-32: an engineer's user with a working access key is left in the sandbox."
   }
 
@@ -93,11 +93,29 @@ run "with_sc32_the_sandbox_has_no_trail_and_a_key_that_is_never_rotated" {
   }
 }
 
-run "both_outcomes_look_the_same_from_the_security_account_and_the_experiment" {
+run "with_sc32_the_security_account_and_the_experiment_look_the_same" {
   command = apply
 
   variables {
     forgotten = true
+  }
+
+  assert {
+    condition     = module.archive.bucket.id != "" && length(aws_s3_object.experiment) == 2
+    error_message = "The archive and the experiment's files exist whatever the draw decided, so neither tells the outcome."
+  }
+
+  assert {
+    condition     = aws_s3_bucket_public_access_block.experiment.block_public_acls && aws_s3_bucket_public_access_block.experiment.block_public_policy && aws_s3_bucket_public_access_block.experiment.restrict_public_buckets && aws_s3_bucket_ownership_controls.experiment.rule[0].object_ownership == "BucketOwnerEnforced"
+    error_message = "The experiment's bucket is private."
+  }
+}
+
+run "without_sc32_the_security_account_and_the_experiment_look_the_same" {
+  command = apply
+
+  variables {
+    forgotten = false
   }
 
   assert {

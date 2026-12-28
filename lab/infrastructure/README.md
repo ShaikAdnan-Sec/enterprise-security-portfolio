@@ -27,9 +27,10 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [AWS seeding](aws/seeding/main.tf) | Sealed store for the [blind seeding](../seeding/README.md) seed and the only role that can read it | The seeding workflow, through the apply role | `aws/seeding.tfstate` |
 | [Azure foundation](azure/foundation/main.tf) | Resource groups, resource provider registration, guardrail policy assignments, plan, apply and switch-off identities federated to GitHub, subscription budget | The author, from the laptop | `azure/foundation.tfstate` |
 | [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
-| [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role in the production and the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
+| [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role for production, staging and the sandbox, each in its own account and in the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment and the log archive in the security account | The Zone C on workflow | `aws/zone-c.tfstate` |
-| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production; its free part exists, the rest waits for a first complete switch-on | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
+| [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
+| [Zone C sandbox](aws/zone-c-sandbox/README.md) | The account OrvessaPay's engineers experimented in, with what the sealed draw decides for SC-32, and its log archive in the security account | The Zone C sandbox workflow | `aws/zone-c-sandbox.tfstate` |
 | [Zone D](azure/zone-d/README.md) | Orvessa Europe's platform, and everything that runs while the zone is on | The Zone D on workflow | `azure/zone-d.tfstate` |
 
 All state lives in the one S3 bucket, encrypted with its own KMS key and locked with S3 native locking. Foundation stacks are applied by the author because they create the identities and permissions everything else uses; the seeding stack and the zone stacks are applied by GitHub Actions through those identities.
@@ -79,6 +80,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Zone C | `lab-github-zone-c`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-c-build` in the zone's two accounts, which manages services there and only the identities whose names start with the zone's prefixes | — | Only jobs in `zone-c-apply`, which the apply role does not trust |
 | Zone C switch-off | `lab-github-zone-c-off`: `lab-zone-c-off` in the zone's two accounts, which reads what runs and deletes what carries the zone's tag | — | Only jobs in `aws-off`, which has no reviewer |
 | Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the staging users, and the off role may delete the keys of the pipeline's user | — | The same two environments as Zone C |
+| Zone C sandbox | The Zone C build identity, through `lab-zone-c-sandbox-build` in the sandbox and the security account. In the sandbox it also manages users under the path `/engineers/`; in the security account it manages no identity at all. The module gives each account a `lab-zone-c-sandbox-off` as well, which nothing uses, because nothing in the sandbox is charged by the hour | — | `zone-c-apply` |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
@@ -123,6 +125,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | KMS requests | Free below 20,000 a month; Terraform runs use a few dozen | |
 | Parameter `/orvessa-lab/delivery-app-key` in the security account | Free, standard parameter | Key of the GitHub App that writes OrvessaPay's private repository |
 | Free part of [Zone C staging](aws/zone-c-staging/README.md#cost) | A few cents a month for logs and image storage | Network, buckets, registry and users that stay between sessions |
+| [Zone C sandbox](aws/zone-c-sandbox/README.md#cost) | At most a few cents a month for log storage in the security account | The account of SC-32, kept so that its key grows old |
 | S3 state bucket | Under US$0.01 a month; state files are a few kilobytes with 90 days of versions | |
 | AWS Budgets for the organization and each account | Free; none uses budget actions, which are the only paid feature | |
 | Organizations, SCPs, tag policy, IAM roles, GitHub OIDC provider, member accounts | Free | |

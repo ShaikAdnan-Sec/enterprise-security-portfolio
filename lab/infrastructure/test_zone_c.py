@@ -415,8 +415,12 @@ def test_the_off_role_can_delete_only_what_carries_the_tag():
 def test_the_build_role_manages_only_the_zones_own_identities():
     role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
     build = role[role.index('data "aws_iam_policy_document" "build"'):role.index('resource "aws_iam_role_policy" "build"')]
-    managed = build[build.index('sid     = "ManageTheZonesOwnIdentities"'):]
-    assert all("${var.resource_prefix}-*" in line for line in managed.splitlines() if "local.iam" in line and "aws-service-role" not in line)
+    managed = build[build.index("for_each = var.manages_identities ? [var.resource_prefix] : []"):build.index('sid       = "LetServicesCreateTheirRoles"')]
+    assert 'sid     = "ManageTheZonesOwnIdentities"' in managed and managed.count("${statement.value}-*") == 3 and "local.users" in managed
+    assert all("${statement.value}-*" in line for line in managed.splitlines() if "local.iam" in line)
+    users = re.search(r"users = (.+)", role)[1]
+    assert users == 'concat(var.session_user == null ? [] : ["${local.iam}:user/${var.resource_prefix}-*"], var.user_path == null ? [] : ["${local.iam}:user${var.user_path}*"])'
+    assert 'can(regex("^/[a-z]+/$", var.user_path))' in text_of(HERE / "aws" / "modules" / "zone-roles" / "variables.tf")
     assert "AdministratorAccess" not in role and "PowerUserAccess" in role
     prefixes = re.findall(r'resource_prefix\s+= "([\w-]+)"', text_of(HERE / "aws" / "zone-c-identity" / "main.tf"))
     assert prefixes == ["orvessapay", "orvessa-monitoring", "orvessapay", "orvessa-staging", "sandbox", "orvessa-sandbox"] and not any(prefix.startswith("lab") for prefix in prefixes)

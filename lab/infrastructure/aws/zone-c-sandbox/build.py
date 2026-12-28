@@ -1,6 +1,7 @@
 import argparse
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -9,6 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CONDITION = "SC-32"
 PLAN = "sandbox.tfplan"
+SHARED_PLAN = "shared.tfplan"
+RESOURCE = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}$', re.MULTILINE | re.DOTALL)
 SILENT = "its output is not shown, because it would tell what the sealed draw decided"
 
 spec = importlib.util.spec_from_file_location("zone_c_switch_for_the_sandbox", HERE.parent / "zone-c" / "switch.py")
@@ -19,6 +22,7 @@ switch.HERE = HERE
 switch.STATE = "aws/zone-c-sandbox.tfstate"
 switch.SWITCH = "zone-c-sandbox"
 switch.TITLE = "Zone C sandbox"
+shown = switch.terraform
 
 
 def quietly(arguments, what):
@@ -35,25 +39,46 @@ def write_variables(variants, out):
     print("Variables written")
 
 
-def refuse_what_is_charged():
+def shared():
+    return ["-target=module.archive", *(f"-target={kind}.{name}" for kind, name, body in RESOURCE.findall((HERE / "main.tf").read_text(encoding="utf-8")) if "var.forgotten" not in body)]
+
+
+def refuse_what_is_charged(plan):
     try:
-        switch.refuse_what_is_charged(PLAN)
+        switch.refuse_what_is_charged(plan)
     except switch.SwitchError:
         raise switch.SwitchError(f"The plan holds something charged by the hour; {SILENT}") from None
+
+
+def build_shared_part(variables):
+    plan = HERE / SHARED_PLAN
+    try:
+        shown(["plan", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables).resolve()}", f"-out={SHARED_PLAN}", *shared()], "Planning what both outcomes share")
+        refuse_what_is_charged(SHARED_PLAN)
+        shown(["apply", "-input=false", "-no-color", "-compact-warnings", SHARED_PLAN], "Building what both outcomes share")
+    finally:
+        plan.unlink(missing_ok=True)
+    print("What both outcomes share is built")
 
 
 def apply(variables):
     switch.terraform = quietly
     switch.init()
+    build_shared_part(variables)
     plan = HERE / PLAN
     try:
         quietly(["plan", "-input=false", "-no-color", f"-var-file={Path(variables).resolve()}", f"-out={PLAN}"], "Planning the sandbox")
-        refuse_what_is_charged()
+        refuse_what_is_charged(PLAN)
         print("Nothing in the plan is charged by the hour")
         quietly(["apply", "-input=false", "-no-color", PLAN], "Building the sandbox")
     finally:
         plan.unlink(missing_ok=True)
     print("The sandbox is built")
+
+
+def save_state():
+    switch.terraform = quietly
+    switch.save_state()
 
 
 def main(argv=None):
@@ -64,10 +89,13 @@ def main(argv=None):
     variables.add_argument("--out", required=True)
     build = commands.add_parser("apply", help="Plan, refuse anything charged by the hour, and build")
     build.add_argument("--variables", required=True)
+    commands.add_parser("save-state", help="Save the state Terraform could not save")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if args.command == "variables":
             write_variables(args.variants, args.out)
+        elif args.command == "save-state":
+            save_state()
         else:
             apply(args.variables)
     except (switch.SwitchError, OSError, ValueError, KeyError) as error:

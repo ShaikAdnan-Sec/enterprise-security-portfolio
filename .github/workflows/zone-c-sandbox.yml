@@ -89,6 +89,9 @@ jobs:
           rm -f "$RUNNER_TEMP/selection.json"
       - name: Build the sandbox with what the draw decides
         run: python lab/infrastructure/aws/zone-c-sandbox/build.py apply --variables "$RUNNER_TEMP/sandbox.tfvars.json"
+      - name: Save the state if Terraform could not
+        if: failure()
+        run: python lab/infrastructure/aws/zone-c-sandbox/build.py save-state
       - name: Remove the private files
         if: always()
         run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/sandbox.tfvars.json"

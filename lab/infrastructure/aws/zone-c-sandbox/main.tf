@@ -113,7 +113,8 @@ resource "aws_iam_policy" "outside_the_scenario" {
 resource "aws_iam_user" "forgotten" {
   count = var.forgotten ? 1 : 0
 
-  name                 = "sandbox-${local.owner}"
+  name                 = local.owner
+  path                 = "/engineers/"
   permissions_boundary = aws_iam_policy.outside_the_scenario[0].arn
 }
 

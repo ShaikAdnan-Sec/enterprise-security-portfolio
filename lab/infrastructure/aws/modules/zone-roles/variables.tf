@@ -16,10 +16,21 @@ variable "trusted_role_arns" {
   })
 }
 
-variable "manages_users" {
-  description = "Whether the build role also manages users whose names start with the prefix, without any of them living for a session only."
+variable "user_path" {
+  description = "IAM path of users the build role also manages, none of which lives for a session only."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.user_path == null || can(regex("^/[a-z]+/$", var.user_path))
+    error_message = "Give a path such as /engineers/."
+  }
+}
+
+variable "manages_identities" {
+  description = "Whether the build role may manage roles, policies and instance profiles that start with the prefix. A role that only builds storage needs none."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "session_user" {

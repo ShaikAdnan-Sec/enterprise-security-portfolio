@@ -73,7 +73,7 @@ module "sandbox" {
 
   zone              = "zone-c-sandbox"
   resource_prefix   = "sandbox"
-  manages_users     = true
+  user_path         = "/engineers/"
   trusted_role_arns = local.trusted
 }
 
@@ -84,7 +84,8 @@ module "security_sandbox" {
     aws = aws.security
   }
 
-  zone              = "zone-c-sandbox"
-  resource_prefix   = "orvessa-sandbox"
-  trusted_role_arns = local.trusted
+  zone               = "zone-c-sandbox"
+  resource_prefix    = "orvessa-sandbox"
+  manages_identities = false
+  trusted_role_arns  = local.trusted
 }
