@@ -4,7 +4,7 @@ data "aws_partition" "current" {}
 
 locals {
   zone_d_state  = "azure/zone-d.tfstate"
-  zone_c_states = ["aws/zone-c.tfstate", "aws/zone-c-staging.tfstate"]
+  zone_c_states = ["aws/zone-c.tfstate", "aws/zone-c-staging.tfstate", "aws/zone-c-sandbox.tfstate"]
   sealed_states = concat([local.zone_d_state, "azure/europe-identity.tfstate"], local.zone_c_states)
 
   account_id   = data.aws_caller_identity.current.account_id
@@ -402,7 +402,7 @@ data "aws_iam_policy_document" "zone_c_accounts" {
   statement {
     sid       = "ActInTheZoneAccounts"
     actions   = ["sts:AssumeRole"]
-    resources = [for zone in ["zone-c", "zone-c-staging"] : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
+    resources = [for zone in ["zone-c", "zone-c-staging", "zone-c-sandbox"] : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
 
     condition {
       test     = "StringEquals"

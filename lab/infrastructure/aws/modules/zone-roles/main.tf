@@ -4,7 +4,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   iam   = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}"
-  users = var.session_user == null ? [] : ["${local.iam}:user/${var.resource_prefix}-*"]
+  users = var.session_user == null && !var.manages_users ? [] : ["${local.iam}:user/${var.resource_prefix}-*"]
 }
 
 data "aws_iam_policy_document" "trust" {

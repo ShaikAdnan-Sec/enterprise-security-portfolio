@@ -419,7 +419,7 @@ def test_the_build_role_manages_only_the_zones_own_identities():
     assert all("${var.resource_prefix}-*" in line for line in managed.splitlines() if "local.iam" in line and "aws-service-role" not in line)
     assert "AdministratorAccess" not in role and "PowerUserAccess" in role
     prefixes = re.findall(r'resource_prefix\s+= "([\w-]+)"', text_of(HERE / "aws" / "zone-c-identity" / "main.tf"))
-    assert prefixes == ["orvessapay", "orvessa-monitoring", "orvessapay", "orvessa-staging"] and not any(prefix.startswith("lab") for prefix in prefixes)
+    assert prefixes == ["orvessapay", "orvessa-monitoring", "orvessapay", "orvessa-staging", "sandbox", "orvessa-sandbox"] and not any(prefix.startswith("lab") for prefix in prefixes)
     names = [name for path in FILES for name in re.findall(r'resource "aws_iam_(?:role|instance_profile)" "\w+" \{\n(?:.*\n)*?\s+name\s+= "([^"]+)"', text_of(path))]
     assert len(names) == 6 and all(name.startswith(("orvessapay-", "orvessa-monitoring-")) for name in names)
 
@@ -429,8 +429,8 @@ def test_the_plan_role_cannot_read_the_state_that_holds_the_certificate_key():
     states = json.loads(re.search(r"zone_c_states = (\[.+\])", bootstrap)[1])
     assert "local.zone_c_states)" in re.search(r"sealed_states = .+", bootstrap)[0]
     assert f'key = "{switch.STATE}"' in text_of(ZONE_C / "versions.tf")
-    staging = re.search(r'key = "([^"]+)"', text_of(HERE / "aws" / "zone-c-staging" / "versions.tf"))[1]
-    assert states == [switch.STATE, staging] and staging != switch.STATE
+    staging, sandbox = (re.search(r'key = "([^"]+)"', text_of(HERE / "aws" / name / "versions.tf"))[1] for name in ("zone-c-staging", "zone-c-sandbox"))
+    assert states == [switch.STATE, staging, sandbox] and len(set(states)) == 3
 
 
 def test_staging_differs_from_production_only_in_its_settings():

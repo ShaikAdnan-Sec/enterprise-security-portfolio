@@ -65,6 +65,25 @@ provider "aws" {
 }
 
 provider "aws" {
+  alias      = "sandbox"
+  region     = var.region
+  sts_region = "us-east-1"
+
+  assume_role {
+    role_arn = local.administrator["sandbox"]
+  }
+
+  default_tags {
+    tags = {
+      lab-zone    = "c"
+      lab-phase   = "1"
+      lab-stack   = "aws-zone-c-identity"
+      lab-managed = "terraform"
+    }
+  }
+}
+
+provider "aws" {
   alias      = "security"
   region     = var.region
   sts_region = "us-east-1"

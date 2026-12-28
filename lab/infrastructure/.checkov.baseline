@@ -154,6 +154,18 @@
                     ]
                 },
                 {
+                    "resource": "module.sandbox.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.sandbox.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
                     "resource": "module.security.aws_iam_policy_document.build",
                     "check_ids": [
                         "CKV_AWS_356"
@@ -161,6 +173,18 @@
                 },
                 {
                     "resource": "module.security.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.security_sandbox.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.security_sandbox.aws_iam_policy_document.off",
                     "check_ids": [
                         "CKV_AWS_356"
                     ]
@@ -199,6 +223,40 @@
                     "check_ids": [
                         "CKV2_AWS_57",
                         "CKV_AWS_149"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-c-sandbox/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudtrail.this",
+                    "check_ids": [
+                        "CKV2_AWS_10",
+                        "CKV_AWS_252",
+                        "CKV_AWS_35"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user.forgotten",
+                    "check_ids": [
+                        "CKV_AWS_273"
+                    ]
+                },
+                {
+                    "resource": "aws_iam_user_policy_attachment.forgotten",
+                    "check_ids": [
+                        "CKV_AWS_40"
+                    ]
+                },
+                {
+                    "resource": "aws_s3_bucket.experiment",
+                    "check_ids": [
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
                     ]
                 }
             ]

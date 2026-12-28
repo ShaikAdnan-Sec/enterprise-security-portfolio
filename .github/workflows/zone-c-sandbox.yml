@@ -1,0 +1,96 @@
+name: Zone C sandbox
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-c-sandbox
+
+jobs:
+  approval:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: The build environment requires a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-c-apply" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then
+            echo "Add a required reviewer to the zone-c-apply environment before building the sandbox"
+            exit 1
+          fi
+      - name: The build environment accepts main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-c-apply/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+          if [ "$branches" != main ]; then
+            echo "Limit the zone-c-apply environment to the main branch before building the sandbox"
+            exit 1
+          fi
+      - name: A draw is sealed
+        run: |
+          if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
+            echo "Seal the first draw with the Seeding workflow before building the sandbox"
+            exit 1
+          fi
+      - name: The accounts are set up
+        env:
+          ROLE: ${{ vars.AWS_ZONE_C_ROLE_ARN && 'yes' }}
+          ACCOUNTS: ${{ vars.AWS_SANDBOX_ACCOUNT_ID && vars.AWS_SECURITY_ACCOUNT_ID && 'yes' }}
+        run: test "$ROLE" = yes && test "$ACCOUNTS" = yes
+
+  build:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: zone-c-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_VAR_sandbox_account_id: ${{ vars.AWS_SANDBOX_ACCOUNT_ID }}
+      TF_VAR_security_account_id: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install -r lab/seeding/requirements.txt
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_C_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Read the sealed draw without showing it
+        run: |
+          umask 077
+          python lab/seeding/seed.py select --zone C --out "$RUNNER_TEMP/selection.json"
+          python lab/infrastructure/aws/zone-c-sandbox/build.py variables --variants "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/sandbox.tfvars.json"
+          rm -f "$RUNNER_TEMP/selection.json"
+      - name: Build the sandbox with what the draw decides
+        run: python lab/infrastructure/aws/zone-c-sandbox/build.py apply --variables "$RUNNER_TEMP/sandbox.tfvars.json"
+      - name: Remove the private files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/sandbox.tfvars.json"
+      - name: Say what was built
+        run: echo "The Zone C sandbox is built from code with what the sealed draw decides. It costs nothing while it exists and is kept." >> "$GITHUB_STEP_SUMMARY"

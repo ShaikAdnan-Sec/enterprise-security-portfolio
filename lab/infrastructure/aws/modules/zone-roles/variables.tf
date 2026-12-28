@@ -16,6 +16,12 @@ variable "trusted_role_arns" {
   })
 }
 
+variable "manages_users" {
+  description = "Whether the build role also manages users whose names start with the prefix, without any of them living for a session only."
+  type        = bool
+  default     = false
+}
+
 variable "session_user" {
   description = "User whose keys live for one session only, which the off role deletes. A zone that has one also has users the build role manages."
   type        = string
