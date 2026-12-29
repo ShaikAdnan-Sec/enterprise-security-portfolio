@@ -412,6 +412,10 @@ def test_off_uses_the_off_role_only(monkeypatch, clock):
 def test_the_off_role_can_delete_only_what_carries_the_tag():
     role = text_of(HERE / "aws" / "modules" / "zone-roles" / "main.tf")
     policy = role[role.index('data "aws_iam_policy_document" "off"'):role.index('resource "aws_iam_role_policy" "off"')]
+    cut = policy.rindex('dynamic "statement"', 0, policy.index('for_each = var.deletes_secrets'))
+    secrets, policy = policy[cut:], policy[:cut]
+    assert secrets.count("for_each = var.deletes_secrets ? [1] : []") == 2 and re.findall(r'"(secretsmanager:\w+)"', secrets) == ["secretsmanager:ListSecrets", "secretsmanager:DeleteSecret"]
+    assert 'variable = "aws:ResourceTag/lab-switch"' in secrets[secrets.index("secretsmanager:DeleteSecret"):] and "values   = [var.zone]" in secrets
     seeing, deleting = policy.split('sid = "DeleteWhatTheZoneIsChargedForByTheHour"')
     deleting, keys = deleting.split('dynamic "statement"')
     assert re.findall(r'"(iam:\w+)"', policy) == ["iam:DeleteAccessKey", "iam:ListAccessKeys"] and "${local.iam}:user/${statement.value}" in keys and "var.session_user" in keys

@@ -1,0 +1,34 @@
+name: Zone A off
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: "17 15 * * *"
+    - cron: "47 18 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zone-a-off
+
+jobs:
+  off:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: aws-off
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_OFF_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Remove everything of Zone A that is charged by the hour
+        run: python lab/infrastructure/aws/zone-a/switch.py off --role "arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-off"

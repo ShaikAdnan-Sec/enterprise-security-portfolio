@@ -1,0 +1,104 @@
+- name: The forest administrator
+  hosts: controllers
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: The built-in administrator takes the session's password, which becomes the forest's
+      ansible.windows.win_user:
+        name: Administrator
+        password: "{{ forest_password }}"
+        update_password: always
+        password_never_expires: false
+      no_log: true
+
+- name: DC01 founds corp.orvessa.internal in Cyberjaya
+  hosts: dc01
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: A new forest
+      microsoft.ad.domain:
+        dns_domain_name: corp.orvessa.internal
+        domain_netbios_name: ORVESSA
+        safe_mode_password: "{{ forest_password }}"
+        install_dns: true
+        reboot: true
+      no_log: true
+
+    - name: Two sites, each with its subnet
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-ADReplicationSite -Filter "Name -eq 'Cyberjaya'")) { Get-ADReplicationSite -Identity 'Default-First-Site-Name' | Rename-ADObject -NewName 'Cyberjaya' }
+          if (-not (Get-ADReplicationSite -Filter "Name -eq 'Johor-Bahru'")) { New-ADReplicationSite -Name 'Johor-Bahru' }
+          foreach ($subnet in @(@('10.10.10.0/24', 'Cyberjaya'), @('10.10.20.0/24', 'Johor-Bahru'))) {
+            if (-not (Get-ADReplicationSubnet -Filter "Name -eq '$($subnet[0])'")) { New-ADReplicationSubnet -Name $subnet[0] -Site $subnet[1] }
+          }
+          Get-ADReplicationSiteLink -Filter * | Set-ADReplicationSiteLink -SitesIncluded @{ Add = 'Johor-Bahru' } -ReplicationFrequencyInMinutes 15
+          Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
+
+- name: DC02 joins as the Johor Bahru domain controller
+  hosts: dc02
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: DC02 resolves the forest through DC01
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        dns_servers: [10.10.10.10]
+
+    - name: A second domain controller with DNS
+      microsoft.ad.domain_controller:
+        dns_domain_name: corp.orvessa.internal
+        domain_admin_user: ORVESSA\Administrator
+        domain_admin_password: "{{ forest_password }}"
+        safe_mode_password: "{{ forest_password }}"
+        site_name: Johor-Bahru
+        install_dns: true
+        state: domain_controller
+        reboot: true
+      no_log: true
+
+- name: Both domain controllers resolve through each other
+  hosts: controllers
+  gather_facts: false
+  tasks:
+    - name: Each asks its partner first, then itself
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        dns_servers: "{{ dns_order }}"
+
+- name: The directory from the workforce
+  hosts: dc01
+  gather_facts: false
+  tasks:
+    - name: The forest and domain run at the Windows Server 2025 level
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $domain = Get-ADDomain
+          if ($domain.DomainMode -ne 'Windows2025Domain') { Set-ADDomainMode -Identity $domain -DomainMode Windows2025Domain -Confirm:$false }
+          $forest = Get-ADForest
+          if ($forest.ForestMode -ne 'Windows2025Forest') { Set-ADForestMode -Identity $forest -ForestMode Windows2025Forest -Confirm:$false }
+
+    - name: The manifest and the script that applies it
+      ansible.windows.win_copy:
+        src: "{{ item }}"
+        dest: C:\ProgramData\Orvessa\directory\
+      loop:
+        - "{{ manifest }}"
+        - "{{ playbook_dir }}/../apply-manifest.ps1"
+
+    - name: Apply the manifest
+      ansible.windows.win_powershell:
+        script: |
+          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json
+      register: applied
+
+    - name: Remove the manifest, which names who the draw changed
+      ansible.windows.win_file:
+        path: C:\ProgramData\Orvessa\directory\manifest.json
+        state: absent

@@ -1,0 +1,228 @@
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REGION = "ap-southeast-5"
+SWITCH = "zone-a"
+TAG = [f"Name=tag:lab-switch,Values={SWITCH}"]
+ACCOUNT = re.compile(r"\b\d{12}\b")
+
+
+class SwitchError(Exception):
+    pass
+
+
+def redact(text):
+    return ACCOUNT.sub("<account>", text)
+
+
+def call(command, env=None, cwd=None):
+    result = subprocess.run(command, capture_output=True, text=True, env=env, cwd=cwd)
+    if result.returncode:
+        raise SwitchError(f"{' '.join(command[:3])} failed: {redact(result.stderr.strip())[-600:]}")
+    return result.stdout
+
+
+def aws(arguments, env=None):
+    output = call(["aws", *arguments, "--region", REGION, "--output", "json"], env=env)
+    return json.loads(output) if output.strip() else {}
+
+
+def assume(role_arn, name="zone-a-switch"):
+    credentials = aws(["sts", "assume-role", "--role-arn", role_arn, "--role-session-name", name])["Credentials"]
+    env = dict(os.environ)
+    env.update(AWS_ACCESS_KEY_ID=credentials["AccessKeyId"], AWS_SECRET_ACCESS_KEY=credentials["SecretAccessKey"], AWS_SESSION_TOKEN=credentials["SessionToken"])
+    return env
+
+
+def write_private(out, text):
+    path = Path(out)
+    path.touch(mode=0o600, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def variables(out):
+    values = {"zone_a_account_id": os.environ["AWS_ZONE_A_ACCOUNT_ID"], "image_account_id": os.environ["AWS_IMAGE_ACCOUNT_ID"]}
+    write_private(out, json.dumps(values))
+
+
+def terraform(arguments):
+    result = subprocess.run(["terraform", *arguments], cwd=HERE, capture_output=True, text=True)
+    print(redact(result.stdout[-6000:]))
+    if result.returncode:
+        raise SwitchError("Terraform failed: " + redact(result.stderr.strip())[-1500:])
+
+
+def apply(variables_file):
+    terraform(["init", "-input=false", "-no-color", f"-backend-config={HERE.parent.parent / 'backend.hcl'}"])
+    terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables_file).resolve()}"])
+
+
+def outputs():
+    return {name: value["value"] for name, value in json.loads(call(["terraform", "output", "-json"], cwd=HERE)).items()}
+
+
+def inventory(out, manifest):
+    found = outputs()
+    hosts = {}
+    for name, instance in found["controllers"].items():
+        partner = "10.10.20.10" if name == "dc01" else "10.10.10.10"
+        own = "10.10.10.10" if name == "dc01" else "10.10.20.10"
+        hosts[name] = {"ansible_host": instance, "dns_order": [partner, own]}
+    document = {"controllers": {"hosts": hosts, "vars": {
+        "ansible_connection": "community.aws.aws_ssm", "ansible_shell_type": "powershell", "ansible_aws_ssm_region": REGION,
+        "ansible_aws_ssm_bucket_name": found["transfer_bucket"], "aws_region": REGION, "forest_secret": found["forest_secret"],
+        "manifest": str(Path(manifest).resolve()),
+    }}}
+    write_private(out, json.dumps(document))
+
+
+CHECK = r"""
+$ErrorActionPreference = 'Stop'
+Import-Module ActiveDirectory
+$domain = Get-ADDomain
+$root = "OU=Orvessa,$($domain.DistinguishedName)"
+$aceOf = { param($dn, $principal) (Get-Acl -Path "AD:$dn").Access | Where-Object { $_.IdentityReference -eq "$($domain.NetBIOSName)\$principal" } | ForEach-Object { $_.ActiveDirectoryRights.ToString() } }
+$leads = (Get-ADGroup -Identity 'GG-ORV-Infrastructure-Leads').DistinguishedName
+$llmnr = (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient' -Name EnableMulticast -ErrorAction SilentlyContinue).EnableMulticast
+[pscustomobject]@{
+  forest = (Get-ADForest).ForestMode.ToString(); domain = $domain.DomainMode.ToString()
+  controllers = @(Get-ADDomainController -Filter * | ForEach-Object { $_.Name } | Sort-Object)
+  replication_failures = @(Get-ADReplicationFailure -Target $domain.DNSRoot -Scope Domain -ErrorAction SilentlyContinue).Count
+  users = @(Get-ADUser -Filter * -SearchBase "OU=Users,$root").Count
+  enabled_users = @(Get-ADUser -Filter 'Enabled -eq $true' -SearchBase "OU=Users,$root").Count
+  groups = @(Get-ADGroup -Filter * -SearchBase $root).Count
+  spn_never_expires = @(Get-ADUser -Filter 'ServicePrincipalName -like "*"' -SearchBase $root -Properties PasswordNeverExpires | Where-Object PasswordNeverExpires).Count
+  no_preauth = @(Get-ADUser -Filter 'DoesNotRequirePreAuth -eq $true' -SearchBase $root).Count
+  leads_in_domain_admins = [bool](Get-ADGroupMember -Identity 'Domain Admins' | Where-Object Name -eq 'GG-ORV-Infrastructure-Leads')
+  helpdesk_on_leads = @(& $aceOf $leads 'GG-ORV-Helpdesk-Operators')
+  service_desk_on_servers = @(& $aceOf "OU=Servers,$root" 'GG-ORV-DEPT-ITS')
+  llmnr_off = ($llmnr -eq 0)
+  recycle_bin = [bool](Get-ADOptionalFeature -Filter "Name -eq 'Recycle Bin Feature'").EnabledScopes
+} | ConvertTo-Json -Compress
+"""
+
+
+def run_on(instance, script, minutes=10):
+    command = aws(["ssm", "send-command", "--instance-ids", instance, "--document-name", "AWS-RunPowerShellScript",
+                   "--parameters", json.dumps({"commands": [script]}), "--comment", "Zone A live check"])["Command"]["CommandId"]
+    deadline = time.time() + minutes * 60
+    while time.time() < deadline:
+        time.sleep(10)
+        try:
+            result = aws(["ssm", "get-command-invocation", "--command-id", command, "--instance-id", instance])
+        except SwitchError:
+            continue
+        if result["Status"] in ("Success", "Failed", "Cancelled", "TimedOut"):
+            if result["Status"] != "Success":
+                raise SwitchError(f"The check on {instance} ended {result['Status']}: {redact(result.get('StandardErrorContent', ''))[-600:]}")
+            return json.loads(result["StandardOutputContent"].strip().splitlines()[-1])
+    raise SwitchError(f"The check on {instance} gave no answer within {minutes} minutes")
+
+
+def expectations(manifest):
+    users = [u for u in manifest["users"]]
+    return {
+        "forest": "Windows2025Forest", "domain": "Windows2025Domain", "controllers": ["DC01", "DC02"], "replication_failures": 0,
+        "users": len(users), "enabled_users": sum(1 for u in users if u["enabled"]),
+        "spn_never_expires": sum(1 for s in manifest["services"] if s["spn"] and s["never_expires"]),
+        "no_preauth": len(manifest["no_preauth"]), "leads_in_domain_admins": True, "llmnr_off": False, "recycle_bin": True,
+    }
+
+
+def judge(found, manifest):
+    failures = [name for name, expected in expectations(manifest).items() if found.get(name) != expected]
+    if found.get("groups", 0) < len(manifest["groups"]):
+        failures.append("groups")
+    if not any("GenericAll" in right for right in found.get("helpdesk_on_leads", [])):
+        failures.append("SC-03 GenericAll of the helpdesk")
+    if not any("CreateChild" in right for right in found.get("service_desk_on_servers", [])):
+        failures.append("SC-81 CreateChild of the service desk")
+    return failures
+
+
+def check(manifest_file, inventory_file):
+    manifest = json.loads(Path(manifest_file).read_text(encoding="utf-8"))
+    controller = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]["dc01"]["ansible_host"]
+    found = run_on(controller, CHECK)
+    failures = judge(found, manifest)
+    for name in expectations(manifest):
+        print(f"{'FAIL' if name in failures else 'pass'}  {name}")
+    if failures:
+        raise SwitchError(f"{len(failures)} check(s) failed")
+    print("The forest, both domain controllers, the directory and SC-01, SC-03, SC-07, SC-81 and the drawn conditions are as built")
+
+
+def remaining(env):
+    instances = aws(["ec2", "describe-instances", "--filters", *TAG, "Name=instance-state-name,Values=pending,running,stopping,stopped"], env=env)
+    secrets = aws(["secretsmanager", "list-secrets", "--filters", "Key=tag-key,Values=lab-switch", f"Key=tag-value,Values={SWITCH}"], env=env)
+    volumes = aws(["ec2", "describe-volumes", "--filters", *TAG], env=env)
+    addresses = aws(["ec2", "describe-addresses", "--filters", *TAG], env=env)
+    return {
+        "instances": [i["InstanceId"] for r in instances.get("Reservations", []) for i in r["Instances"]],
+        "secrets": [s["ARN"] for s in secrets.get("SecretList", [])],
+        "volumes": [v["VolumeId"] for v in volumes.get("Volumes", []) if v["State"] == "available"],
+        "addresses": [a["AllocationId"] for a in addresses.get("Addresses", [])],
+    }
+
+
+def off(role_arn, minutes=20):
+    env = assume(role_arn, "zone-a-off")
+    deadline = time.time() + minutes * 60
+    while True:
+        left = remaining(env)
+        if not any(left.values()):
+            print("Nothing of Zone A charged by the hour is left")
+            return
+        if time.time() > deadline:
+            raise SwitchError("Still left after the switch-off: " + ", ".join(f"{len(v)} {k}" for k, v in left.items() if v))
+        if left["instances"]:
+            aws(["ec2", "terminate-instances", "--instance-ids", *left["instances"]], env=env)
+            aws(["ec2", "wait", "instance-terminated", "--instance-ids", *left["instances"]], env=env)
+        for secret in left["secrets"]:
+            aws(["secretsmanager", "delete-secret", "--secret-id", secret, "--force-delete-without-recovery"], env=env)
+        for volume in left["volumes"]:
+            aws(["ec2", "delete-volume", "--volume-id", volume], env=env)
+        for address in left["addresses"]:
+            aws(["ec2", "release-address", "--allocation-id", address], env=env)
+        time.sleep(15)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Switch Zone A on and off, and check it on AWS.")
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("variables").add_argument("--out", required=True)
+    sub.add_parser("apply").add_argument("--variables", required=True)
+    inventory_parser = sub.add_parser("inventory")
+    inventory_parser.add_argument("--out", required=True)
+    inventory_parser.add_argument("--manifest", required=True)
+    check_parser = sub.add_parser("check")
+    check_parser.add_argument("--manifest", required=True)
+    check_parser.add_argument("--inventory", required=True)
+    sub.add_parser("off").add_argument("--role", required=True)
+    args = parser.parse_args(argv)
+    try:
+        if args.action == "variables":
+            variables(args.out)
+        elif args.action == "apply":
+            apply(args.variables)
+        elif args.action == "inventory":
+            inventory(args.out, args.manifest)
+        elif args.action == "check":
+            check(args.manifest, args.inventory)
+        else:
+            off(args.role)
+    except SwitchError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

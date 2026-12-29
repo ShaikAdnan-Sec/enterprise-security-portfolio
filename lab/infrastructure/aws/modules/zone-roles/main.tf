@@ -120,6 +120,32 @@ data "aws_iam_policy_document" "off" {
       resources = ["${local.iam}:user/${statement.value}"]
     }
   }
+
+  dynamic "statement" {
+    for_each = var.deletes_secrets ? [1] : []
+
+    content {
+      sid       = "SeeTheSessionsSecrets"
+      actions   = ["secretsmanager:ListSecrets"]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.deletes_secrets ? [1] : []
+
+    content {
+      sid       = "DeleteTheSessionsSecrets"
+      actions   = ["secretsmanager:DeleteSecret"]
+      resources = ["*"]
+
+      condition {
+        test     = "StringEquals"
+        variable = "aws:ResourceTag/lab-switch"
+        values   = [var.zone]
+      }
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "off" {

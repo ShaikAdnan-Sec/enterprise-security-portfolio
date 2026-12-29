@@ -30,6 +30,7 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role for production, staging and the sandbox, each in its own account and in the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [AWS images identity](aws/images-identity/main.tf) | The role the images workflow builds with in the shared-services account, and the build instances' profile | The author, from the laptop | `aws/images-identity.tfstate` |
 | [AWS Zone A identity](aws/zone-a-identity/main.tf) | A build role and a switch-off role in Zone A's account | The author, from the laptop | `aws/zone-a-identity.tfstate` |
+| [Zone A](aws/zone-a/README.md) | The Group's data centre: network, gateway and the two domain controllers of `corp.orvessa.internal` | The Zone A on workflow | `aws/zone-a.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment and the log archive in the security account | The Zone C on workflow | `aws/zone-c.tfstate` |
 | [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
 | [Zone C sandbox](aws/zone-c-sandbox/README.md) | The account OrvessaPay's engineers experimented in, with what the sealed draw decides for SC-32, and its log archive in the security account | The Zone C sandbox workflow | `aws/zone-c-sandbox.tfstate` |

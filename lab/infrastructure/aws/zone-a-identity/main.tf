@@ -22,5 +22,6 @@ module "zone_a" {
 
   zone              = "zone-a"
   resource_prefix   = "orvessa-zone-a"
+  deletes_secrets   = true
   trusted_role_arns = { for key, role in data.aws_iam_role.github : key => role.arn }
 }

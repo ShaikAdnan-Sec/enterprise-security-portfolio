@@ -38,3 +38,9 @@ variable "session_user" {
   type        = string
   default     = null
 }
+
+variable "deletes_secrets" {
+  description = "Whether the zone keeps secrets for one session, which its off role then deletes by their tag."
+  type        = bool
+  default     = false
+}

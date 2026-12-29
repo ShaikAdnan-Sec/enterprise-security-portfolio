@@ -1,0 +1,128 @@
+name: Zone A on
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-a-on
+
+jobs:
+  approval:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: The build environment requires a reviewer and accepts main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for environment in zone-a-apply zone-a-session; do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+            if [ "$branches" != "main" ]; then echo "Limit the $environment environment to main before switching Zone A on"; exit 1; fi
+          done
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-a-apply" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then echo "Add a required reviewer to the zone-a-apply environment before switching Zone A on"; exit 1; fi
+          minutes=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-a-session" --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | first // 0')
+          if [ "$minutes" -lt 30 ] || [ "$minutes" -gt 360 ]; then echo "Give the zone-a-session environment a wait timer of 30 to 360 minutes"; exit 1; fi
+      - name: A draw is sealed
+        run: |
+          if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
+            echo "Seal the first draw with the Seeding workflow before switching Zone A on"
+            exit 1
+          fi
+      - name: The account is set up
+        env:
+          READY: ${{ vars.AWS_ZONE_A_ROLE_ARN && vars.AWS_ZONE_A_OFF_ROLE_ARN && vars.AWS_ZONE_A_ACCOUNT_ID && vars.AWS_IMAGE_ACCOUNT_ID && 'yes' }}
+        run: test "$READY" = yes
+
+  on:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: zone-a-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ZONE_A_ACCOUNT_ID: ${{ vars.AWS_ZONE_A_ACCOUNT_ID }}
+      AWS_IMAGE_ACCOUNT_ID: ${{ vars.AWS_IMAGE_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install -r lab/infrastructure/requirements-test.txt -r lab/seeding/requirements.txt -r lab/directory/ansible/requirements.txt
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Session Manager plugin and the Ansible collections
+        run: |
+          curl -fsSLo /tmp/session-manager-plugin.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+          sudo dpkg -i /tmp/session-manager-plugin.deb
+          ansible-galaxy collection install -r lab/directory/ansible/requirements.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Read the sealed draw without showing it and build the directory's manifest
+        run: |
+          umask 077
+          python lab/seeding/seed.py select --zone A --out "$RUNNER_TEMP/selection.json"
+          python lab/population/generate.py --out "$RUNNER_TEMP/population" >/dev/null
+          python lab/directory/manifest.py --plan "$RUNNER_TEMP/population" --variants "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/manifest.json"
+          rm "$RUNNER_TEMP/selection.json"
+          python lab/infrastructure/aws/zone-a/switch.py variables --out "$RUNNER_TEMP/zone-a.tfvars.json"
+      - name: Build Zone A
+        run: |
+          python lab/infrastructure/aws/zone-a/switch.py apply --variables "$RUNNER_TEMP/zone-a.tfvars.json"
+          python lab/infrastructure/aws/zone-a/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
+          role-chaining: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: Found the forest and build the directory
+        timeout-minutes: 55
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/forest.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
+          role-chaining: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: Live checks of the forest and its seeded conditions
+        run: python lab/infrastructure/aws/zone-a/switch.py check --manifest "$RUNNER_TEMP/manifest.json" --inventory "$RUNNER_TEMP/inventory.json"
+      - name: Remove the private files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/inventory.json" "$RUNNER_TEMP/zone-a.tfvars.json"
+
+  off-after-failure:
+    needs: on
+    if: failure() || cancelled()
+    uses: ./.github/workflows/zone-a-off.yml
+
+  session:
+    needs: on
+    runs-on: ubuntu-latest
+    environment: zone-a-session
+    steps:
+      - run: echo "The session's time is up"
+
+  off-after-session:
+    needs: session
+    uses: ./.github/workflows/zone-a-off.yml

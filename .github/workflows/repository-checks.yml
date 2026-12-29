@@ -42,6 +42,11 @@ jobs:
           python-version: "3.12"
       - run: pip install -r tools/requirements.txt pytest
       - run: python -m pytest -q lab/directory
+      - name: The forest playbook parses
+        run: |
+          pip install -r lab/directory/ansible/requirements.txt
+          ansible-galaxy collection install -r lab/directory/ansible/requirements.yml
+          ansible-playbook --syntax-check -i localhost, lab/directory/ansible/forest.yml
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
