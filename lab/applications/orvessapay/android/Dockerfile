@@ -13,6 +13,7 @@ RUN cd /tmp && curl -fsSLo tools.zip https://dl.google.com/android/repository/$T
  && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/24.0 && rm tools.zip \
  && yes | $ANDROID_HOME/cmdline-tools/24.0/bin/sdkmanager --licenses >/dev/null \
  && $ANDROID_HOME/cmdline-tools/24.0/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" >/dev/null \
+ && chmod -R a+rX $ANDROID_HOME \
  && mkdir -p /home/builder/.gradle
 ENV PATH=/opt/python/bin:$ANDROID_HOME/cmdline-tools/24.0/bin:$ANDROID_HOME/build-tools/37.0.0:$PATH
 WORKDIR /src
