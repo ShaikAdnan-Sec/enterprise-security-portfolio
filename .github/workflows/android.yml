@@ -118,7 +118,7 @@ jobs:
           if [ "$LOOKUP" = device ]; then lookup="$(cd .. && docker compose exec -T telco-sim printenv TELCO_LOOKUP_KEY)"; echo "::add-mask::$lookup"; fi
           ./gradlew --no-daemon --console=plain assembleDebug assembleDebugAndroidTest \
             -Porvessa.apiUrl=https://api.orvessapay.example:8443 -Porvessa.lookupUrl=https://lookup.orvessa-mobile.example:8443 \
-            -Porvessa.hostAddress=10.0.2.2 -Porvessa.lookupKey="$lookup"
+            -Porvessa.hostAddress=127.0.0.1 -Porvessa.lookupKey="$lookup"
       - name: Start the proxy that records what it reads
         run: |
           echo "PROXY_RECORD=$RUNNER_TEMP/proxy.jsonl" >> "$GITHUB_ENV"

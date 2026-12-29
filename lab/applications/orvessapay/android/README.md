@@ -16,7 +16,7 @@ The customers' app for the [OrvessaPay platform](../README.md). A customer signs
 | [NumberCheck.kt](app/src/main/java/com/orvessa/pay/NumberCheck.kt) | Before money is sent, shows the recipient as first name and initial and warns when the number moved to a new SIM card in the last seven days, a sign of a SIM swap. The wallet service answers both from the mobile operator's lookup; a build that carries the operator's key asks the operator itself as well |
 | [Screens.kt](app/src/main/java/com/orvessa/pay/Screens.kt) | Sign-in, the code, the balance and transactions, sending money, and the chat with Ora |
 
-Release builds are minified and shrunk by R8, signed, not debuggable, and target API 37. The settings of a build are Gradle properties: `orvessa.apiUrl`, `orvessa.lookupUrl`, `orvessa.lookupKey`, `orvessa.signingStore` with the store's password in `ORVESSA_SIGNING_PASSWORD`, and, for debug builds only, `orvessa.hostAddress`, the address every `.example` name resolves to, which on the emulator is the machine it runs on.
+Release builds are minified and shrunk by R8, signed, not debuggable, and target API 37. The settings of a build are Gradle properties: `orvessa.apiUrl`, `orvessa.lookupUrl`, `orvessa.lookupKey`, `orvessa.signingStore` with the store's password in `ORVESSA_SIGNING_PASSWORD`, and, for debug builds only, `orvessa.hostAddress`, the address every `.example` name resolves to; the tests use the device's own loopback, which `adb reverse` forwards to the machine the platform runs on.
 
 ## Seeded conditions
 
@@ -29,7 +29,7 @@ The operator's lookup is played by the [mobile network simulator](../telco-sim/a
 
 ## What is correct on purpose
 
-Cleartext traffic is refused and only the system's authorities are trusted in release builds; a debug build also trusts the one authority file a test run writes, and lets the test reach the simulator's inbox over plain HTTP at the emulator's host address only. Backups and device-to-device transfer leave out all of the app's data. Screens are marked secure, so they are kept out of screenshots and the app switcher. Only the launcher activity is exported. Nothing is logged. A transfer carries a fresh idempotency key, so a repeated tap cannot pay twice. The recipient is shown by first name and initial only. Amounts are checked in the app and again by the wallet service.
+Cleartext traffic is refused and only the system's authorities are trusted in release builds; a debug build also trusts the one authority file a test run writes, and lets the test reach the simulator's inbox over plain HTTP on the device's loopback address only. Backups and device-to-device transfer leave out all of the app's data. Screens are marked secure, so they are kept out of screenshots and the app switcher. Only the launcher activity is exported. Nothing is logged. A transfer carries a fresh idempotency key, so a repeated tap cannot pay twice. The recipient is shown by first name and initial only. Amounts are checked in the app and again by the wallet service.
 
 ## Running it
 
