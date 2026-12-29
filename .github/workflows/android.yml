@@ -1,0 +1,146 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "lab/applications/orvessapay/**"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "lab/applications/orvessapay/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay/android
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: gradle/actions/wrapper-validation@v6.5.0
+      - name: Build the build environment
+        run: docker build -t orvessapay-android-build .
+      - name: Unit tests, lint and the debug build
+        run: docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/src/build/gradle-home -v "$PWD:/src" orvessapay-android-build sh check.sh
+      - name: Build both release outcomes, signed with a key made for this run
+        run: |
+          umask 077
+          key="$(openssl rand -base64 33 | tr '+/' '-_')"
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$key"
+          echo "::add-mask::$password"
+          echo "LOOKUP_KEY=$key" >> "$GITHUB_ENV"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/src/build/gradle-home -v "$PWD:/src" -e ORVESSA_SIGNING_PASSWORD="$password" -e KEY="$key" orvessapay-android-build sh -c '
+            set -eu
+            keytool -genkeypair -alias orvessapay -keyalg EC -groupname secp256r1 -dname "CN=OrvessaPay" -validity 3650 \
+              -storetype PKCS12 -keystore /tmp/release.keystore -storepass "$ORVESSA_SIGNING_PASSWORD" -noprompt
+            mkdir -p build/apk
+            for outcome in device server; do
+              lookup=""; [ "$outcome" = device ] && lookup="$KEY"
+              sh gradlew --no-daemon --console=plain -q assembleRelease -Porvessa.signingStore=/tmp/release.keystore -Porvessa.lookupKey="$lookup"
+              cp app/build/outputs/apk/release/app-release.apk "build/apk/orvessapay-$outcome.apk"
+            done'
+      - name: Test both release builds
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GRADLE_USER_HOME=/src/build/gradle-home -v "$PWD:/src" -e LOOKUP_KEY orvessapay-android-build sh -c \
+            'python3 -m pytest -q -p no:cacheprovider tests/test_apk.py'
+      - name: Scan both release builds with MobSF
+        run: |
+          token="$(openssl rand -hex 32)"
+          docker run -d --name mobsf -p 127.0.0.1:8000:8000 -e MOBSF_API_KEY="$token" opensecurity/mobile-security-framework-mobsf:v4.7.1
+          for i in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8000/api/v1/scans -H "Authorization: $token" && break; sleep 5; done
+          mkdir -p build/mobsf
+          for outcome in device server; do
+            hash="$(curl -fsS -F "file=@build/apk/orvessapay-$outcome.apk" http://127.0.0.1:8000/api/v1/upload -H "Authorization: $token" | jq -r .hash)"
+            curl -fsS -X POST --data "hash=$hash" http://127.0.0.1:8000/api/v1/scan -H "Authorization: $token" > /dev/null
+            curl -fsS -X POST --data "hash=$hash" http://127.0.0.1:8000/api/v1/report_json -H "Authorization: $token" > "build/mobsf/orvessapay-$outcome.json"
+          done
+      - name: Keep the release builds and the scans
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: android-release
+          path: |
+            lab/applications/orvessapay/android/build/apk
+            lab/applications/orvessapay/android/build/mobsf
+
+  emulator:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lookup: [device, server]
+    env:
+      COMPOSE_FILE: compose.yaml:tests/model-stand-in.yaml:android/stack.yaml
+      LOOKUP: ${{ matrix.lookup }}
+    defaults:
+      run:
+        working-directory: lab/applications/orvessapay
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Let the emulator use the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Generate per-build secrets
+        run: python scripts/new-env.py --scale small
+      - name: Build and start the platform
+        run: docker compose up -d --build --wait --wait-timeout 420
+      - name: Load the synthetic population
+        run: docker compose run --rm loader
+      - name: Choose a customer with money and a recipient, and trust the platform's and the proxy's authorities in the debug build
+        run: |
+          umask 077
+          docker run --rm -v orvessapay_lab-secrets:/secrets alpine cat /secrets/customer-credentials.csv > "$RUNNER_TEMP/customers.csv"
+          pip install mitmproxy==12.3.2 pytest==9.2.0
+          python android/tests/prepare.py "$RUNNER_TEMP/customers.csv"
+          timeout 10 mitmdump --listen-port 8888 > /dev/null || true
+          docker compose cp gateway:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/platform.pem"
+          mkdir -p android/app/src/debug/res/raw
+          cat "$RUNNER_TEMP/platform.pem" ~/.mitmproxy/mitmproxy-ca-cert.pem > android/app/src/debug/res/raw/test_authority.pem
+          echo "127.0.0.1 api.orvessapay.example lookup.orvessa-mobile.example" | sudo tee -a /etc/hosts
+      - name: Build the debug app for this outcome
+        working-directory: lab/applications/orvessapay/android
+        run: |
+          lookup=""
+          if [ "$LOOKUP" = device ]; then lookup="$(cd .. && docker compose exec -T telco-sim printenv TELCO_LOOKUP_KEY)"; echo "::add-mask::$lookup"; fi
+          ./gradlew --no-daemon --console=plain assembleDebug assembleDebugAndroidTest \
+            -Porvessa.apiUrl=https://api.orvessapay.example:8443 -Porvessa.lookupUrl=https://lookup.orvessa-mobile.example:8443 \
+            -Porvessa.hostAddress=10.0.2.2 -Porvessa.lookupKey="$lookup"
+      - name: Start the proxy that records what it reads
+        run: |
+          echo "PROXY_RECORD=$RUNNER_TEMP/proxy.jsonl" >> "$GITHUB_ENV"
+          PROXY_RECORD="$RUNNER_TEMP/proxy.jsonl" nohup mitmdump --listen-port 8888 --set ssl_verify_upstream_trusted_ca="$RUNNER_TEMP/platform.pem" \
+            -s android/tests/record.py > "$RUNNER_TEMP/proxy.log" 2>&1 &
+      - name: Run the customer's journey on the emulator, then read the app's storage and its proxied traffic
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 37
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: lab/applications/orvessapay/android
+          script: sh tests/on-device.sh
+      - name: Keep the proxy's and the platform's logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          cp "$RUNNER_TEMP/proxy.log" "$RUNNER_TEMP/logs/" 2>/dev/null || true
+          docker compose logs --no-color > "$RUNNER_TEMP/logs/platform.log" 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: emulator-${{ matrix.lookup }}
+          path: ${{ runner.temp }}/logs

@@ -170,7 +170,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [notifications, tests]
+                values: [notifications, wallet-api, tests]
       ports:
         - port: 8000
 ---

@@ -2,6 +2,7 @@ import ipaddress
 import os
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
@@ -70,7 +71,16 @@ def money(value):
     return f"{Decimal(value):.2f}"
 
 
-def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants=None, notifications=None, tokens=None):
+def masked_name(full_name):
+    words = full_name.replace(" binti ", " ").replace(" bin ", " ").split()
+    return words[0] if len(words) == 1 else f"{words[0]} {words[-1][0]}."
+
+
+def recently(moment, days=7):
+    return moment is not None and datetime.fromisoformat(moment) > datetime.now(timezone.utc) - timedelta(days=days)
+
+
+def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants=None, notifications=None, tokens=None, operator=None):
     state = {}
 
     @asynccontextmanager
@@ -84,6 +94,8 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
         state["merchants"] = merchants or Upstream("merchant-api", os.environ["MERCHANT_API_URL"], os.environ["MERCHANT_API_TOKEN"])
         state["notifications"] = notifications or Upstream("notifications", os.environ["NOTIFICATIONS_URL"], os.environ["NOTIFICATIONS_TOKEN"])
         state["tokens"] = tokens if tokens is not None else parse_tokens(os.environ.get("SERVICE_TOKENS", ""))
+        state["operator"] = operator or Upstream("operator lookup", os.environ["OPERATOR_LOOKUP_URL"], None,
+                                                   headers={"X-Api-Key": os.environ["OPERATOR_LOOKUP_KEY"]})
         yield
         if pool is None:
             state["pool"].close()
@@ -154,6 +166,17 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
             rows = conn.execute("SELECT card_id, bin, last4, expiry FROM cards WHERE customer_id = %s ORDER BY card_id",
                                 (customer["customer_id"],)).fetchall()
         return {"cards": [dict(zip(("card_id", "bin", "last4", "expiry"), r)) for r in rows]}
+
+    @app.get("/v1/recipients")
+    def recipient(phone: str = Query(pattern=r"^\+[0-9]{8,15}$"), customer=Depends(current_customer)):
+        found = customer_by("phone", phone)
+        if found is None or found["status"] != "Active" or found["customer_id"] == customer["customer_id"]:
+            raise HTTPException(status_code=404, detail="no OrvessaPay account for that number")
+        line = state["operator"].get(f"/v1/lookup/{phone}")
+        if line.status_code != 200:
+            raise HTTPException(status_code=503, detail="operator lookup unavailable")
+        return {"phone": phone, "name": masked_name(found["full_name"]),
+                "sim_changed_recently": recently(line.json()["sim_changed_at"])}
 
     @app.post("/v1/transfers", status_code=201)
     def transfer(body: Transfer, request: Request, customer=Depends(current_customer), x_device_id: str = Header(default="unknown")):

@@ -3,10 +3,10 @@ from fastapi import HTTPException
 
 
 class Upstream:
-    def __init__(self, name, url, token, client=None):
+    def __init__(self, name, url, token, client=None, headers=None):
         self.name = name
         self.url = url.rstrip("/")
-        self.headers = {"Authorization": f"Bearer {token}"}
+        self.headers = headers or {"Authorization": f"Bearer {token}"}
         self.http = client or httpx.Client(timeout=10)
 
     def request(self, method, path, **kwargs):

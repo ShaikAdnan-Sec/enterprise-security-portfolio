@@ -3,7 +3,7 @@
 	auto_https off
 }
 
-:8080 {
+(customer) {
 	log {
 		output stdout
 		format json
@@ -25,6 +25,29 @@
 	}
 	handle /v1/* {
 		reverse_proxy wallet-api:8000
+	}
+	handle {
+		respond "not found" 404
+	}
+}
+
+:8080 {
+	import customer
+}
+
+https://api.orvessapay.example:8443 {
+	tls internal
+	import customer
+}
+
+https://lookup.orvessa-mobile.example:8443 {
+	tls internal
+	log {
+		output stdout
+		format json
+	}
+	handle /v1/lookup/* {
+		reverse_proxy telco-sim:8000
 	}
 	handle {
 		respond "not found" 404

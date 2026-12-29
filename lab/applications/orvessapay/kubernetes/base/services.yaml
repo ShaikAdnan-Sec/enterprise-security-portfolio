@@ -389,6 +389,8 @@ spec:
               value: http://merchant-api:8000
             - name: NOTIFICATIONS_URL
               value: http://notifications:8000
+            - name: OPERATOR_LOOKUP_URL
+              value: http://telco-sim:8000
           securityContext:
             seccompProfile:
               type: RuntimeDefault

@@ -1,11 +1,15 @@
 import hmac
 import os
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+
+
+NUMBER = re.compile(r"^\+[0-9]{8,15}$")
 
 
 class Message(BaseModel):
@@ -23,8 +27,9 @@ def default_sim(number):
     return "sim-" + number.lstrip("+")
 
 
-def create_app(api_key=None):
+def create_app(api_key=None, lookup_key=None):
     key = api_key if api_key is not None else os.environ["TELCO_API_KEY"]
+    lookup = lookup_key if lookup_key is not None else os.environ["TELCO_LOOKUP_KEY"]
     lock = threading.Lock()
     active = {}
     inboxes = {}
@@ -68,6 +73,17 @@ def create_app(api_key=None):
             return {"number": number, "sim_id": active.get(number, default_sim(number)),
                     "changes": [h for h in history if h["number"] == number]}
 
+    @app.get("/v1/lookup/{number}")
+    def look_up(number: str, x_api_key: str = Header(default="")):
+        if not hmac.compare_digest(x_api_key, lookup):
+            raise HTTPException(status_code=401, detail="invalid api key")
+        if not NUMBER.fullmatch(number):
+            raise HTTPException(status_code=422, detail="not an international number")
+        with lock:
+            changes = [h["changed_at"] for h in history if h["number"] == number]
+        return {"number": number, "line_type": "mobile", "operator": "Orvessa Mobile Sim",
+                "sim_changed_at": changes[-1] if changes else None}
+
     @app.get("/v1/sims/{sim_id}/messages")
     def inbox(sim_id: str):
         with lock:
@@ -76,4 +92,4 @@ def create_app(api_key=None):
     return app
 
 
-app = create_app() if "TELCO_API_KEY" in os.environ else None
+app = create_app() if "TELCO_API_KEY" in os.environ and "TELCO_LOOKUP_KEY" in os.environ else None

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -48,11 +50,16 @@ def stack(pool):
         ("GET", "/internal/payment-requests/"): httpx.Response(404, json={"error": "NOT_FOUND"}),
     })
     notifications = Recorder()
+    operator = Recorder({("GET", "/v1/lookup/+60011110002"): httpx.Response(200, json={"number": "+60011110002", "sim_changed_at": None}),
+                         ("GET", "/v1/lookup/+6500000003"): lambda request: httpx.Response(200, json={
+                             "number": "+6500000003", "sim_changed_at": datetime.now(timezone.utc).isoformat()})})
     app = create_app(pool=pool, verifier=TokenVerifier(None, ISSUER, "orvessapay-api", jwks_client=FakeJwks()),
                      ledger=upstream("ledger", ledger.handle), promotions=upstream("promotions", promotions.handle),
                      merchants=upstream("merchant-api", merchants.handle), notifications=upstream("notifications", notifications.handle),
-                     tokens={"office-token": "back-office", "assistant-token": "support-assistant"})
+                     tokens={"office-token": "back-office", "assistant-token": "support-assistant"},
+                     operator=upstream("operator lookup", operator.handle))
     with TestClient(app) as client:
+        client.operator = operator
         yield client, ledger, promotions, merchants, notifications
 
 
@@ -215,3 +222,20 @@ def test_the_assistants_key_reads_tickets_and_nothing_else(stack):
     assert client.get("/internal/customers", params={"q": "+600111100"}, headers=assistant).status_code == 403
     assert client.get("/internal/customers/C0000001", headers=assistant).status_code == 403
     assert client.post(f"/internal/tickets/{ticket_id}/replies", json={"body": "x", "author": "bot"}, headers=assistant).status_code == 403
+
+
+def test_a_recipient_is_shown_by_first_name_and_initial_with_the_operators_sim_check(stack):
+    client, *_ = stack
+    ben = client.get("/v1/recipients", params={"phone": "+60011110002"}, headers=auth("C0000001"))
+    assert ben.json() == {"phone": "+60011110002", "name": "Benjamin T.", "sim_changed_recently": False}
+    siti = client.get("/v1/recipients", params={"phone": "+6500000003"}, headers=auth("C0000001")).json()
+    assert siti["sim_changed_recently"] is True
+    assert ("GET", "/v1/lookup/+6500000003", None) in client.operator.calls
+
+
+def test_a_recipient_lookup_needs_another_customers_number(stack):
+    client, *_ = stack
+    assert client.get("/v1/recipients", params={"phone": "+60011110001"}, headers=auth("C0000001")).status_code == 404
+    assert client.get("/v1/recipients", params={"phone": "+60099999999"}, headers=auth("C0000001")).status_code == 404
+    assert client.get("/v1/recipients", params={"phone": "0123"}, headers=auth("C0000001")).status_code == 422
+    assert client.get("/v1/recipients", params={"phone": "+60011110002"}).status_code == 401

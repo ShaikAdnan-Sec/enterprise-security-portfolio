@@ -9,6 +9,13 @@ workflows:
         - 'actions/setup-node@v6.5.0'
         - 'actions/setup-python@v7.1.0'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/android.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-java@v6.3.0'
+        - 'actions/setup-python@v7.1.0'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'gradle/actions@v6.5.0'
+        - 'reactivecircus/android-emulator-runner@v2.38.0'
     '.github/workflows/cloud-access.yml':
         - 'aws-actions/configure-aws-credentials@v6.3.3'
         - 'azure/login@v3.1.1'
@@ -202,6 +209,11 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
+    'gradle/actions@v6.5.0':
+        ref: 'v6.5.0'
+        commit: 'sha1-e8fca55a592a1b6a1217db26eec54c8faaf5aceb'
+        owner_id: 124156
+        repo_id: 743626948
     'hashicorp/setup-packer@v3.4.0':
         ref: 'v3.4.0'
         commit: 'sha1-ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789'
@@ -217,6 +229,11 @@ dependencies:
         commit: 'sha1-e7477775783ea5526144ba13e8db5eec57747ce8'
         owner_id: 74027027
         repo_id: 320929718
+    'reactivecircus/android-emulator-runner@v2.38.0':
+        ref: 'v2.38.0'
+        commit: 'sha1-a421e43855164a8197daf9d8d40fe71c6996bb0d'
+        owner_id: 51352484
+        repo_id: 219782401
     'terraform-linters/setup-tflint@v6.3.2':
         ref: 'v6.3.2'
         commit: 'sha1-6ffdbaa3be476b3431f7275c26966ef32ff60337'
