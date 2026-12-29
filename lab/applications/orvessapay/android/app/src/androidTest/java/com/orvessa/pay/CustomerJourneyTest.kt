@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,15 +53,15 @@ class CustomerJourneyTest {
 
         rule.onNodeWithTag("open-send").performClick()
         rule.onNodeWithTag("recipient-phone").performTextInput(Device.arg("recipient"))
-        rule.onNodeWithTag("find").performClick()
+        rule.onNodeWithTag("find").performScrollTo().performClick()
         waitFor(hasTestTag("recipient"))
         assertTrue(text("recipient").startsWith("To "))
-        rule.onNodeWithTag("amount").performTextInput("1.00")
-        rule.onNodeWithTag("note").performTextInput("from the app")
-        rule.onNodeWithTag("send").performClick()
+        rule.onNodeWithTag("amount").performScrollTo().performTextInput("1.00")
+        rule.onNodeWithTag("note").performScrollTo().performTextInput("from the app")
+        rule.onNodeWithTag("send").performScrollTo().performClick()
         waitFor(hasTestTag("sent"))
         assertTrue(text("sent").endsWith("success"))
-        rule.onNodeWithTag("done").performClick()
+        rule.onNodeWithTag("done").performScrollTo().performClick()
         waitFor(hasTestTag("balance"))
         rule.waitUntil(30_000) { amount("balance") == before - BigDecimal("1.00") }
 

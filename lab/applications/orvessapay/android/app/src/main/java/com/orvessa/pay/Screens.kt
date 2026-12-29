@@ -2,15 +2,17 @@ package com.orvessa.pay
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -38,7 +40,7 @@ import androidx.compose.ui.unit.dp
 fun App(model: AppModel) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("OrvessaPay", style = MaterialTheme.typography.headlineSmall)
                 model.error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("error")) }
                 when (model.screen) {
@@ -84,7 +86,7 @@ private fun Code(model: AppModel) {
 }
 
 @Composable
-private fun Home(model: AppModel) {
+private fun ColumnScope.Home(model: AppModel) {
     model.profile?.let { Text("Hello, ${it.fullName.substringBefore(' ')}") }
     model.wallet?.let {
         Card(Modifier.fillMaxWidth()) {
@@ -101,7 +103,7 @@ private fun Home(model: AppModel) {
         TextButton(onClick = { model.signOut() }, modifier = Modifier.testTag("sign-out")) { Text("Sign out") }
     }
     val wallet = model.profile?.walletId
-    LazyColumn(Modifier.testTag("transactions")) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("transactions")) {
         items(model.transactions, key = { it.txId }) { tx ->
             val out = tx.debitWallet == wallet
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -120,32 +122,34 @@ private fun Send(model: AppModel) {
     var phone by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
-    val sent = model.sent
-    if (sent != null) {
-        Text("Sent ${sent.currency} ${sent.amount}: ${sent.status.lowercase()}", modifier = Modifier.testTag("sent"))
-        Button(onClick = { model.open(Screen.Home) }, modifier = Modifier.testTag("done")) { Text("Done") }
-        return
-    }
-    Field("Their mobile number", phone, "recipient-phone", KeyboardType.Phone) { phone = it }
-    OutlinedButton(onClick = { model.findRecipient(phone) }, enabled = !model.busy, modifier = Modifier.testTag("find")) { Text("Find") }
-    model.recipient?.let { to ->
-        Text("To ${to.name}", modifier = Modifier.testTag("recipient"))
-        if (to.simChangedRecently) {
-            Text("This number moved to a new SIM card in the last 7 days. Make sure you know who you are paying.",
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sim-warning"))
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val sent = model.sent
+        if (sent != null) {
+            Text("Sent ${sent.currency} ${sent.amount}: ${sent.status.lowercase()}", modifier = Modifier.testTag("sent"))
+            Button(onClick = { model.open(Screen.Home) }, modifier = Modifier.testTag("done")) { Text("Done") }
+        } else {
+            Field("Their mobile number", phone, "recipient-phone", KeyboardType.Phone) { phone = it }
+            OutlinedButton(onClick = { model.findRecipient(phone) }, enabled = !model.busy, modifier = Modifier.testTag("find")) { Text("Find") }
+            model.recipient?.let { to ->
+                Text("To ${to.name}", modifier = Modifier.testTag("recipient"))
+                if (to.simChangedRecently) {
+                    Text("This number moved to a new SIM card in the last 7 days. Make sure you know who you are paying.",
+                        color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sim-warning"))
+                }
+                Field("Amount", amount, "amount", KeyboardType.Decimal) { amount = it }
+                Field("Note", note, "note") { note = it.take(140) }
+                Button(onClick = { model.send(amount, note) }, enabled = !model.busy, modifier = Modifier.testTag("send")) { Text("Send money") }
+            }
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = { model.open(Screen.Home) }) { Text("Back") }
         }
-        Field("Amount", amount, "amount", KeyboardType.Decimal) { amount = it }
-        Field("Note", note, "note") { note = it.take(140) }
-        Button(onClick = { model.send(amount, note) }, enabled = !model.busy, modifier = Modifier.testTag("send")) { Text("Send money") }
     }
-    Spacer(Modifier.height(4.dp))
-    TextButton(onClick = { model.open(Screen.Home) }) { Text("Back") }
 }
 
 @Composable
-private fun Support(model: AppModel) {
+private fun ColumnScope.Support(model: AppModel) {
     var message by remember { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxWidth().height(320.dp).testTag("chat")) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("chat")) {
         items(model.chat) { line ->
             Text((if (line.fromCustomer) "You: " else "Ora: ") + line.text, modifier = Modifier.padding(vertical = 4.dp))
         }
