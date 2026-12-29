@@ -127,7 +127,7 @@ jobs:
       - name: Run the customer's journey on the emulator, then read the app's storage and its proxied traffic
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
-          api-level: 37
+          api-level: "37.0"
           target: google_apis
           arch: x86_64
           disable-animations: true
