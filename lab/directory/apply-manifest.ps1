@@ -9,15 +9,22 @@ $manifest = Get-Content -Raw -Path $ManifestPath | ConvertFrom-Json
 $domain = Get-ADDomain
 $netbios = $domain.NetBIOSName
 
-function New-RandomPassword {
-    $bytes = [byte[]]::new(24)
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-    ConvertTo-SecureString -String ('Aa1!' + [Convert]::ToBase64String($bytes)) -AsPlainText -Force
+function ConvertTo-SecurePassword([char[]] $Characters) {
+    $secure = [System.Security.SecureString]::new()
+    foreach ($character in $Characters) { $secure.AppendChar($character) }
+    $secure.MakeReadOnly()
+    $secure
 }
 
-function New-WeakPassword([string] $Application) {
+function Get-RandomPassword {
+    $bytes = [byte[]]::new(24)
+    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    ConvertTo-SecurePassword (('Aa1!' + [Convert]::ToBase64String($bytes)).ToCharArray())
+}
+
+function Get-WeakPassword([string] $Application) {
     $word = ($Application -replace '[^A-Za-z]', '')
-    ConvertTo-SecureString -String ($word.Substring(0, [Math]::Min(12, $word.Length)) + '2024!') -AsPlainText -Force
+    ConvertTo-SecurePassword (($word.Substring(0, [Math]::Min(12, $word.Length)) + '2024!').ToCharArray())
 }
 
 function Test-ADObjectPresent([string] $Filter, [string] $SearchBase) {
@@ -46,7 +53,7 @@ foreach ($user in $manifest.users) {
     $properties = @{
         Name = $user.name; SamAccountName = $user.sam; UserPrincipalName = $user.upn; GivenName = $user.given; Surname = $user.surname
         DisplayName = $user.name; Title = $user.title; Department = $user.department; EmployeeID = $user.employee_id; EmailAddress = $user.mail
-        Path = $user.ou; AccountPassword = (New-RandomPassword); Enabled = [bool] $user.enabled
+        Path = $user.ou; AccountPassword = (Get-RandomPassword); Enabled = [bool] $user.enabled
     }
     if ($user.expires) { $properties.AccountExpirationDate = [datetime] $user.expires }
     New-ADUser @properties
@@ -54,11 +61,11 @@ foreach ($user in $manifest.users) {
 foreach ($admin in $manifest.admins) {
     if ($accounts.ContainsKey($admin.sam)) { continue }
     New-ADUser -Name $admin.sam -SamAccountName $admin.sam -UserPrincipalName $admin.upn -EmployeeID $admin.employee_id -Path $admin.ou `
-        -AccountPassword (New-RandomPassword) -Enabled ([bool] $admin.enabled)
+        -AccountPassword (Get-RandomPassword) -Enabled ([bool] $admin.enabled)
 }
 foreach ($service in $manifest.services) {
     if ($accounts.ContainsKey($service.sam)) { continue }
-    $password = if ($service.password -eq 'weak') { New-WeakPassword $service.application } else { New-RandomPassword }
+    $password = if ($service.password -eq 'weak') { Get-WeakPassword $service.application } else { Get-RandomPassword }
     New-ADUser -Name $service.sam -SamAccountName $service.sam -UserPrincipalName "$($service.sam)@$($manifest.domain)" -Description "Service account for $($service.application)" `
         -Path $manifest.service_ou -AccountPassword $password -Enabled $true -PasswordNeverExpires ([bool] $service.never_expires)
     if ($service.spn) { Set-ADUser -Identity $service.sam -ServicePrincipalNames @{ Add = $service.spn } }
