@@ -196,6 +196,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 ## Not proven yet
 
 - The support assistant's answers on EKS: its pod runs there with an identity that may ask Claude Sonnet 5 in Singapore and nothing else, which its Terraform test holds, but the production account first needs the model's Marketplace agreement and a quota above 0, as the [OrvessaPay README](../../../applications/orvessapay/README.md#running-it) describes
+- Two things the company states for OrvessaPay are not built yet: serverless functions for notifications, whose [handler](../../../applications/orvessapay/services/notifications/app/lambda_handler.py) and its tests exist while the zone runs the service as a pod, and dependency alerts on the company's GitHub repository. Neither is needed by a seeded condition; SC-30 creates its own function
 - The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
 - The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
