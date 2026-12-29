@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
 
 export const MERCHANT_WEB = process.env.MERCHANT_WEB_URL ?? "http://gateway:8082";
 export const BACK_OFFICE = process.env.BACK_OFFICE_URL ?? "http://gateway:8083";
@@ -57,13 +57,32 @@ export async function visit(page: Page, url: string) {
 
 export async function signIn(page: Page, origin: string, username: string, password: string, secret: string) {
   await visit(page, origin);
-  await page.getByRole("link", { name: /sign in/i }).click();
+  const failed: { url: string; error: string }[] = [];
+  const record = (request: Request) => {
+    if (request.isNavigationRequest()) failed.push({ url: request.url(), error: request.failure()?.errorText ?? "" });
+  };
+  page.on("requestfailed", record);
   const form = page.locator("#username");
   try {
-    await form.waitFor({ timeout: 30_000 });
-  } catch {
-    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
-    throw new Error(`no sign-in form at ${page.url()} after 30 s; the page shows: ${shown}`);
+    await page.getByRole("link", { name: /sign in/i }).click();
+    const deadline = Date.now() + 30_000;
+    let retried = 0;
+    while (!(await form.isVisible())) {
+      const last = failed.at(-1);
+      if (page.url().startsWith("chrome-error://") && last?.error === "net::ERR_NETWORK_CHANGED" && retried < 2) {
+        retried++;
+        await visit(page, last.url);
+        continue;
+      }
+      if (Date.now() > deadline) {
+        const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+        const failures = failed.map((f) => `${f.url.split("?")[0]} ${f.error}`).join(", ") || "none";
+        throw new Error(`no sign-in form at ${page.url()} after 30 s; failed navigations: ${failures}; the page shows: ${shown}`);
+      }
+      await page.waitForTimeout(250);
+    }
+  } finally {
+    page.off("requestfailed", record);
   }
   await form.fill(username);
   await page.locator("#password").fill(password);
