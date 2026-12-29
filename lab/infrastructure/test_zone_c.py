@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -699,14 +700,64 @@ def test_the_released_app_is_checked_against_what_the_bucket_holds(monkeypatch, 
 
 def test_the_switch_on_ships_the_app_the_draw_decides_without_saying_which():
     names = [step.get("name") for step in steps()]
-    compiling = names.index("Compile the Android app before anything is charged")
+    warming = steps()[names.index("Build the Android build environment and compile the app before anything is charged")]
     starting = steps()[names.index("Start OrvessaPay on the cluster")]["run"].splitlines()
     shipping = steps()[names.index("Build the Android app this zone ships, sign it and put it in the release bucket")]
-    assert compiling < names.index("Build Zone C") < names.index("Start OrvessaPay on the cluster") < names.index("Build the Android app this zone ships, sign it and put it in the release bucket")
+    assert steps()[names.index("Build the Android build environment and compile the app before anything is charged") - 1]["uses"].startswith("gradle/actions/wrapper-validation@")
+    assert names.index("Build the Android build environment and compile the app before anything is charged") < names.index("Build Zone C")
+    assert names.index("Start OrvessaPay on the cluster") < names.index("Build the Android app this zone ships, sign it and put it in the release bucket") < names.index("Remove the private files")
     settings = next(i for i, line in enumerate(starting) if "release-settings" in line)
     assert next(i for i, line in enumerate(starting) if " up --variants" in line) < settings < next(i for i, line in enumerate(starting) if line.strip().startswith("rm -f") and "selection.json" in line)
-    assert "-Porvessa.lookupKey" not in shipping["run"] and "switch.py release" in shipping["run"]
-    assert shipping["run"].index("rm -f \"$RUNNER_TEMP/gradle/gradle.properties\"") < shipping["run"].index("switch.py release")
+    assert '-Porvessa.lookupKey="$(openssl rand -hex 32)"' in warming["run"] and "--no-build-cache" in shipping["run"]
+    assert "-Porvessa.lookupKey" not in shipping["run"] and "switch.py signing-key" in shipping["run"] and "switch.py release" in shipping["run"]
+    for run in (warming["run"], shipping["run"]):
+        assert "orvessapay-android-build" in run and "AWS_" not in run and "ACTIONS_ID_TOKEN" not in run and "--env-file" not in run
+    assert shipping["run"].index('rm -rf "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/signing"') < shipping["run"].index("switch.py release")
     cleaning = steps()[names.index("Remove the private files")]
-    assert cleaning["if"] == "always()" and "gradle.properties" in cleaning["run"] and "release.keystore" in cleaning["run"]
-    assert names.index("Build the Android app this zone ships, sign it and put it in the release bucket") < names.index("Remove the private files")
+    assert cleaning["if"] == "always()" and "gradle.properties" in cleaning["run"] and '"$RUNNER_TEMP/signing"' in cleaning["run"]
+    assert not any(step.get("uses", "").startswith(("actions/cache@", "actions/upload-artifact@")) for step in steps())
+
+
+def test_a_missing_app_is_reported_without_touching_the_bucket(monkeypatch, tmp_path):
+    monkeypatch.setattr(switch, "aws", lambda *arguments, **kwargs: pytest.fail("the bucket was asked"))
+    assert switch.main(["release", str(tmp_path / "app-release.apk")]) == 1
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_every_release_is_signed_with_one_key_made_once_and_kept(monkeypatch, tmp_path, kept):
+    stored = {"keystore": base64.b64encode(b"keystore bytes").decode(), "password": "kept-password"}
+    calls = []
+
+    def aws(arguments, env=None, region=None):
+        calls.append(arguments)
+        if arguments[1] == "get-parameter":
+            if kept:
+                return {"Parameter": {"Value": json.dumps(stored)}}
+            raise switch.Gone("ParameterNotFound")
+        if arguments[1] == "put-parameter":
+            value = Path(arguments[arguments.index("--value") + 1].removeprefix("file://"))
+            calls.append(json.loads(value.read_text()))
+        return {}
+
+    def keytool(command, cwd=None, env=None):
+        Path(command[command.index("-keystore") + 1]).write_bytes(b"new keystore")
+        assert "-storepass:env" in command and env["SIGNING_PASSWORD"] not in command
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
+    monkeypatch.setattr(switch, "assume", lambda account, role: {"ROLE": role})
+    monkeypatch.setattr(switch, "aws", aws)
+    monkeypatch.setattr(switch, "call", keytool)
+    folder = tmp_path / "signing"
+    assert switch.main(["signing-key", "--out", str(folder)]) == 0
+    written = (folder / "release.keystore").read_bytes()
+    if kept:
+        assert written == b"keystore bytes" and (folder / "password").read_text() == "kept-password"
+        assert [c[1] for c in calls] == ["get-parameter"]
+    else:
+        put = next(c for c in calls if isinstance(c, list) and c[1] == "put-parameter")
+        assert written == b"new keystore" and "--no-overwrite" in put and put[put.index("--type") + 1] == "SecureString"
+        assert calls[-1]["password"] == (folder / "password").read_text() and not (folder / "parameter.json").exists()
+    assert sorted(path.name for path in folder.iterdir()) == ["password", "release.keystore"]
+    if os.name == "posix":
+        assert all(path.stat().st_mode & 0o777 == 0o600 for path in folder.iterdir())

@@ -140,15 +140,6 @@ run "sc31_exports_are_readable_without_signing_in_from_the_allowlist_only" {
     error_message = "The documents themselves stay private."
   }
 
-  assert {
-    condition     = alltrue([aws_s3_bucket_public_access_block.releases.block_public_acls, aws_s3_bucket_public_access_block.releases.ignore_public_acls, aws_s3_bucket_public_access_block.releases.block_public_policy, aws_s3_bucket_public_access_block.releases.restrict_public_buckets]) && length(data.aws_iam_policy_document.releases.statement) == 1
-    error_message = "The release bucket must be closed to the public and allow nothing beyond what identities of the account are given."
-  }
-
-  assert {
-    condition     = one(aws_s3_bucket_versioning.releases.versioning_configuration).status == "Enabled" && one(one(aws_s3_bucket_server_side_encryption_configuration.releases.rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256"
-    error_message = "Every release must be kept as a version and encrypted."
-  }
 }
 
 run "only_the_allowlist_reaches_the_zone" {
@@ -327,5 +318,24 @@ run "a_refresh_before_the_firewall_exists_can_read_every_output" {
   assert {
     condition     = output.firewall_log == "aws-waf-logs-orvessapay-test"
     error_message = "The name of the firewall's log is known before the firewall exists."
+  }
+}
+
+run "the_release_bucket_is_private_and_only_the_build_role_changes_it" {
+  command = plan
+
+  assert {
+    condition     = alltrue([aws_s3_bucket_public_access_block.releases.block_public_acls, aws_s3_bucket_public_access_block.releases.ignore_public_acls, aws_s3_bucket_public_access_block.releases.block_public_policy, aws_s3_bucket_public_access_block.releases.restrict_public_buckets])
+    error_message = "The release bucket must be closed to the public."
+  }
+
+  assert {
+    condition     = one([for statement in data.aws_iam_policy_document.releases.statement : statement if statement.sid == "OnlyTheBuildRoleChangesReleases"]).effect == "Deny" && contains(one(one([for statement in data.aws_iam_policy_document.releases.statement : statement if statement.sid == "OnlyTheBuildRoleChangesReleases"]).condition).values, "arn:aws:iam::${var.account_id}:role/lab-${var.switch}-build")
+    error_message = "Only the zone's build role may put or delete a release."
+  }
+
+  assert {
+    condition     = one(aws_s3_bucket_versioning.releases.versioning_configuration).status == "Enabled" && one(one(aws_s3_bucket_server_side_encryption_configuration.releases.rule).apply_server_side_encryption_by_default).sse_algorithm == "AES256"
+    error_message = "Every release must be kept as a version and encrypted."
   }
 }

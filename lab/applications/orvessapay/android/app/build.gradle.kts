@@ -21,8 +21,8 @@ android {
         applicationId = "com.orvessa.pay"
         minSdk = 29
         targetSdk = 37
-        versionCode = 41
-        versionName = "4.1.0"
+        versionCode = setting("versionCode", "41").toInt()
+        versionName = setting("versionName", "4.1.0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_URL", quoted(setting("apiUrl", "https://api.orvessapay.example")))
         buildConfigField("String", "LOOKUP_URL", quoted(setting("lookupUrl", "https://lookup.orvessa-mobile.example")))

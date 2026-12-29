@@ -98,11 +98,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
-      - name: Compile the Android app before anything is charged
+      - uses: gradle/actions/wrapper-validation@v6.5.0
+      - name: Build the Android build environment and compile the app before anything is charged
         working-directory: lab/applications/orvessapay/android
-        env:
-          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
-        run: ./gradlew --no-daemon --console=plain -q assembleRelease
+        run: |
+          docker build --quiet --tag orvessapay-android-build .
+          mkdir -p "$RUNNER_TEMP/gradle"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env GRADLE_USER_HOME=/gradle \
+            --volume "$PWD:/src" --volume "$RUNNER_TEMP/gradle:/gradle" orvessapay-android-build \
+            sh gradlew --no-daemon --console=plain -q assembleRelease -Porvessa.lookupKey="$(openssl rand -hex 32)"
       - name: Wait for a switch-off that is under way
         run: python lab/infrastructure/aws/zone-c/switch.py wait on
       - name: The images are public, pinned and were built by this repository
@@ -156,17 +160,16 @@ jobs:
           rm -f "$RUNNER_TEMP/selection.json"
       - name: Build the Android app this zone ships, sign it and put it in the release bucket
         working-directory: lab/applications/orvessapay/android
-        env:
-          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
         run: |
           umask 077
-          password="$(openssl rand -hex 24)"
-          echo "::add-mask::$password"
-          keytool -genkeypair -alias orvessapay -keyalg EC -groupname secp256r1 -dname "CN=OrvessaPay" -validity 3650 \
-            -storetype PKCS12 -keystore "$RUNNER_TEMP/release.keystore" -storepass "$password" -noprompt 2> /dev/null
-          ORVESSA_SIGNING_PASSWORD="$password" ./gradlew --no-daemon --console=plain -q assembleRelease -Porvessa.signingStore="$RUNNER_TEMP/release.keystore"
-          rm -f "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/release.keystore"
+          python ../../../infrastructure/aws/zone-c/switch.py signing-key --out "$RUNNER_TEMP/signing"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env GRADLE_USER_HOME=/gradle --env RELEASE="$GITHUB_RUN_NUMBER" \
+            --volume "$PWD:/src" --volume "$RUNNER_TEMP/gradle:/gradle" --volume "$RUNNER_TEMP/signing:/signing:ro" orvessapay-android-build \
+            sh -c 'ORVESSA_SIGNING_PASSWORD="$(cat /signing/password)" sh gradlew --no-daemon --console=plain -q --no-build-cache assembleRelease \
+              -Porvessa.signingStore=/signing/release.keystore -Porvessa.versionCode="$((1000 + RELEASE))" -Porvessa.versionName="4.1.$RELEASE"'
+          rm -rf "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/signing"
           python ../../../infrastructure/aws/zone-c/switch.py release app/build/outputs/apk/release/app-release.apk
+          rm -rf app/build build "$RUNNER_TEMP/gradle"
       - name: Load the synthetic population
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
@@ -205,7 +208,9 @@ jobs:
           fi
       - name: Remove the private files
         if: always()
-        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/release.keystore"
+        run: |
+          rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json "$RUNNER_TEMP/gradle/gradle.properties"
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/gradle"
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_closed.py
       - name: The same address gets in with an AWS sign-in

@@ -297,7 +297,7 @@ def test_the_app_a_zone_ships_carries_the_operators_key_only_when_the_draw_says_
     settings = tmp_path / "gradle.properties"
     deploy.main(["release-settings", "--variants", str(write_variants(tmp_path, ["SC-65"] if drawn else ["SC-71"])), "--out", str(settings)])
     assert settings.read_text(encoding="utf-8") == ("orvessa.lookupKey=lookup-key\n" if drawn else "orvessa.lookupKey=\n")
-    assert bool(asked) is drawn
+    assert len(asked) == 1
     if os.name == "posix":
         assert settings.stat().st_mode & 0o777 == 0o600
 

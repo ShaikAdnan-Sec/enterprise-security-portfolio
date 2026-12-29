@@ -125,12 +125,10 @@ def help_index(variants):
 
 
 def app_release(variants):
-    key = ""
-    if "SC-65" in variants:
-        encoded = kubectl("get", "secret", "telco-sim", "--namespace", NAMESPACE, "--output", "jsonpath={.data.TELCO_LOOKUP_KEY}",
-                          what="Reading the key of the operator's lookup")
-        key = base64.b64decode(encoded.strip()).decode("utf-8")
-    return f"orvessa.lookupKey={key}\n"
+    encoded = kubectl("get", "secret", "telco-sim", "--namespace", NAMESPACE, "--output", "jsonpath={.data.TELCO_LOOKUP_KEY}",
+                      what="Reading the settings of the Android app")
+    key = base64.b64decode(encoded.strip()).decode("utf-8")
+    return f"orvessa.lookupKey={key if 'SC-65' in variants else ''}\n"
 
 
 def write_private(path, text):

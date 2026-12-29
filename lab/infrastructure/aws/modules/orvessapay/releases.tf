@@ -1,3 +1,7 @@
+locals {
+  release_writer = "${local.arn}:iam::${var.account_id}:role/lab-${var.switch}-build"
+}
+
 resource "aws_s3_bucket" "releases" {
   bucket = "orvessapay-app-releases-${var.suffix}"
 }
@@ -72,6 +76,24 @@ data "aws_iam_policy_document" "releases" {
       test     = "Bool"
       variable = "aws:SecureTransport"
       values   = ["false"]
+    }
+  }
+
+  statement {
+    sid       = "OnlyTheBuildRoleChangesReleases"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:PutObjectAcl", "s3:PutObjectVersionAcl", "s3:DeleteObject", "s3:DeleteObjectVersion"]
+    resources = ["${aws_s3_bucket.releases.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.release_writer]
     }
   }
 }

@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -37,7 +38,7 @@ FREE_PLAN = "free-part.tfplan"
 RENAMED = re.compile(r"^\s+from\s+= (\S+)$", re.MULTILINE)
 DATABASE_AUTHORITY = f"https://truststore.pki.rds.amazonaws.com/{REGION}/{REGION}-bundle.pem"
 SERVICES = ["identity", "wallet-api", "kyc", "notifications", "ledger", "promotions", "merchant-api", "telco-sim", "merchant-dashboard", "back-office", "loader", "tests", "support-tools", "support-assistant"]
-GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound", "WAFNonexistentItemException")
+GONE = ("ResourceNotFoundException", "DBInstanceNotFound", "LoadBalancerNotFound", "InvalidInstanceID.NotFound", "InvalidVolume.NotFound", "InvalidAllocationID.NotFound", "WAFNonexistentItemException", "ParameterNotFound")
 
 
 class SwitchError(Exception):
@@ -277,7 +278,55 @@ def outputs():
 RELEASED_APP = "android/orvessapay.apk"
 
 
+SIGNING_KEY = "/orvessapay/android/release-signing"
+
+
+def private_bytes(path, data):
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as handle:
+        handle.write(data)
+
+
+def new_signing_key(folder):
+    password = secrets.token_hex(24)
+    keystore = folder / "new.keystore"
+    result = call([shutil.which("keytool") or "keytool", "-genkeypair", "-alias", "orvessapay", "-keyalg", "EC", "-groupname", "secp256r1",
+                   "-dname", "CN=OrvessaPay", "-validity", "9125", "-storetype", "PKCS12", "-keystore", str(keystore),
+                   "-storepass:env", "SIGNING_PASSWORD", "-noprompt"], env={"SIGNING_PASSWORD": password})
+    if result.returncode != 0 or not keystore.exists():
+        raise SwitchError("A signing key for the app could not be made: " + redact(result.stderr.strip())[-300:])
+    kept = {"keystore": base64.b64encode(keystore.read_bytes()).decode(), "password": password}
+    keystore.unlink()
+    return kept
+
+
+def signing_key(out):
+    production = assume(os.environ[f"TF_VAR_{ACCOUNT}_account_id"], "build")
+    folder = Path(out)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stored = unless_gone(["ssm", "get-parameter", "--name", SIGNING_KEY, "--with-decryption"], env=production)
+    if stored:
+        kept = json.loads(stored["Parameter"]["Value"])
+        print("The app is signed with the key of its earlier releases")
+    else:
+        kept = new_signing_key(folder)
+        value = folder / "parameter.json"
+        private_bytes(value, json.dumps(kept).encode("utf-8"))
+        if value.stat().st_size > 4096:
+            value.unlink()
+            raise SwitchError("The signing key does not fit in a standard parameter")
+        try:
+            aws(["ssm", "put-parameter", "--name", SIGNING_KEY, "--type", "SecureString", "--no-overwrite", "--value", f"file://{value}",
+                 "--description", "Key and password that sign every release of the OrvessaPay Android app"], env=production)
+        finally:
+            value.unlink()
+        print("A signing key was made for the app and kept for its later releases")
+    private_bytes(folder / "release.keystore", base64.b64decode(kept["keystore"]))
+    private_bytes(folder / "password", kept["password"].encode("utf-8"))
+
+
 def release(apk):
+    if not Path(apk).is_file():
+        raise SwitchError("The app was not built")
     bucket = outputs()["releases"]
     production = assume(os.environ[f"TF_VAR_{ACCOUNT}_account_id"], "build")
     digest = hashlib.sha256(Path(apk).read_bytes()).digest()
@@ -525,6 +574,8 @@ def main(argv=None):
     sub.add_parser("save-state", help="Save the state Terraform could not save, with fresh credentials")
     shipping_app = sub.add_parser("release", help="Put the Android app this zone ships in its release bucket and check what the bucket holds")
     shipping_app.add_argument("apk")
+    signing = sub.add_parser("signing-key", help="Write the key that signs the Android app, made once and kept as a SecureString parameter, to a private folder")
+    signing.add_argument("--out", required=True)
     describe = sub.add_parser("settings", help="Write what the cluster deployment needs to know, secrets included, to a private file")
     describe.add_argument("--images", required=True)
     describe.add_argument("--out", required=True)
@@ -550,6 +601,8 @@ def main(argv=None):
             save_state()
         elif args.command == "release":
             release(args.apk)
+        elif args.command == "signing-key":
+            signing_key(args.out)
         elif args.command == "settings":
             settings(args.out, args.images)
         elif args.command == "monitoring":

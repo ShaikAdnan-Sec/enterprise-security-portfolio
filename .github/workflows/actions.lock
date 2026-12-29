@@ -106,6 +106,7 @@ workflows:
         - 'actions/setup-java@v6.3.0'
         - 'actions/setup-python@v7.1.0'
         - 'aws-actions/configure-aws-credentials@v6.3.3'
+        - 'gradle/actions@v6.5.0'
         - 'hashicorp/setup-terraform@v4.0.1'
     '.github/workflows/zone-d-off.yml':
         - 'actions/checkout@v7.0.1'

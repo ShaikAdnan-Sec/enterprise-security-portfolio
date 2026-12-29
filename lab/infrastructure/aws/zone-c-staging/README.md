@@ -96,7 +96,7 @@ List prices for Malaysia from the AWS price list, in US dollars before tax. The 
 | Disks, 38 GB | 0.005 |
 | **Total** | **0.28** |
 
-Cluster and database logs add about US$0.55 a gigabyte. The one node carries what two carry in production, so it is likelier to work above its baseline, which is charged up to US$0.05 per processor hour more. While off, buckets, logs and images that wait to be deleted cost a few cents a month.
+Cluster and database logs add about US$0.55 a gigabyte. The one node carries what two carry in production, so it is likelier to work above its baseline, which is charged up to US$0.05 per processor hour more. While off, buckets, logs and images that wait to be deleted cost a few cents a month. The shared module also gives staging an empty release bucket for the Android app; only production's switch-on ships the app.
 
 ## What the first attempts changed
 
