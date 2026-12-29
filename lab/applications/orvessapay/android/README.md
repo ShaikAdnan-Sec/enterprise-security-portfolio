@@ -53,6 +53,8 @@ The emulator tests need a processor's virtualisation, which Docker on Windows do
 
 ## Tests
 
+[Run 52457690089](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52457690089) on 2026-12-29, at commit d0af400, passed every job below for both outcomes; its artifacts hold both release builds, their MobSF reports and the emulator runs' logs.
+
 | Layer | What runs |
 |---|---|
 | Unit | Nineteen tests with Robolectric and a mock server: sign-in with the code, the refresh before a request and after a 401, signing out only when the refresh is refused, an unreadable answer, the transfer's request, the key a retried transfer keeps, amounts, the server's reason shown on failure, the number check with and without the key, the token store, the network configurations, the backup rules, and no logging in the app's code |
