@@ -27,11 +27,13 @@ Packer normally opens a temporary security group to `0.0.0.0/0` so it can reach 
 | `ssh_interface = "session_manager"` | Packer tunnels SSH through Systems Manager; the instance needs outbound access only |
 | `temporary_security_group_source_cidrs` from `build_cidr`, which refuses `0.0.0.0/0` and `::/0` | The temporary group allows the VPC range at most |
 | One instance profile, `orvessa-image-build`, limited to the Session Manager actions, made by the [images identity stack](../infrastructure/aws/images-identity/main.tf) | The build instance can register with Systems Manager and nothing else, and the build needs no right to create roles: Packer's temporary profile would need it, and a role that can create roles and pass them to an instance can give that instance any right in the account |
-| The workflow builds as `lab-images-build` in shared-services, which only the `images` environment's role can take | It can start t3.small and t3.medium instances, stop and remove only instances tagged as Packer's, capture and share images, open Session Manager sessions, and pass the one build instance role; it can change nothing in IAM. Its Terraform test holds the sizes, the tag, the one role it can pass and that it changes nothing in IAM |
+| The workflow builds as `lab-images-build` in shared-services, which only the `images` environment's role can take | Every right that changes something is tied to what a build creates: it starts t3.small or t3.medium instances tagged `lab-managed=packer` from Amazon's, Red Hat's or Canonical's images, with its own tagged key and firewall group; it tags, captures, shares, stops and removes only resources carrying that tag; it reaches only those instances, and only through Session Manager port forwarding; it passes the one build instance role and changes nothing in IAM. The account blocks making any image public. It could still share a built image with a named account outside the organization; only a service control policy would close that, which the lab does not have yet. The Terraform test holds the sizes, the tags, the role it can pass, that each change carries a condition and that it changes nothing in IAM |
 | IMDSv2 required at build, and `imds_support = "v2.0"` on every image | Instances launched from the images default to token-protected metadata |
 | Windows: OpenSSH Server, built into Windows Server 2025, is enabled by user data with the build key from instance metadata | Session Manager port forwarding supports SSH only, so Windows uses SSH instead of WinRM |
 
 Before an image is captured, the build key, SSH host keys and machine identity are removed: EC2Launch v2 runs Sysprep on Windows, and Linux images are generalised with `cloud-init clean`, an empty machine ID and no authorised keys. OpenSSH Server is returned to disabled on Windows Server.
+
+Kept images are EBS snapshots at US$0.045 per GB a month in Malaysia, charged on the data they hold: one version of each of the three AWS images costs at most US$4 a month for their 90 GB of disks, and about US$1.50 with the data a fresh install holds. Builds cost about US$0.15 for all three. Encrypted images (`kms_key_id`) need rights the build role does not have yet: copying images and using the key.
 
 ## Windows 11
 
@@ -62,10 +64,10 @@ AWS images build in the shared-services account. From the laptop, in PowerShell,
 cd lab\images\aws
 packer init .
 $role = (terraform -chdir=..\..\infrastructure\aws\organization output -json access_role_arns | ConvertFrom-Json).'shared-services'
-packer build -var "assume_role_arn=$role" .
+packer build -parallel-builds=1 -var "assume_role_arn=$role" .
 ```
 
-Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `images` environment, one image at a time because a new account may run 5 vCPUs; it reads the images role, the build role in shared-services and the organization ARN from the repository variables `AWS_IMAGES_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`.
+Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `images` environment, one job per image and one at a time, because the shared-services account may run 5 vCPUs (its quota on 2026-12-29), each job with a two-hour session and a 110-minute limit. If a build fails, times out or is cancelled, a step removes the instances, keys, firewall groups and unfinished images it left, all tagged `lab-managed=packer`, so a laptop build must not run at the same time. No scheduled check sweeps the shared-services account yet, as the zones' nightly switch-offs do; a build instance that outlived both Packer's own clean-up and that step would stay until removed by hand; it reads the images role, the build role in shared-services and the organization ARN from the repository variables `AWS_IMAGES_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`.
 
 Windows 11 builds on the laptop. One command runs the preflight checks and then the build:
 

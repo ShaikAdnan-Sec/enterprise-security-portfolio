@@ -83,6 +83,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the staging users, and the off role may delete the keys of the pipeline's user | — | The same two environments as Zone C |
 | Zone C sandbox | The Zone C build identity, through `lab-zone-c-sandbox-build` in the sandbox and the security account. In the sandbox it also manages users under the path `/engineers/`; in the security account it manages no identity at all. The module gives each account a `lab-zone-c-sandbox-off` as well, which nothing uses, because nothing in the sandbox is charged by the hour | — | `zone-c-apply` |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
+| Images | `lab-github-images`: only `lab-images-build` in the shared-services account, which builds the machine images with Packer and nothing else | — | Only jobs in `images`, which requires the owner as reviewer and accepts `main` only |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
 Both clouds trust GitHub's immutable subject, which carries the numeric owner and repository IDs (`repo:ShaikAdnan-Sec@353197477/enterprise-security-portfolio@1486685435:…`), so the trust cannot pass to anyone who later registers the same names. The apply identities trust the environment claim, not the branch, so an apply runs only in a job on `main` that names the environment. The seeding workflow also refuses to start unless that environment has a required reviewer. Pull requests from forks receive no OIDC token.
@@ -97,6 +98,7 @@ Prerequisites on the laptop: Terraform 1.10 or later (CI uses 1.17.3), AWS CLI v
 python lab/infrastructure/deploy.py aws-bootstrap --budget 250 --alert-email you@example.com
 python lab/infrastructure/deploy.py aws-organization --owner-email you@example.com --alert-email you@example.com
 python lab/infrastructure/deploy.py aws-zone-c-identity
+python lab/infrastructure/deploy.py aws-images-identity
 python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscription-guid> --budget 100 --alert-email you@example.com
 python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner joris@contractor.example --contractor-reader nadia@contractor.example
 ```
@@ -133,7 +135,7 @@ What the deployed foundation costs while nothing else runs, from the AWS and Azu
 | Azure resource groups, policy assignments, consumption budget, app registrations | Free | |
 | GitHub Actions on the public repository | Free | |
 
-The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built; [Zone D](azure/zone-d/README.md#cost) costs about US$0.51 an hour while on and under US$1 a month while off, and [Zone C](aws/zone-c/README.md#cost) about US$0.58 an hour with its monitoring and under US$1 a month while off.
+The standing cost of the foundation is therefore about US$1 a month for the state key, and US$1.40 once the first draw is sealed. Everything that runs compute or stores images is created per phase and listed with its cost before it is built; the [machine images](../images/README.md#build-access-without-open-ports) cost about US$1.50 to US$4 a month for one version of each; [Zone D](azure/zone-d/README.md#cost) costs about US$0.51 an hour while on and under US$1 a month while off, and [Zone C](aws/zone-c/README.md#cost) about US$0.58 an hour with its monitoring and under US$1 a month while off.
 
 ## Checks
 

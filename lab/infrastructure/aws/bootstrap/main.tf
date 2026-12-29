@@ -499,7 +499,7 @@ resource "aws_iam_role" "images" {
   name                 = "lab-github-images"
   description          = "Builds the machine images in the shared-services account and can do nothing else"
   assume_role_policy   = data.aws_iam_policy_document.images_trust.json
-  max_session_duration = 3600
+  max_session_duration = 7200
 }
 
 data "aws_iam_policy_document" "images_account" {

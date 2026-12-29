@@ -7,16 +7,8 @@ data "aws_iam_role" "github" {
 locals {
   account_id = one([for account in data.aws_organizations_organization.current.accounts : account.id if account.name == "orvessa-shared-services"])
   ec2        = "arn:aws:ec2:${var.region}:${local.account_id}"
-  launched = [
-    "${local.ec2}:instance/*",
-    "${local.ec2}:volume/*",
-    "${local.ec2}:network-interface/*",
-    "${local.ec2}:security-group/*",
-    "${local.ec2}:subnet/*",
-    "${local.ec2}:key-pair/*",
-    "arn:aws:ec2:${var.region}::image/*",
-    "${local.ec2}:image/*",
-  ]
+  image      = "arn:aws:ec2:${var.region}::image"
+  snapshot   = "arn:aws:ec2:${var.region}::snapshot"
 }
 
 data "aws_iam_policy_document" "build_trust" {
@@ -64,11 +56,11 @@ data "aws_iam_policy_document" "build" {
   statement {
     sid       = "ReadTheImagesItBuilds"
     actions   = ["ec2:DescribeImageAttribute"]
-    resources = ["${local.ec2}:image/*", "arn:aws:ec2:${var.region}::image/*"]
+    resources = ["${local.image}/*"]
   }
 
   statement {
-    sid       = "StartOnlyTheApprovedSizes"
+    sid       = "StartOnlyTheApprovedSizesTaggedAsBuilds"
     actions   = ["ec2:RunInstances"]
     resources = ["${local.ec2}:instance/*"]
 
@@ -77,12 +69,42 @@ data "aws_iam_policy_document" "build" {
       variable = "ec2:InstanceType"
       values   = var.instance_types
     }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/lab-managed"
+      values   = ["packer"]
+    }
   }
 
   statement {
-    sid       = "UseWhatAnInstanceIsStartedWith"
+    sid       = "StartFromVendorImagesOnly"
     actions   = ["ec2:RunInstances"]
-    resources = [for arn in local.launched : arn if !endswith(arn, ":instance/*")]
+    resources = ["${local.image}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:Owner"
+      values   = ["amazon", "801119661308", "309956199498", "099720109477"]
+    }
+  }
+
+  statement {
+    sid       = "UseTheDefaultNetworkAndNewDisks"
+    actions   = ["ec2:RunInstances"]
+    resources = ["${local.ec2}:subnet/*", "${local.ec2}:network-interface/*", "${local.ec2}:volume/*"]
+  }
+
+  statement {
+    sid       = "UseOnlyTheBuildsKeyAndFirewall"
+    actions   = ["ec2:RunInstances"]
+    resources = ["${local.ec2}:security-group/*", "${local.ec2}:key-pair/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-managed"
+      values   = ["packer"]
+    }
   }
 
   statement {
@@ -98,33 +120,123 @@ data "aws_iam_policy_document" "build" {
   }
 
   statement {
-    sid = "KeepTheTemporaryKeyAndFirewall"
-    actions = [
-      "ec2:CreateKeyPair",
-      "ec2:DeleteKeyPair",
-      "ec2:CreateSecurityGroup",
-      "ec2:AuthorizeSecurityGroupIngress",
-      "ec2:DeleteSecurityGroup",
-    ]
-    resources = ["${local.ec2}:key-pair/*", "${local.ec2}:security-group/*", "${local.ec2}:vpc/*"]
+    sid       = "MakeATaggedKeyAndFirewall"
+    actions   = ["ec2:CreateKeyPair", "ec2:CreateSecurityGroup"]
+    resources = ["${local.ec2}:key-pair/*", "${local.ec2}:security-group/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/lab-managed"
+      values   = ["packer"]
+    }
   }
 
   statement {
-    sid       = "CaptureTagAndShareTheImage"
-    actions   = ["ec2:CreateImage", "ec2:CreateTags", "ec2:ModifyImageAttribute"]
-    resources = ["${local.ec2}:instance/*", "${local.ec2}:image/*", "${local.ec2}:snapshot/*", "${local.ec2}:volume/*", "${local.ec2}:security-group/*", "${local.ec2}:key-pair/*", "arn:aws:ec2:${var.region}::image/*", "arn:aws:ec2:${var.region}::snapshot/*"]
+    sid       = "PlaceTheFirewallInTheVpc"
+    actions   = ["ec2:CreateSecurityGroup"]
+    resources = ["${local.ec2}:vpc/*"]
   }
 
   statement {
-    sid       = "ReachTheBuildInstance"
+    sid       = "RemoveOnlyTheBuildsKeyAndFirewall"
+    actions   = ["ec2:DeleteKeyPair", "ec2:DeleteSecurityGroup"]
+    resources = ["${local.ec2}:key-pair/*", "${local.ec2}:security-group/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-managed"
+      values   = ["packer"]
+    }
+  }
+
+  statement {
+    sid       = "TagOnlyWhatABuildCreates"
+    actions   = ["ec2:CreateTags"]
+    resources = ["${local.ec2}:instance/*", "${local.ec2}:network-interface/*", "${local.ec2}:volume/*", "${local.ec2}:security-group/*", "${local.ec2}:key-pair/*", "${local.image}/*", "${local.snapshot}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["RunInstances", "CreateSecurityGroup", "CreateKeyPair", "CreateImage"]
+    }
+  }
+
+  statement {
+    sid       = "TagOnlyBuiltImages"
+    actions   = ["ec2:CreateTags"]
+    resources = ["${local.image}/*", "${local.snapshot}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-managed"
+      values   = ["packer"]
+    }
+  }
+
+  statement {
+    sid       = "CaptureOnlyBuildInstances"
+    actions   = ["ec2:CreateImage"]
+    resources = ["${local.ec2}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-managed"
+      values   = ["packer"]
+    }
+  }
+
+  statement {
+    sid       = "CaptureIntoTaggedImages"
+    actions   = ["ec2:CreateImage"]
+    resources = ["${local.image}/*", "${local.snapshot}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/lab-managed"
+      values   = ["packer"]
+    }
+  }
+
+  statement {
+    sid       = "ShareOrRemoveOnlyBuiltImages"
+    actions   = ["ec2:ModifyImageAttribute", "ec2:DeregisterImage", "ec2:DeleteSnapshot"]
+    resources = ["${local.image}/*", "${local.snapshot}/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/lab-managed"
+      values   = ["packer"]
+    }
+  }
+
+  statement {
+    sid       = "ReachOnlyBuildInstances"
     actions   = ["ssm:StartSession"]
-    resources = ["${local.ec2}:instance/*", "arn:aws:ssm:${var.region}::document/AWS-StartPortForwardingSession"]
+    resources = ["${local.ec2}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:resourceTag/lab-managed"
+      values   = ["packer"]
+    }
   }
 
   statement {
-    sid       = "EndItsOwnSessions"
-    actions   = ["ssm:TerminateSession", "ssm:ResumeSession"]
+    sid       = "ForwardAPortOnly"
+    actions   = ["ssm:StartSession"]
+    resources = ["arn:aws:ssm:${var.region}::document/AWS-StartPortForwardingSession"]
+  }
+
+  statement {
+    sid       = "UseAndEndItsOwnSessions"
+    actions   = ["ssm:TerminateSession", "ssm:ResumeSession", "ssmmessages:OpenDataChannel"]
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:session/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ssm:resourceTag/aws:ssmmessages:session-id"
+      values   = ["$${aws:userid}"]
+    }
   }
 
   statement {
@@ -212,4 +324,10 @@ resource "aws_iam_instance_profile" "build" {
 
   name = "orvessa-image-build"
   role = aws_iam_role.instance.name
+}
+
+resource "aws_ec2_image_block_public_access" "shared" {
+  provider = aws.shared
+
+  state = "block-new-sharing"
 }
