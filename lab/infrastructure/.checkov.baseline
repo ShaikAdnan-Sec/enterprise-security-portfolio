@@ -233,6 +233,18 @@
                     "check_ids": [
                         "CKV_AWS_356"
                     ]
+                },
+                {
+                    "resource": "module.zone_a.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.zone_a.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
                 }
             ]
         },

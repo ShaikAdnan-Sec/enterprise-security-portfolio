@@ -1,0 +1,89 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string] $ManifestPath
+)
+
+$ErrorActionPreference = 'Stop'
+Import-Module ActiveDirectory
+$manifest = Get-Content -Raw -Path $ManifestPath | ConvertFrom-Json
+$domain = Get-ADDomain
+$netbios = $domain.NetBIOSName
+
+function New-RandomPassword {
+    $bytes = [byte[]]::new(24)
+    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    ConvertTo-SecureString -String ('Aa1!' + [Convert]::ToBase64String($bytes)) -AsPlainText -Force
+}
+
+function New-WeakPassword([string] $Application) {
+    $word = ($Application -replace '[^A-Za-z]', '')
+    ConvertTo-SecureString -String ($word.Substring(0, [Math]::Min(12, $word.Length)) + '2024!') -AsPlainText -Force
+}
+
+function Test-ADObjectPresent([string] $Filter, [string] $SearchBase) {
+    $null -ne (Get-ADObject -LDAPFilter $Filter -SearchBase $SearchBase -SearchScope Subtree -ResultSetSize 1)
+}
+
+foreach ($ou in $manifest.organizational_units) {
+    $name, $parent = $ou -split ',', 2
+    if (-not (Test-ADObjectPresent "(distinguishedName=$ou)" $domain.DistinguishedName)) {
+        New-ADOrganizationalUnit -Name ($name -replace '^OU=') -Path $parent -ProtectedFromAccidentalDeletion $true
+    }
+}
+
+$existing = @{}
+Get-ADGroup -Filter * | ForEach-Object { $existing[$_.SamAccountName] = $true }
+foreach ($group in $manifest.groups) {
+    if (-not $existing.ContainsKey($group.name)) {
+        New-ADGroup -Name $group.name -SamAccountName $group.name -GroupScope Global -GroupCategory $group.category -Description $group.description -Path $manifest.groups_ou
+    }
+}
+
+$accounts = @{}
+Get-ADUser -Filter * | ForEach-Object { $accounts[$_.SamAccountName] = $true }
+foreach ($user in $manifest.users) {
+    if ($accounts.ContainsKey($user.sam)) { continue }
+    $properties = @{
+        Name = $user.name; SamAccountName = $user.sam; UserPrincipalName = $user.upn; GivenName = $user.given; Surname = $user.surname
+        DisplayName = $user.name; Title = $user.title; Department = $user.department; EmployeeID = $user.employee_id; EmailAddress = $user.mail
+        Path = $user.ou; AccountPassword = (New-RandomPassword); Enabled = [bool] $user.enabled
+    }
+    if ($user.expires) { $properties.AccountExpirationDate = [datetime] $user.expires }
+    New-ADUser @properties
+}
+foreach ($admin in $manifest.admins) {
+    if ($accounts.ContainsKey($admin.sam)) { continue }
+    New-ADUser -Name $admin.sam -SamAccountName $admin.sam -UserPrincipalName $admin.upn -EmployeeID $admin.employee_id -Path $admin.ou `
+        -AccountPassword (New-RandomPassword) -Enabled ([bool] $admin.enabled)
+}
+foreach ($service in $manifest.services) {
+    if ($accounts.ContainsKey($service.sam)) { continue }
+    $password = if ($service.password -eq 'weak') { New-WeakPassword $service.application } else { New-RandomPassword }
+    New-ADUser -Name $service.sam -SamAccountName $service.sam -UserPrincipalName "$($service.sam)@$($manifest.domain)" -Description "Service account for $($service.application)" `
+        -Path $manifest.service_ou -AccountPassword $password -Enabled $true -PasswordNeverExpires ([bool] $service.never_expires)
+    if ($service.spn) { Set-ADUser -Identity $service.sam -ServicePrincipalNames @{ Add = $service.spn } }
+}
+
+$manifest.memberships | Group-Object -Property group | ForEach-Object {
+    Add-ADGroupMember -Identity $_.Name -Members ($_.Group | ForEach-Object { $_.member })
+}
+foreach ($nest in $manifest.nested) { Add-ADGroupMember -Identity $nest.group -Members $nest.member }
+if ($manifest.protected_users) { Add-ADGroupMember -Identity 'Protected Users' -Members $manifest.protected_users }
+
+foreach ($entry in $manifest.acl) {
+    $target = if ($entry.target -like 'OU=*') { $entry.target } else { (Get-ADGroup -Identity $entry.target).DistinguishedName }
+    $grant = if ($entry.right -eq 'GenericAll') { 'GA' } else { 'CC' }
+    & dsacls.exe $target /G "$netbios\$($entry.principal):$grant" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Granting $($entry.right) on $target failed" }
+}
+
+foreach ($sam in $manifest.no_preauth) { Set-ADAccountControl -Identity $sam -DoesNotRequirePreAuth $true }
+
+if ($manifest.recycle_bin -and -not (Get-ADOptionalFeature -Filter "Name -eq 'Recycle Bin Feature'").EnabledScopes) {
+    Enable-ADOptionalFeature -Identity 'Recycle Bin Feature' -Scope ForestOrConfigurationSet -Target $domain.Forest -Confirm:$false
+}
+
+[pscustomobject]@{
+    users = (Get-ADUser -Filter * -SearchBase "OU=Orvessa,$($domain.DistinguishedName)").Count
+    groups = (Get-ADGroup -Filter * -SearchBase "OU=Orvessa,$($domain.DistinguishedName)").Count
+} | ConvertTo-Json -Compress

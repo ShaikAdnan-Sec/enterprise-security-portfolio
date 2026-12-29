@@ -43,3 +43,8 @@ output "images_role_arn" {
   description = "Role GitHub Actions assumes to build the machine images."
   value       = aws_iam_role.images.arn
 }
+
+output "zone_a_role_arns" {
+  description = "Roles GitHub Actions assumes to build Zone A and to switch it off."
+  value       = { for key, role in aws_iam_role.zone_a : key => role.arn }
+}

@@ -33,6 +33,23 @@ jobs:
           python lab/population/generate.py --out /tmp/population --summary /tmp/SUMMARY.md
           diff lab/population/SUMMARY.md /tmp/SUMMARY.md
 
+  directory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt pytest
+      - run: python -m pytest -q lab/directory
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force
+          $findings = Invoke-ScriptAnalyzer -Path lab/directory -Recurse -Severity Error, Warning
+          $findings | Format-Table -AutoSize RuleName, Severity, ScriptName, Line, Message
+          if ($findings) { exit 1 }
   customers:
     runs-on: ubuntu-latest
     steps:

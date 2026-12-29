@@ -60,6 +60,8 @@ check_customers() {
     python lab/customers/generate.py --out /tmp/customers --summary /tmp/customers.md && diff lab/customers/SUMMARY.md /tmp/customers.md
 }
 
+check_directory() { python -m pytest -q lab/directory; }
+
 check_register() { python -m pytest -q lab/dora-register; }
 
 check_delivery() { python -m pytest -q lab/delivery && shellcheck lab/delivery/company/ci/*.sh; }

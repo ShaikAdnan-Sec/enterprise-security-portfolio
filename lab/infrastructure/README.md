@@ -29,6 +29,7 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [Azure Europe identity](azure/europe-identity/main.tf) | Managed identities of the settlement service, installer and bank; the staff sign-in application with its roles; four staff accounts; the two contractor guests of [SC-73](../scenario-catalogue.md) | The author, from the laptop | `azure/europe-identity.tfstate` |
 | [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role for production, staging and the sandbox, each in its own account and in the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [AWS images identity](aws/images-identity/main.tf) | The role the images workflow builds with in the shared-services account, and the build instances' profile | The author, from the laptop | `aws/images-identity.tfstate` |
+| [AWS Zone A identity](aws/zone-a-identity/main.tf) | A build role and a switch-off role in Zone A's account | The author, from the laptop | `aws/zone-a-identity.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment and the log archive in the security account | The Zone C on workflow | `aws/zone-c.tfstate` |
 | [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
 | [Zone C sandbox](aws/zone-c-sandbox/README.md) | The account OrvessaPay's engineers experimented in, with what the sealed draw decides for SC-32, and its log archive in the security account | The Zone C sandbox workflow | `aws/zone-c-sandbox.tfstate` |
@@ -83,6 +84,7 @@ GitHub Actions never holds cloud keys. It exchanges its OIDC token for short-liv
 | Zone C staging | The two Zone C identities, through `lab-zone-c-staging-build` and `lab-zone-c-staging-off` in the staging and the security account. The build role also manages the staging users, and the off role may delete the keys of the pipeline's user | — | The same two environments as Zone C |
 | Zone C sandbox | The Zone C build identity, through `lab-zone-c-sandbox-build` in the sandbox and the security account. In the sandbox it also manages users under the path `/engineers/`; in the security account it manages no identity at all. The module gives each account a `lab-zone-c-sandbox-off` as well, which nothing uses, because nothing in the sandbox is charged by the hour | — | `zone-c-apply` |
 | Zone D | `lab-github-zone-d`: its own state file, and the [sealed draw](../seeding/README.md) through the reader role | The apply identity | Only jobs in `azure-apply` |
+| Zone A | `lab-github-zone-a`: its own state file, the [sealed draw](../seeding/README.md) through the reader role, and `lab-zone-a-build` in the zone's account; `lab-github-zone-a-off`: `lab-zone-a-off`, which reads what runs and deletes what carries the zone's tag | — | Build: only jobs in `zone-a-apply`, which requires the owner as reviewer; switch-off: only jobs in `aws-off` |
 | Images | `lab-github-images`: only `lab-images-build` in the shared-services account, which builds the machine images with Packer and nothing else | — | Only jobs in `images`, which requires the owner as reviewer and accepts `main` only |
 | Switch off | — | `lab-github-switch-off`: read and delete inside `rg-orvessa-europe-running` | Only jobs in `azure-off`, which has no reviewer so the nightly run needs nobody |
 
@@ -99,6 +101,7 @@ python lab/infrastructure/deploy.py aws-bootstrap --budget 250 --alert-email you
 python lab/infrastructure/deploy.py aws-organization --owner-email you@example.com --alert-email you@example.com
 python lab/infrastructure/deploy.py aws-zone-c-identity
 python lab/infrastructure/deploy.py aws-images-identity
+python lab/infrastructure/deploy.py aws-zone-a-identity
 python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscription-guid> --budget 100 --alert-email you@example.com
 python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner joris@contractor.example --contractor-reader nadia@contractor.example
 ```

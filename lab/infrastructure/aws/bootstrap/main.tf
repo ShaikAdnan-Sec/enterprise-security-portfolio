@@ -31,7 +31,7 @@ data "aws_iam_policy_document" "state_key" {
 
     principals {
       type        = "AWS"
-      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn, aws_iam_role.zone_c["build"].arn]
+      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn, aws_iam_role.zone_c["build"].arn, aws_iam_role.zone_a["build"].arn]
     }
   }
 }
@@ -520,4 +520,122 @@ resource "aws_iam_role_policy" "images_account" {
   name   = "images-account"
   role   = aws_iam_role.images.id
   policy = data.aws_iam_policy_document.images_account.json
+}
+
+locals {
+  zone_a_state = "aws/zone-a.tfstate"
+  zone_a_roles = {
+    build = {
+      name        = "lab-github-zone-a"
+      environment = var.zone_a_environment
+      description = "Holds the Zone A state, reads the sealed draw and builds Zone A in its account"
+    }
+    off = {
+      name        = "lab-github-zone-a-off"
+      environment = var.zone_c_off_environment
+      description = "Switches Zone A off without a reviewer and can do nothing else"
+    }
+  }
+}
+
+data "aws_iam_policy_document" "zone_a_trust" {
+  for_each = local.zone_a_roles
+
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_sub}:environment:${each.value.environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "zone_a" {
+  for_each = local.zone_a_roles
+
+  name                 = each.value.name
+  description          = each.value.description
+  assume_role_policy   = data.aws_iam_policy_document.zone_a_trust[each.key].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "zone_a_account" {
+  for_each = local.zone_a_roles
+
+  statement {
+    sid       = "ActInTheZoneAccount"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-zone-a-${each.key}"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceOrgID"
+      values   = [data.aws_organizations_organization.current.id]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "zone_a_account" {
+  for_each = local.zone_a_roles
+
+  name   = "zone-a-account"
+  role   = aws_iam_role.zone_a[each.key].id
+  policy = data.aws_iam_policy_document.zone_a_account[each.key].json
+}
+
+data "aws_iam_policy_document" "zone_a_state" {
+  statement {
+    sid       = "ListZoneAState"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.zone_a_state}*"]
+    }
+  }
+
+  statement {
+    sid       = "KeepZoneAState"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}"]
+  }
+
+  statement {
+    sid       = "LockZoneAState"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}.tflock"]
+  }
+
+  statement {
+    sid       = "UseStateKey"
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+    resources = [aws_kms_key.state.arn]
+  }
+
+  statement {
+    sid       = "ReadTheSealedDraw"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::${local.account_id}:role/lab-seed-reader"]
+  }
+}
+
+resource "aws_iam_role_policy" "zone_a_state" {
+  name   = "zone-a-builds"
+  role   = aws_iam_role.zone_a["build"].id
+  policy = data.aws_iam_policy_document.zone_a_state.json
 }

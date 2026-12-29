@@ -1,0 +1,42 @@
+# Active Directory: corp.orvessa.internal
+
+!!! abstract "What this demonstrates"
+    - **Skills:** Active Directory design, tiered administration, bulk directory provisioning, seeded identity weaknesses that a later program finds and fixes
+    - **Standards:** Microsoft's enterprise access model (tier 0 separated, Protected Users for its members), CIS Controls v8.1 safeguards 5 and 6
+    - **Evidence:** [manifest builder](manifest.py), [its tests](test_manifest.py), [the script that applies it](apply-manifest.ps1)
+
+The Group's directory is built from the [synthetic workforce](../population/README.md) at every Zone A switch-on. The builder turns the population's directory plan and the [sealed draw](../seeding/README.md) into one import manifest; a script on DC01 applies it in bulk with the ActiveDirectory module and can run again without creating anything twice.
+
+## What the manifest holds
+
+| Part | Contents |
+|---|---|
+| Organizational units | The 36 units under `OU=Orvessa`, parents first |
+| People | Every Group person whose directory is Active Directory, about 3,400, with title, department, employee ID and mail; leavers are disabled |
+| Administrators | Separate `adm-` accounts. Tier 0 is the Head of IT Infrastructure and Operations and three of its managers, in `GG-ORV-Infrastructure-Leads`, which is nested into Domain Admins and whose members are in Protected Users. The other infrastructure administrators are tier 1 (`GG-ORV-Server-Admins`); the IT Service Desk's are `GG-ORV-Helpdesk-Operators` |
+| Service accounts | The Group's 45 service accounts from the plan, 7 of them with a Kerberos SPN |
+| Groups and memberships | The plan's Group groups and memberships, with its access drift kept as generated |
+| Forest settings | The AD Recycle Bin is switched on |
+
+Passwords are made on the domain controller and kept nowhere, apart from the weak pattern SC-01 needs.
+
+## Seeded conditions
+
+| ID | How it is built | Test |
+|---|---|---|
+| SC-01 | The seven service accounts with an SPN get a password made of their application's name and a year, which never expires | `test_sc01_…` |
+| SC-02 (variant) | Whether one service account without an SPN has Kerberos pre-authentication switched off is decided by the sealed draw | `test_sc02_both_outcomes` |
+| SC-03 | `GG-ORV-Helpdesk-Operators` holds GenericAll over `GG-ORV-Infrastructure-Leads`, which is nested into Domain Admins | `test_sc03_…` |
+| SC-07 (half) | No Group Policy switches LLMNR and NetBIOS name resolution off; SMB signing on member servers follows with them in Zone A's next piece | `test_sc07_…` |
+| SC-12 (variant) | Whether leavers stay enabled is decided by the sealed draw | `test_sc12_both_outcomes` |
+| SC-81 | The IT Service Desk's department group may create any object in `OU=Servers`, not only computers, which allows the BadSuccessor technique | `test_sc81_…` |
+
+The manifest of either outcome differs from the other only in what the draw decides, which a test holds; nothing prints which outcome was built.
+
+## Tests
+
+`python -m pytest -q lab/directory` generates the population and checks the manifest: every Group person imported and no one else, each condition above, both outcomes of each variant, tier 0 and its protection, and that the same plan gives the same manifest. CI also runs PSScriptAnalyzer on the script.
+
+## Not proven yet
+
+Nothing here has run against a domain yet: the script and the live checks of each condition wait for Zone A's first switch-on, which builds DC01 and DC02.
