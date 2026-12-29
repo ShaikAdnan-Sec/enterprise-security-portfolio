@@ -58,7 +58,14 @@ export async function visit(page: Page, url: string) {
 export async function signIn(page: Page, origin: string, username: string, password: string, secret: string) {
   await visit(page, origin);
   await page.getByRole("link", { name: /sign in/i }).click();
-  await page.locator("#username").fill(username);
+  const form = page.locator("#username");
+  try {
+    await form.waitFor({ timeout: 30_000 });
+  } catch {
+    const shown = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+    throw new Error(`no sign-in form at ${page.url()} after 30 s; the page shows: ${shown}`);
+  }
+  await form.fill(username);
   await page.locator("#password").fill(password);
   await page.locator("#kc-login").click();
   const remaining = 30 - (Math.floor(Date.now() / 1000) % 30);
@@ -99,22 +106,24 @@ export interface Customer {
 }
 
 export async function customer(skip = new Set<string>()): Promise<Customer> {
+  const started = Date.now();
   for (const row of readCsv("customer-credentials.csv")) {
     if (skip.has(row.customer_id!) || !row.username!.startsWith("+600")) {
       continue;
     }
     const sim = `sim-${row.username!.replace("+", "")}`;
     const seen = (await json(`${TELCO}/v1/sims/${sim}/messages`)).body.messages.length;
-    const started = await json(`${API}/v1/auth/login`, { method: "POST", body: JSON.stringify({ username: row.username, password: row.password }) });
-    expect(started.status).toBe(200);
+    const login = await json(`${API}/v1/auth/login`, { method: "POST", body: JSON.stringify({ username: row.username, password: row.password }) });
+    expect(login.status).toBe(200);
     const code = await smsCode(row.username!, seen);
-    const verified = await json(`${API}/v1/auth/login/verify`, { method: "POST", body: JSON.stringify({ challenge_id: started.body.challenge_id, code }) });
+    const verified = await json(`${API}/v1/auth/login/verify`, { method: "POST", body: JSON.stringify({ challenge_id: login.body.challenge_id, code }) });
     const token = verified.body.access_token as string;
     const call = (method: string, path: string, body?: unknown) =>
       json(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}`, "X-Device-Id": `e2e-web-${row.customer_id}` }, body: body === undefined ? undefined : JSON.stringify(body) });
     const me = await call("GET", "/v1/me");
     if (me.body.kyc_level === "Full" && me.body.currency === "MYR" && me.body.status === "Active") {
       skip.add(row.customer_id!);
+      console.log(`chose customer ${row.customer_id} in ${Math.round((Date.now() - started) / 1000)} s`);
       return { customerId: row.customer_id!, phone: row.username!, token, call };
     }
     skip.add(row.customer_id!);
