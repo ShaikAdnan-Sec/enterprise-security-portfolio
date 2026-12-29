@@ -93,6 +93,11 @@ The evaluation edition runs for 90 days, which suits a lab where machines are re
 | Image | Built | Windows build | Updates | Build time | Notes |
 |---|---|---|---|---|---|
 | Windows 11 Enterprise `win11-base`, snapshot `base` | 2026-12-13 | 26H2, 26300.9457 | Not applied (`-SkipUpdates`); the December cumulative update KB5143579 (26300.10251) is outstanding | 45 minutes | Earlier attempts failed on 26100 media, on a build VM that powered off during the cumulative update with its logs deleted by Packer's clean-up, on Sysprep app clean-up and on the WinRM shutdown after Sysprep; each cause is recorded in the decisions above |
+| Windows Server 2025 Datacenter, `orvessa-windows-server-2025-*` | 2026-12-29, [run 24](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52523877903) | Amazon's newest Windows Server 2025 base image | Applied during the build | 19 minutes on t3.medium | 50 GB disk |
+| RHEL 10, `orvessa-rhel-10-*` | 2026-12-29, [run 24](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52523877903) | — | `dnf upgrade` during the build | 25 minutes on t3.small | 20 GB disk |
+| Ubuntu 26.04 LTS, `orvessa-ubuntu-26.04-*` | 2026-12-29, [run 24](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52523877903) | — | `apt full-upgrade` during the build | 5 minutes on t3.small | 20 GB disk |
+
+After run 24, AWS reported each of the three AWS images available, with token-only instance metadata, not public and shared with the organization; no build instance, key pair or build firewall group was left in shared-services, and the account blocks new public sharing of images. The three builds cost about US$0.05 at list price.
 
 ## Checks
 
