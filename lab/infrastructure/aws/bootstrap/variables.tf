@@ -92,3 +92,14 @@ variable "assistant_environment" {
     error_message = "The live tests of the assistant get an environment of their own."
   }
 }
+
+variable "images_environment" {
+  description = "GitHub environment whose jobs build the machine images in the shared-services account. It requires a reviewer."
+  type        = string
+  default     = "images"
+
+  validation {
+    condition     = !contains([var.apply_environment, var.zone_c_environment, var.zone_c_off_environment, var.assistant_environment, var.zone_d_environment], var.images_environment)
+    error_message = "The image builds get an environment of their own, so that they cannot take another job's role."
+  }
+}

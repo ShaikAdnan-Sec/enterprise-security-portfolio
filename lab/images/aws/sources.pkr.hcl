@@ -10,19 +10,6 @@ locals {
     image-version = local.version
   }
 
-  ssm_actions = [
-    "ssm:UpdateInstanceInformation",
-    "ssmmessages:CreateControlChannel",
-    "ssmmessages:CreateDataChannel",
-    "ssmmessages:OpenControlChannel",
-    "ssmmessages:OpenDataChannel",
-    "ec2messages:AcknowledgeMessage",
-    "ec2messages:DeleteMessage",
-    "ec2messages:FailMessage",
-    "ec2messages:GetEndpoint",
-    "ec2messages:GetMessages",
-    "ec2messages:SendReply",
-  ]
 }
 
 source "amazon-ebs" "windows_server_2025" {
@@ -42,6 +29,7 @@ source "amazon-ebs" "windows_server_2025" {
   ssh_timeout                           = "30m"
   pause_before_ssm                      = "3m"
   temporary_security_group_source_cidrs = [var.build_cidr]
+  iam_instance_profile                  = var.instance_profile
   disable_stop_instance                 = true
   user_data                             = "<powershell>\n${file("${path.root}/user-data/windows-server.ps1")}\n</powershell>"
   tags                                  = merge(local.tags, { os = "windows-server-2025" })
@@ -72,16 +60,6 @@ source "amazon-ebs" "windows_server_2025" {
     http_put_response_hop_limit = 1
   }
 
-  temporary_iam_instance_profile_policy_document {
-    Version = "2012-10-17"
-
-    Statement {
-      Effect   = "Allow"
-      Action   = local.ssm_actions
-      Resource = ["*"]
-    }
-  }
-
   dynamic "assume_role" {
     for_each = var.assume_role_arn == "" ? [] : [var.assume_role_arn]
 
@@ -108,6 +86,7 @@ source "amazon-ebs" "rhel_10" {
   ssh_timeout                           = "20m"
   pause_before_ssm                      = "90s"
   temporary_security_group_source_cidrs = [var.build_cidr]
+  iam_instance_profile                  = var.instance_profile
   user_data_file                        = "${path.root}/user-data/rhel.sh"
   tags                                  = merge(local.tags, { os = "rhel-10" })
   run_tags                              = merge(local.tags, { Name = "packer-rhel-10" })
@@ -137,16 +116,6 @@ source "amazon-ebs" "rhel_10" {
     http_put_response_hop_limit = 1
   }
 
-  temporary_iam_instance_profile_policy_document {
-    Version = "2012-10-17"
-
-    Statement {
-      Effect   = "Allow"
-      Action   = local.ssm_actions
-      Resource = ["*"]
-    }
-  }
-
   dynamic "assume_role" {
     for_each = var.assume_role_arn == "" ? [] : [var.assume_role_arn]
 
@@ -173,6 +142,7 @@ source "amazon-ebs" "ubuntu_2604" {
   ssh_timeout                           = "20m"
   pause_before_ssm                      = "60s"
   temporary_security_group_source_cidrs = [var.build_cidr]
+  iam_instance_profile                  = var.instance_profile
   tags                                  = merge(local.tags, { os = "ubuntu-26.04" })
   run_tags                              = merge(local.tags, { Name = "packer-ubuntu-26.04" })
 
@@ -199,16 +169,6 @@ source "amazon-ebs" "ubuntu_2604" {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
     http_put_response_hop_limit = 1
-  }
-
-  temporary_iam_instance_profile_policy_document {
-    Version = "2012-10-17"
-
-    Statement {
-      Effect   = "Allow"
-      Action   = local.ssm_actions
-      Resource = ["*"]
-    }
   }
 
   dynamic "assume_role" {

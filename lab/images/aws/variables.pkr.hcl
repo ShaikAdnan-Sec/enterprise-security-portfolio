@@ -62,3 +62,9 @@ variable "kms_key_id" {
   default     = ""
   description = "KMS key that encrypts the images. It must allow use by the accounts the images are shared with. Empty leaves the images unencrypted; instances still encrypt their volumes at launch."
 }
+
+variable "instance_profile" {
+  type        = string
+  default     = "orvessa-image-build"
+  description = "Instance profile of the build instance, made by the images identity stack with the Session Manager actions only."
+}

@@ -26,7 +26,8 @@ Packer normally opens a temporary security group to `0.0.0.0/0` so it can reach 
 |---|---|
 | `ssh_interface = "session_manager"` | Packer tunnels SSH through Systems Manager; the instance needs outbound access only |
 | `temporary_security_group_source_cidrs` from `build_cidr`, which refuses `0.0.0.0/0` and `::/0` | The temporary group allows the VPC range at most |
-| Temporary instance profile limited to the Session Manager actions | The build instance can register with Systems Manager and nothing else |
+| One instance profile, `orvessa-image-build`, limited to the Session Manager actions, made by the [images identity stack](../infrastructure/aws/images-identity/main.tf) | The build instance can register with Systems Manager and nothing else, and the build needs no right to create roles: Packer's temporary profile would need it, and a role that can create roles and pass them to an instance can give that instance any right in the account |
+| The workflow builds as `lab-images-build` in shared-services, which only the `images` environment's role can take | It can start t3.small and t3.medium instances, stop and remove only instances tagged as Packer's, capture and share images, open Session Manager sessions, and pass the one build instance role; it can change nothing in IAM. Its Terraform test holds the sizes, the tag, the one role it can pass and that it changes nothing in IAM |
 | IMDSv2 required at build, and `imds_support = "v2.0"` on every image | Instances launched from the images default to token-protected metadata |
 | Windows: OpenSSH Server, built into Windows Server 2025, is enabled by user data with the build key from instance metadata | Session Manager port forwarding supports SSH only, so Windows uses SSH instead of WinRM |
 
@@ -55,7 +56,7 @@ The Windows 11 build is fully unattended: the [answer file](windows-11/answer/au
 
 ## Building
 
-AWS images build in the shared-services account. From the laptop, in PowerShell, signed in as the lab administrator with the AWS CLI and the Session Manager plugin installed, after the [cloud foundation](../infrastructure/README.md) is deployed:
+AWS images build in the shared-services account. From the laptop, in PowerShell, signed in as the lab administrator with the AWS CLI and the Session Manager plugin installed, after the [cloud foundation](../infrastructure/README.md) and the images identity stack (`python lab/infrastructure/deploy.py aws-images-identity`) are deployed:
 
 ```
 cd lab\images\aws
@@ -64,7 +65,7 @@ $role = (terraform -chdir=..\..\infrastructure\aws\organization output -json acc
 packer build -var "assume_role_arn=$role" .
 ```
 
-Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `aws-apply` environment; it reads the apply role, the shared-services access role and the organization ARN from the repository variables `AWS_APPLY_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`, which are set once the foundation is deployed.
+Add `-only="orvessa-aws.amazon-ebs.windows_server_2025"`, `rhel_10` or `ubuntu_2604` to build one image. The [images workflow](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/images.yml) runs the same build from GitHub Actions when started by hand, after approval in the `images` environment, one image at a time because a new account may run 5 vCPUs; it reads the images role, the build role in shared-services and the organization ARN from the repository variables `AWS_IMAGES_ROLE_ARN`, `IMAGE_ACCOUNT_ROLE_ARN` and `AWS_ORGANIZATION_ARN`.
 
 Windows 11 builds on the laptop. One command runs the preflight checks and then the build:
 

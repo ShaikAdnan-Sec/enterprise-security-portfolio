@@ -471,3 +471,53 @@ resource "aws_iam_role_policy" "zone_c_state" {
   role   = aws_iam_role.zone_c["build"].id
   policy = data.aws_iam_policy_document.zone_c_state.json
 }
+
+data "aws_iam_policy_document" "images_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_sub}:environment:${var.images_environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "images" {
+  name                 = "lab-github-images"
+  description          = "Builds the machine images in the shared-services account and can do nothing else"
+  assume_role_policy   = data.aws_iam_policy_document.images_trust.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "images_account" {
+  statement {
+    sid       = "BuildInTheSharedServicesAccount"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-images-build"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceOrgID"
+      values   = [data.aws_organizations_organization.current.id]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "images_account" {
+  name   = "images-account"
+  role   = aws_iam_role.images.id
+  policy = data.aws_iam_policy_document.images_account.json
+}
