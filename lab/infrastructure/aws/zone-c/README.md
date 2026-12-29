@@ -192,7 +192,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 ## Not proven yet
 
 - The switch-on's own check of the way in, from the runner's address that was refused a moment before. In run 6 it was refused by the firewall for the same missing `User-Agent` and, as it then only warned, the zone stayed on; it now fails the build, and the next switch-on proves it
-- The [support assistant](../../../applications/orvessapay/README.md#services) on EKS, added after run 6: its pod identity may ask Claude Sonnet 5 in Singapore and nothing else, which its Terraform test holds; the next switch-on deploys it and checks it there
+- The [support assistant](../../../applications/orvessapay/README.md#services) on EKS, added after run 6: its pod identity may ask Claude Sonnet 5 in Singapore and nothing else, which its Terraform test holds; the next switch-on deploys it and checks it there. The production account first needs the model's Marketplace agreement and a quota above 0, as the [OrvessaPay README](../../../applications/orvessapay/README.md#running-it) describes
 - The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
 - The switch-off going on after a question AWS does not answer, which is tested offline only
 - The switch-off after five hours, which has not been needed yet
