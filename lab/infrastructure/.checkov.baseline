@@ -47,6 +47,20 @@
             ]
         },
         {
+            "file": "/aws/modules/orvessapay/releases.tf",
+            "findings": [
+                {
+                    "resource": "module.platform.aws_s3_bucket.releases",
+                    "check_ids": [
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/aws/modules/orvessapay/running.tf",
             "findings": [
                 {

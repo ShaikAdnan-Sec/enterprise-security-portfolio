@@ -94,6 +94,15 @@ jobs:
           terraform_wrapper: false
       - name: The tool for the way in with an AWS sign-in is here
         run: session-manager-plugin --version
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Compile the Android app before anything is charged
+        working-directory: lab/applications/orvessapay/android
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
+        run: ./gradlew --no-daemon --console=plain -q assembleRelease
       - name: Wait for a switch-off that is under way
         run: python lab/infrastructure/aws/zone-c/switch.py wait on
       - name: The images are public, pinned and were built by this repository
@@ -143,7 +152,21 @@ jobs:
           python lab/infrastructure/aws/zone-c/switch.py settings --images "$RUNNER_TEMP/images.json" --out "$RUNNER_TEMP/settings.json"
           python lab/infrastructure/aws/zone-c/switch.py cluster-access --out "$KUBECONFIG"
           python lab/applications/orvessapay/kubernetes/deploy.py --settings "$RUNNER_TEMP/settings.json" up --variants "$RUNNER_TEMP/selection.json"
+          python lab/applications/orvessapay/kubernetes/deploy.py release-settings --variants "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/gradle/gradle.properties"
           rm -f "$RUNNER_TEMP/selection.json"
+      - name: Build the Android app this zone ships, sign it and put it in the release bucket
+        working-directory: lab/applications/orvessapay/android
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/gradle
+        run: |
+          umask 077
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          keytool -genkeypair -alias orvessapay -keyalg EC -groupname secp256r1 -dname "CN=OrvessaPay" -validity 3650 \
+            -storetype PKCS12 -keystore "$RUNNER_TEMP/release.keystore" -storepass "$password" -noprompt 2> /dev/null
+          ORVESSA_SIGNING_PASSWORD="$password" ./gradlew --no-daemon --console=plain -q assembleRelease -Porvessa.signingStore="$RUNNER_TEMP/release.keystore"
+          rm -f "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/release.keystore"
+          python ../../../infrastructure/aws/zone-c/switch.py release app/build/outputs/apk/release/app-release.apk
       - name: Load the synthetic population
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig
@@ -182,7 +205,7 @@ jobs:
           fi
       - name: Remove the private files
         if: always()
-        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json
+        run: rm -f "$RUNNER_TEMP/selection.json" "$RUNNER_TEMP/settings.json" "$RUNNER_TEMP/monitoring.json" "$RUNNER_TEMP/kubeconfig" "$RUNNER_TEMP"/*.tfvars.json "$RUNNER_TEMP/gradle/gradle.properties" "$RUNNER_TEMP/release.keystore"
       - name: An address outside the allowlist is refused
         run: python -m pytest -q --tb=line -p no:cacheprovider lab/infrastructure/aws/zone-c/live/check_closed.py
       - name: The same address gets in with an AWS sign-in

@@ -41,7 +41,7 @@ flowchart LR
 
 | Part | Holds | While off |
 |---|---|---|
-| Kept: [network](../modules/orvessapay/network.tf), [storage](../modules/orvessapay/storage.tf), [log archive](../modules/log-archive/main.tf), [identities](../modules/orvessapay/identity.tf), [certificate](../modules/orvessapay/certificate.tf) | Network and security groups, KYC buckets, the CloudTrail trail, roles, the lab certificate authority, and in the security account the log archive, its queues and the monitoring network | Kept; free or a few cents |
+| Kept: [network](../modules/orvessapay/network.tf), [storage](../modules/orvessapay/storage.tf), [releases](../modules/orvessapay/releases.tf), [log archive](../modules/log-archive/main.tf), [identities](../modules/orvessapay/identity.tf), [certificate](../modules/orvessapay/certificate.tf) | Network and security groups, KYC buckets, the release bucket of the Android app, the CloudTrail trail, roles, the lab certificate authority, and in the security account the log archive, its queues and the monitoring network | Kept; free or a few cents |
 | Hourly: [the platform](../modules/orvessapay/running.tf) and [the monitoring server](running.tf) | EKS cluster and two t3.large nodes, PostgreSQL, load balancer with the [firewall](#firewall) in front of it, t4g.nano gateway instance, and the [Elastic Security](../../../monitoring/README.md) server in the security account | Deleted |
 
 The platform is a [module](../modules/orvessapay/main.tf) that knows nothing about production: [main.tf](main.tf) gives it the account, the network, the sizes and the addresses that may reach it, so another environment is the same code with other settings. The log archive is a second module, because it lives in the security account.
@@ -68,7 +68,8 @@ It works as [Zone D](../../azure/zone-d/README.md#switching-on-and-off) does. **
 | Approval | The environment has a reviewer, the session limit is set, the build and switch-off environments accept `main` only, a draw is sealed and the accounts are configured |
 | Images | All fourteen are public, resolved to a digest, and carry an attestation from the OrvessaPay workflow on `main` |
 | Build | `switch.py apply` first records new names for what exists, if any changed, then builds the kept, free part, and starts the part charged by the hour only once that stands. Terraform's output is shown with addresses and account numbers replaced |
-| Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build on the build machine and stores them in the cluster, creates the databases, and starts the services |
+| Start | [deploy.py](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/lab/applications/orvessapay/kubernetes/deploy.py) applies what the [sealed draw](../../../seeding/README.md) decides without showing it, generates the secrets of this build on the build machine and stores them in the cluster, creates the databases, and starts the services. It then writes the Gradle settings of the [Android app](../../../applications/orvessapay/android/README.md) the zone ships to a private file, again as the draw decides, after which the selection is deleted |
+| Release | The app, compiled before anything charged was built, is built again with those settings, signed with a key made for the run and put in the release bucket, which then has to hold an object with the same SHA-256. The bucket stands in for the store customers install from: closed to the public, encrypted and versioned. Like the KYC buckets it has no access log, replication, event notifications or customer-managed key, which the scanner baseline accepts on it by name |
 | Load and test | The synthetic population is loaded, then the platform's own tests run inside the cluster. One of them follows a single merchant payment from the request through both ledger entries to a reconciliation of every wallet |
 | Live tests | [check_open.py](live/check_open.py) while the build machine is let in. They also send the first requests through the load balancer, which writes an access log only once it has served some |
 | Monitoring | Every node ships its container logs to Elastic Security, and the build waits until CloudTrail, flow, load balancer, firewall, cluster and container logs about something that happened since this build began have all arrived |
@@ -116,11 +117,11 @@ List prices for Malaysia (ap-southeast-5) from the AWS price list on 2026-12-21,
 
 The support assistant's questions to Claude Sonnet 5 on Amazon Bedrock in Singapore are charged per token, at US$2.20 per million tokens read and US$11 per million written in the price list of 2026-12-22. Nothing is charged for it while nobody asks; the live tests measure what a question costs.
 
-Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works above its baseline for long is charged up to US$0.05 per processor hour more, a few cents for a start and a load.
+Building the Android app at a switch-on takes about a minute after the platform starts, because it was compiled before anything charged was built, so it adds about US$0.01. Cluster, audit and database logs add about US$0.55 a gigabyte. A node that works above its baseline for long is charged up to US$0.05 per processor hour more, a few cents for a start and a load.
 
 | While off | Per month |
 |---|---|
-| Buckets for documents, exports and logs, well under 5 GB | under 0.15 |
+| Buckets for documents, exports, logs and the app's releases, well under 5 GB | under 0.15 |
 | Stored cluster and database logs | under 0.10 |
 | CloudTrail (the first trail is free), network, roles, imported certificate | 0.00 |
 | **Total** | **under 1** |
@@ -192,6 +193,7 @@ Run 1 failed on two things a local cluster does not show. EKS replaced its contr
 ## Not proven yet
 
 - The switch-on's own check of the way in, from the runner's address that was refused a moment before. In run 6 it was refused by the firewall for the same missing `User-Agent` and, as it then only warned, the zone stayed on; it now fails the build, and the next switch-on proves it
+- The release of the [Android app](../../../applications/orvessapay/android/README.md#zone-c), added after run 6: its Terraform test, the switch script's check of what the bucket holds and the workflow's order are tested offline; the next switch-on builds and puts the app there
 - The [support assistant](../../../applications/orvessapay/README.md#services) on EKS, added after run 6: its pod identity may ask Claude Sonnet 5 in Singapore and nothing else, which its Terraform test holds; the next switch-on deploys it and checks it there. The production account first needs the model's Marketplace agreement and a quota above 0, as the [OrvessaPay README](../../../applications/orvessapay/README.md#running-it) describes
 - The guardrail for the lab's roles, applied on 2026-12-22, refusing a change: nothing has tried one
 - The switch-off going on after a question AWS does not answer, which is tested offline only

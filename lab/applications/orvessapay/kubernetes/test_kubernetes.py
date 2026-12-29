@@ -1,6 +1,8 @@
+import base64
 import copy
 import importlib.util
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -286,3 +288,21 @@ def test_a_failed_job_says_what_went_wrong_and_nothing_about_the_draw(monkeypatc
     shown = capsys.readouterr().out
     assert "keycloak-1: 3 x Unhealthy" in shown and "dial tcp: refused" in shown and "502" in shown
     assert "merchant-api-1" not in shown and "opk_live" not in shown and "quiet" not in shown
+
+
+@pytest.mark.parametrize("drawn", [True, False])
+def test_the_app_a_zone_ships_carries_the_operators_key_only_when_the_draw_says_so(monkeypatch, tmp_path, drawn):
+    asked = []
+    monkeypatch.setattr(deploy, "kubectl", lambda *arguments, **kwargs: asked.append(arguments) or base64.b64encode(b"lookup-key").decode())
+    settings = tmp_path / "gradle.properties"
+    deploy.main(["release-settings", "--variants", str(write_variants(tmp_path, ["SC-65"] if drawn else ["SC-71"])), "--out", str(settings)])
+    assert settings.read_text(encoding="utf-8") == ("orvessa.lookupKey=lookup-key\n" if drawn else "orvessa.lookupKey=\n")
+    assert bool(asked) is drawn
+    if os.name == "posix":
+        assert settings.stat().st_mode & 0o777 == 0o600
+
+
+def write_variants(folder, enabled):
+    path = folder / "selection.json"
+    path.write_text(json.dumps({"enabled": enabled}), encoding="utf-8")
+    return path

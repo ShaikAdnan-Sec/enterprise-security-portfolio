@@ -1,5 +1,7 @@
 import argparse
+import base64
 import datetime
+import hashlib
 import ipaddress
 import json
 import os
@@ -272,6 +274,21 @@ def outputs():
     return {name: item["value"] for name, item in json.loads(result.stdout).items()}
 
 
+RELEASED_APP = "android/orvessapay.apk"
+
+
+def release(apk):
+    bucket = outputs()["releases"]
+    production = assume(os.environ[f"TF_VAR_{ACCOUNT}_account_id"], "build")
+    digest = hashlib.sha256(Path(apk).read_bytes()).digest()
+    aws(["s3api", "put-object", "--bucket", bucket, "--key", RELEASED_APP, "--body", str(apk), "--checksum-algorithm", "SHA256",
+         "--content-type", "application/vnd.android.package-archive"], env=production)
+    held = aws(["s3api", "head-object", "--bucket", bucket, "--key", RELEASED_APP, "--checksum-mode", "ENABLED"], env=production)
+    if held.get("ChecksumSHA256") != base64.b64encode(digest).decode():
+        raise SwitchError("The release bucket does not hold the app that was built")
+    print(f"The app this zone ships is in its release bucket, version {held.get('VersionId', '-')}, SHA-256 {digest.hex()}")
+
+
 def download(url):
     try:
         with urllib.request.urlopen(url, timeout=60) as response:
@@ -506,6 +523,8 @@ def main(argv=None):
     closing = sub.add_parser("lock-down", help="Take the build machine's access away")
     closing.add_argument("--variables", required=True)
     sub.add_parser("save-state", help="Save the state Terraform could not save, with fresh credentials")
+    shipping_app = sub.add_parser("release", help="Put the Android app this zone ships in its release bucket and check what the bucket holds")
+    shipping_app.add_argument("apk")
     describe = sub.add_parser("settings", help="Write what the cluster deployment needs to know, secrets included, to a private file")
     describe.add_argument("--images", required=True)
     describe.add_argument("--out", required=True)
@@ -529,6 +548,8 @@ def main(argv=None):
             lock_down(args.variables)
         elif args.command == "save-state":
             save_state()
+        elif args.command == "release":
+            release(args.apk)
         elif args.command == "settings":
             settings(args.out, args.images)
         elif args.command == "monitoring":

@@ -94,3 +94,8 @@ output "firewall_log" {
   value       = var.firewall ? local.firewall_log : null
 }
 
+
+output "releases" {
+  description = "Bucket that holds the Android app this environment ships."
+  value       = aws_s3_bucket.releases.id
+}

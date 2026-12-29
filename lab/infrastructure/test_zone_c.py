@@ -1,4 +1,6 @@
+import base64
 import datetime
+import hashlib
 import importlib.util
 import json
 import re
@@ -670,3 +672,41 @@ def test_the_assistants_live_tests_ask_only_the_model_in_staging_from_an_environ
     job = live["jobs"]["live"]
     assert list(live["on"]) == ["workflow_dispatch"] and job["environment"] == "assistant-live" and job["if"] == "github.ref == 'refs/heads/main'"
     assert "role/lab-zone-c-staging-assistant" in json.dumps(job["steps"]) and 'ASSISTANT_BUDGET_USD: "0.50"' in text_of(REPOSITORY / "lab" / "applications" / "orvessapay" / "tests" / "model-live.yaml")
+
+
+@pytest.mark.parametrize("held_right", [True, False])
+def test_the_released_app_is_checked_against_what_the_bucket_holds(monkeypatch, tmp_path, held_right):
+    apk = tmp_path / "app-release.apk"
+    apk.write_bytes(b"signed app")
+    calls = []
+
+    def aws(arguments, env=None, region=None):
+        calls.append(arguments)
+        if arguments[1] == "head-object":
+            digest = hashlib.sha256(b"signed app" if held_right else b"other").digest()
+            return {"ChecksumSHA256": base64.b64encode(digest).decode(), "VersionId": "v1"}
+        return {}
+
+    monkeypatch.setenv("TF_VAR_production_account_id", "111111111111")
+    monkeypatch.setattr(switch, "outputs", lambda: {"releases": "orvessapay-app-releases-x"})
+    monkeypatch.setattr(switch, "assume", lambda account, role: {"ROLE": role})
+    monkeypatch.setattr(switch, "aws", aws)
+    assert switch.main(["release", str(apk)]) == (0 if held_right else 1)
+    put = calls[0]
+    assert put[:2] == ["s3api", "put-object"] and put[put.index("--bucket") + 1] == "orvessapay-app-releases-x"
+    assert put[put.index("--key") + 1] == switch.RELEASED_APP and put[put.index("--checksum-algorithm") + 1] == "SHA256"
+
+
+def test_the_switch_on_ships_the_app_the_draw_decides_without_saying_which():
+    names = [step.get("name") for step in steps()]
+    compiling = names.index("Compile the Android app before anything is charged")
+    starting = steps()[names.index("Start OrvessaPay on the cluster")]["run"].splitlines()
+    shipping = steps()[names.index("Build the Android app this zone ships, sign it and put it in the release bucket")]
+    assert compiling < names.index("Build Zone C") < names.index("Start OrvessaPay on the cluster") < names.index("Build the Android app this zone ships, sign it and put it in the release bucket")
+    settings = next(i for i, line in enumerate(starting) if "release-settings" in line)
+    assert next(i for i, line in enumerate(starting) if " up --variants" in line) < settings < next(i for i, line in enumerate(starting) if line.strip().startswith("rm -f") and "selection.json" in line)
+    assert "-Porvessa.lookupKey" not in shipping["run"] and "switch.py release" in shipping["run"]
+    assert shipping["run"].index("rm -f \"$RUNNER_TEMP/gradle/gradle.properties\"") < shipping["run"].index("switch.py release")
+    cleaning = steps()[names.index("Remove the private files")]
+    assert cleaning["if"] == "always()" and "gradle.properties" in cleaning["run"] and "release.keystore" in cleaning["run"]
+    assert names.index("Build the Android app this zone ships, sign it and put it in the release bucket") < names.index("Remove the private files")

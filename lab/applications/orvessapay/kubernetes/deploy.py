@@ -2,6 +2,7 @@ import argparse
 import base64
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -121,6 +122,22 @@ def merchant_identity(variants):
 
 def help_index(variants):
     return named("ConfigMap", "support-index", data={"INDEX_CLOSED_TICKETS": "true" if "SC-71" in variants else "false"})
+
+
+def app_release(variants):
+    key = ""
+    if "SC-65" in variants:
+        encoded = kubectl("get", "secret", "telco-sim", "--namespace", NAMESPACE, "--output", "jsonpath={.data.TELCO_LOOKUP_KEY}",
+                          what="Reading the key of the operator's lookup")
+        key = base64.b64decode(encoded.strip()).decode("utf-8")
+    return f"orvessa.lookupKey={key}\n"
+
+
+def write_private(path, text):
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as handle:
+        handle.write(text)
 
 
 def apply_variants(variants):
@@ -334,6 +351,9 @@ def main(argv=None):
     start.add_argument("--variants", help="JSON file with the selection of the sealed draw; without it no variant is applied")
     start.add_argument("--scale", choices=["small", "standard"], default="small")
     sub.add_parser("load", help="Load the synthetic population once")
+    shipped = sub.add_parser("release-settings", help="Write the Gradle settings of the Android app this zone ships, as the sealed draw decides, to a private file")
+    shipped.add_argument("--variants", required=True)
+    shipped.add_argument("--out", required=True)
     shipping = sub.add_parser("monitor", help="Send the container logs of every node to Elastic Security")
     shipping.add_argument("--target", required=True, help="JSON file with the private address, authority and shipper password")
     testing = sub.add_parser("test", help="Run a test suite inside the cluster")
@@ -350,6 +370,9 @@ def main(argv=None):
                 monitor(json.loads(Path(args.target).read_text(encoding="utf-8")))
             elif args.command == "load":
                 load(images)
+            elif args.command == "release-settings":
+                write_private(args.out, app_release(json.loads(Path(args.variants).read_text(encoding="utf-8"))["enabled"]))
+                print("Settings for the app this zone ships written")
             else:
                 walls()
                 test(args.suite, images)

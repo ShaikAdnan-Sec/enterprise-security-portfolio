@@ -54,3 +54,8 @@ output "monitoring" {
     shipper_password = random_password.siem["shipper"].result
   }
 }
+
+output "releases" {
+  description = "Bucket that holds the Android app production ships."
+  value       = module.platform.releases
+}
