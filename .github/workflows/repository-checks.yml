@@ -45,7 +45,7 @@ jobs:
       - name: The forest playbook parses
         run: |
           pip install -r lab/directory/ansible/requirements.txt
-          ansible-galaxy collection install -r lab/directory/ansible/requirements.yml
+          ansible-galaxy collection install --no-deps -r lab/directory/ansible/requirements.yml
           ansible-playbook --syntax-check -i localhost, lab/directory/ansible/forest.yml
       - name: PSScriptAnalyzer
         shell: pwsh

@@ -1,9 +1,13 @@
 collections:
-  - name: microsoft.ad
+  - name: https://github.com/ansible-collections/microsoft.ad.git
+    type: git
     version: 1.12.1
-  - name: ansible.windows
+  - name: https://github.com/ansible-collections/ansible.windows.git
+    type: git
     version: 3.10.0
-  - name: community.aws
+  - name: https://github.com/ansible-collections/community.aws.git
+    type: git
     version: 12.1.0
-  - name: amazon.aws
+  - name: https://github.com/ansible-collections/amazon.aws.git
+    type: git
     version: 12.2.0
