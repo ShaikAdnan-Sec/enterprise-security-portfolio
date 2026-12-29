@@ -186,3 +186,17 @@ run "monitoring_is_reached_by_analysts_and_worker_nodes_only" {
     error_message = "Passwords are read from the parameter store, never put in the start-up instructions."
   }
 }
+
+run "the_monitoring_server_starts_from_an_ubuntu_image_a_week_old_at_least" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for day in range(0, 7) : !anytrue([for image in one(data.aws_ami.ubuntu.filter).values : strcontains(image, "-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-${24 * day}h"))}")])])
+    error_message = "The monitoring server must not start from an Ubuntu image published in the last seven days."
+  }
+
+  assert {
+    condition     = contains(one(data.aws_ami.ubuntu.filter).values, "ubuntu/images/hvm-ssd-gp3/ubuntu-*-26.04-amd64-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-168h"))}*") && length(one(data.aws_ami.ubuntu.filter).values) == 57
+    error_message = "The monitoring server takes the newest Ubuntu image from seven days to nine weeks old."
+  }
+}

@@ -339,3 +339,17 @@ run "the_release_bucket_is_private_and_only_the_build_role_changes_it" {
     error_message = "Every release must be kept as a version and encrypted."
   }
 }
+
+run "the_gateway_starts_from_an_ubuntu_image_a_week_old_at_least" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for day in range(0, 7) : !anytrue([for image in one(data.aws_ami.ubuntu.filter).values : strcontains(image, "-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-${24 * day}h"))}")])])
+    error_message = "The gateway instance must not start from an Ubuntu image published in the last seven days."
+  }
+
+  assert {
+    condition     = contains(one(data.aws_ami.ubuntu.filter).values, "ubuntu/images/hvm-ssd-gp3/ubuntu-*-26.04-arm64-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-168h"))}*") && length(one(data.aws_ami.ubuntu.filter).values) == 57
+    error_message = "The gateway instance takes the newest Ubuntu image from seven days to nine weeks old."
+  }
+}
