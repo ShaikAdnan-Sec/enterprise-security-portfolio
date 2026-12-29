@@ -30,6 +30,8 @@ def default_sim(number):
 def create_app(api_key=None, lookup_key=None):
     key = api_key if api_key is not None else os.environ["TELCO_API_KEY"]
     lookup = lookup_key if lookup_key is not None else os.environ["TELCO_LOOKUP_KEY"]
+    if not key or not lookup:
+        raise RuntimeError("the network simulator needs both of its keys")
     lock = threading.Lock()
     active = {}
     inboxes = {}

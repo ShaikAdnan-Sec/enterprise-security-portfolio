@@ -7,11 +7,41 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.math.BigDecimal
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 enum class Screen { SignIn, Code, Home, Send, Support }
 
 data class ChatLine(val fromCustomer: Boolean, val text: String)
+
+private val AMOUNT = Regex("^[0-9]{1,9}([.,][0-9]{1,2})?$")
+
+fun parseAmount(text: String): String? {
+    val cleaned = text.trim()
+    if (!AMOUNT.matches(cleaned)) return null
+    val value = BigDecimal(cleaned.replace(',', '.'))
+    return if (value > BigDecimal.ZERO) value.setScale(2).toPlainString() else null
+}
+
+class TransferDraft(private val newKey: () -> String = { UUID.randomUUID().toString() }) {
+    private var details: Triple<String, String, String>? = null
+    private var key: String? = null
+
+    fun keyFor(phone: String, amount: String, note: String): String {
+        val now = Triple(phone, amount, note)
+        if (now != details || key == null) {
+            details = now
+            key = newKey()
+        }
+        return key!!
+    }
+
+    fun done() {
+        details = null
+        key = null
+    }
+}
 
 class AppModel(private val api: Api, private val numbers: NumberCheck) : ViewModel() {
     var screen by mutableStateOf(if (api.signedIn) Screen.Home else Screen.SignIn)
@@ -33,6 +63,7 @@ class AppModel(private val api: Api, private val numbers: NumberCheck) : ViewMod
         private set
     val chat = mutableStateListOf<ChatLine>()
     private var challengeId: String? = null
+    private val draft = TransferDraft()
     private var conversationId: String? = null
 
     init {
@@ -63,14 +94,16 @@ class AppModel(private val api: Api, private val numbers: NumberCheck) : ViewMod
     }
 
     fun findRecipient(phone: String) = act {
+        draft.done()
         recipient = numbers.check(phone.trim())
     }
 
     fun send(amount: String, note: String) = act {
         val to = recipient ?: throw ApiError(400, "Choose who to send to")
-        val value = amount.trim().toBigDecimalOrNull()
-        if (value == null || value <= BigDecimal.ZERO || value.scale() > 2) throw ApiError(422, "Enter an amount such as 10.50")
-        sent = api.transfer(to.phone, value.toPlainString(), note.trim())
+        val value = parseAmount(amount) ?: throw ApiError(422, "Enter an amount such as 10.50")
+        val text = note.trim()
+        sent = api.transfer(to.phone, value, text, draft.keyFor(to.phone, value, text))
+        draft.done()
         load()
     }
 
@@ -110,6 +143,10 @@ class AppModel(private val api: Api, private val numbers: NumberCheck) : ViewMod
             } catch (failure: ApiError) {
                 error = failure.message
                 if (failure.status == 401 && !api.signedIn) screen = Screen.SignIn
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                error = "Something went wrong. Please try again."
             } finally {
                 busy = false
             }

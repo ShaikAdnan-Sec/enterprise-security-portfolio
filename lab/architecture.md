@@ -111,7 +111,7 @@ graph LR
 | SWS01 — Windows 11, unmanaged and behind on updates | Laptop | 4 GB | Sendera scenarios |
 | Kali Linux | Laptop | 4 GB | Offensive phases |
 | Analyst VM (SIFT and REMnux tools) | Laptop | 4 GB | Forensics and malware analysis |
-| Android emulator | Laptop | 3 GB | Mobile security phase |
+| Android emulator | Laptop | 3 GB | Mobile security phase, with Kali; the [app's own emulator tests](applications/orvessapay/android/README.md#tests) run on GitHub's runners, because the laptop cannot run an emulator beside the platform |
 
 ## 4. Laptop run profiles
 

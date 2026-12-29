@@ -2,7 +2,6 @@ import ipaddress
 import os
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 
@@ -71,13 +70,12 @@ def money(value):
     return f"{Decimal(value):.2f}"
 
 
-def masked_name(full_name):
-    words = full_name.replace(" binti ", " ").replace(" bin ", " ").split()
-    return words[0] if len(words) == 1 else f"{words[0]} {words[-1][0]}."
-
-
-def recently(moment, days=7):
-    return moment is not None and datetime.fromisoformat(moment) > datetime.now(timezone.utc) - timedelta(days=days)
+def display_name(given, family, full):
+    given = (given or "").strip() or " ".join((full or "").split()[:1])
+    family = (family or "").strip()
+    if not given:
+        return "OrvessaPay customer"
+    return f"{given} {family[0]}." if family else given
 
 
 def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants=None, notifications=None, tokens=None, operator=None):
@@ -169,14 +167,20 @@ def create_app(pool=None, verifier=None, ledger=None, promotions=None, merchants
 
     @app.get("/v1/recipients")
     def recipient(phone: str = Query(pattern=r"^\+[0-9]{8,15}$"), customer=Depends(current_customer)):
-        found = customer_by("phone", phone)
-        if found is None or found["status"] != "Active" or found["customer_id"] == customer["customer_id"]:
+        with state["pool"].connection() as conn:
+            row = conn.execute("SELECT customer_id, given_name, family_name, full_name, currency, status FROM customers WHERE phone = %s",
+                               (phone,)).fetchone()
+        if row is None or row[5] != "Active" or row[0] == customer["customer_id"]:
             raise HTTPException(status_code=404, detail="no OrvessaPay account for that number")
-        line = state["operator"].get(f"/v1/lookup/{phone}")
-        if line.status_code != 200:
-            raise HTTPException(status_code=503, detail="operator lookup unavailable")
-        return {"phone": phone, "name": masked_name(found["full_name"]),
-                "sim_changed_recently": recently(line.json()["sim_changed_at"])}
+        if row[4] != customer["currency"]:
+            raise HTTPException(status_code=422, detail="cross-border transfers are not supported")
+        try:
+            line = state["operator"].get(f"/v1/lookup/{phone}")
+            mobile = line.json().get("line_type") == "mobile" if line.status_code == 200 else None
+        except HTTPException:
+            mobile = None
+        logs.event("recipient_looked_up", customer_id=customer["customer_id"], recipient_id=row[0], mobile_line=mobile)
+        return {"phone": phone, "name": display_name(row[1], row[2], row[3]), "mobile": mobile}
 
     @app.post("/v1/transfers", status_code=201)
     def transfer(body: Transfer, request: Request, customer=Depends(current_customer), x_device_id: str = Header(default="unknown")):

@@ -12,14 +12,15 @@ def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True, text=True).stdout
 
 
-def gateway_hosts():
-    hosts = []
+def gateway_requests():
+    found = []
     for line in Path(os.environ["GATEWAY_LOG"]).read_text(encoding="utf-8").splitlines():
         start = line.find("{")
         if start >= 0:
             entry = json.loads(line[start:])
-            hosts.append(entry.get("request", {}).get("host", ""))
-    return hosts
+            if "request" in entry:
+                found.append((entry["request"].get("host", "").split(":")[0], entry["request"].get("uri", ""), entry.get("status")))
+    return found
 
 
 def test_the_session_tokens_lie_in_the_apps_preferences_file_as_plain_text():
@@ -36,5 +37,12 @@ def test_a_proxy_whose_authority_the_device_trusts_read_the_signed_in_requests()
 
 
 def test_the_app_asks_the_operators_lookup_itself_only_when_it_carries_the_key():
-    asked = any(host.split(":")[0] == "lookup.orvessa-mobile.example" for host in gateway_hosts())
-    assert asked is (os.environ["LOOKUP"] == "device")
+    asked = [status for host, uri, status in gateway_requests() if host == "lookup.orvessa-mobile.example" and uri.startswith("/v1/lookup/")]
+    if os.environ["LOOKUP"] == "device":
+        assert asked and set(asked) == {200}
+    else:
+        assert asked == []
+
+
+def test_the_operators_key_is_not_written_to_the_gateways_log():
+    assert "X-Api-Key" not in Path(os.environ["GATEWAY_LOG"]).read_text(encoding="utf-8")

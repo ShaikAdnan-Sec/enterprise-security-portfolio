@@ -1,9 +1,6 @@
 package com.orvessa.pay
 
 import java.io.IOException
-import java.time.Duration
-import java.time.Instant
-import java.time.OffsetDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -11,21 +8,19 @@ import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-@Serializable data class Line(@SerialName("sim_changed_at") val simChangedAt: String? = null)
+@Serializable data class Line(@SerialName("line_type") val lineType: String? = null)
 
 class NumberCheck(
     private val api: Api,
     private val http: OkHttpClient,
     private val lookupUrl: String = BuildConfig.LOOKUP_URL,
     private val lookupKey: String = BuildConfig.LOOKUP_KEY,
-    private val now: () -> Instant = Instant::now,
 ) {
     suspend fun check(phone: String): Recipient {
         val recipient = api.recipient(phone)
         if (lookupKey.isEmpty()) return recipient
-        val line = lookUp(phone) ?: return recipient
-        val moved = line.simChangedAt?.let { OffsetDateTime.parse(it).toInstant() }
-        return recipient.copy(simChangedRecently = moved != null && Duration.between(moved, now()) < Duration.ofDays(7))
+        val own = lookUp(phone)?.lineType?.let { it == "mobile" } ?: return recipient
+        return recipient.copy(mobile = own && recipient.mobile != false)
     }
 
     private suspend fun lookUp(phone: String): Line? = withContext(Dispatchers.IO) {
@@ -35,7 +30,7 @@ class NumberCheck(
             .build()
         try {
             http.newCall(request).execute().use {
-                if (it.isSuccessful) json.decodeFromString(Line.serializer(), it.body.string()) else null
+                if (it.isSuccessful) runCatching { json.decodeFromString(Line.serializer(), it.body.string()) }.getOrNull() else null
             }
         } catch (error: IOException) {
             null

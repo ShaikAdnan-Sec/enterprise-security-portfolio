@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app import create_app, default_sim
@@ -45,3 +46,9 @@ def test_the_lookup_key_and_the_messaging_key_open_only_their_own_api():
     assert client.get(f"/v1/lookup/{NUMBER}", headers={"X-Api-Key": "k"}).status_code == 401
     assert send(client, key="l").status_code == 401
     assert client.get("/v1/lookup/12345", headers={"X-Api-Key": "l"}).status_code == 422
+
+
+@pytest.mark.parametrize("keys", [("", "l"), ("k", "")])
+def test_the_simulator_refuses_to_start_without_both_keys(keys):
+    with pytest.raises(RuntimeError):
+        create_app(api_key=keys[0], lookup_key=keys[1])

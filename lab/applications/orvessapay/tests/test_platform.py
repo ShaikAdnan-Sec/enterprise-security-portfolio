@@ -54,6 +54,17 @@ def test_transfer_moves_money_between_customers(pool):
     assert Decimal(recipient.balance()) == before + Decimal("12.30")
 
 
+def test_a_recipient_is_shown_by_name_and_initial_after_the_operator_confirms_the_line(pool):
+    sender, recipient = pool(), pool()
+    profile = recipient.me()
+    found = sender.get("/v1/recipients", params={"phone": recipient.customer.username})
+    assert found.status_code == 200, found.text
+    assert found.json()["mobile"] is True
+    shown = found.json()["name"]
+    assert shown.split()[0] in profile["full_name"].split() and len(shown) <= len(profile["full_name"])
+    assert sender.get("/v1/recipients", params={"phone": sender.customer.username}).status_code == 404
+
+
 def test_cashback_is_credited_once_per_month(pool):
     for _ in range(30):
         session = pool()

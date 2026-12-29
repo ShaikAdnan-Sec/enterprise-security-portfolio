@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -50,9 +48,7 @@ def stack(pool):
         ("GET", "/internal/payment-requests/"): httpx.Response(404, json={"error": "NOT_FOUND"}),
     })
     notifications = Recorder()
-    operator = Recorder({("GET", "/v1/lookup/+60011110002"): httpx.Response(200, json={"number": "+60011110002", "sim_changed_at": None}),
-                         ("GET", "/v1/lookup/+6500000003"): lambda request: httpx.Response(200, json={
-                             "number": "+6500000003", "sim_changed_at": datetime.now(timezone.utc).isoformat()})})
+    operator = Recorder({("GET", "/v1/lookup/"): httpx.Response(200, json={"line_type": "mobile", "sim_changed_at": None})})
     app = create_app(pool=pool, verifier=TokenVerifier(None, ISSUER, "orvessapay-api", jwks_client=FakeJwks()),
                      ledger=upstream("ledger", ledger.handle), promotions=upstream("promotions", promotions.handle),
                      merchants=upstream("merchant-api", merchants.handle), notifications=upstream("notifications", notifications.handle),
@@ -223,19 +219,34 @@ def test_the_assistants_key_reads_tickets_and_nothing_else(stack):
     assert client.get("/internal/customers/C0000001", headers=assistant).status_code == 403
     assert client.post(f"/internal/tickets/{ticket_id}/replies", json={"body": "x", "author": "bot"}, headers=assistant).status_code == 403
 
-
-def test_a_recipient_is_shown_by_first_name_and_initial_with_the_operators_sim_check(stack):
+def test_a_recipient_is_shown_by_given_name_and_family_initial_after_the_operator_confirms_a_mobile_line(stack, pool, caplog):
     client, *_ = stack
+    with pool.connection() as conn:
+        conn.execute("UPDATE customers SET given_name = 'Wei Ming', family_name = 'Tan' WHERE customer_id = 'C0000002'")
+    caplog.set_level("INFO")
     ben = client.get("/v1/recipients", params={"phone": "+60011110002"}, headers=auth("C0000001"))
-    assert ben.json() == {"phone": "+60011110002", "name": "Benjamin T.", "sim_changed_recently": False}
-    siti = client.get("/v1/recipients", params={"phone": "+6500000003"}, headers=auth("C0000001")).json()
-    assert siti["sim_changed_recently"] is True
-    assert ("GET", "/v1/lookup/+6500000003", None) in client.operator.calls
+    assert ben.json() == {"phone": "+60011110002", "name": "Wei Ming T.", "mobile": True}
+    assert ("GET", "/v1/lookup/+60011110002", None) in client.operator.calls
+    looked_up = [r for r in caplog.records if r.getMessage() == "recipient_looked_up"]
+    assert looked_up and looked_up[-1].fields == {"customer_id": "C0000001", "recipient_id": "C0000002", "mobile_line": True}
 
 
-def test_a_recipient_lookup_needs_another_customers_number(stack):
+def test_without_stored_names_the_first_word_of_the_full_name_is_shown(stack):
+    client, *_ = stack
+    assert client.get("/v1/recipients", params={"phone": "+60011110001"}, headers=auth("C0000002")).json()["name"] == "Aisyah"
+
+
+def test_a_recipient_is_still_shown_when_the_operator_cannot_answer(stack):
+    client, *_ = stack
+    client.operator.responses = {("GET", "/v1/lookup/"): httpx.Response(503, json={})}
+    found = client.get("/v1/recipients", params={"phone": "+60011110001"}, headers=auth("C0000002"))
+    assert found.status_code == 200 and found.json()["mobile"] is None
+
+
+def test_a_recipient_lookup_needs_another_customers_number_in_the_same_currency(stack):
     client, *_ = stack
     assert client.get("/v1/recipients", params={"phone": "+60011110001"}, headers=auth("C0000001")).status_code == 404
     assert client.get("/v1/recipients", params={"phone": "+60099999999"}, headers=auth("C0000001")).status_code == 404
+    assert client.get("/v1/recipients", params={"phone": "+6500000003"}, headers=auth("C0000001")).status_code == 422
     assert client.get("/v1/recipients", params={"phone": "0123"}, headers=auth("C0000001")).status_code == 422
     assert client.get("/v1/recipients", params={"phone": "+60011110002"}).status_code == 401

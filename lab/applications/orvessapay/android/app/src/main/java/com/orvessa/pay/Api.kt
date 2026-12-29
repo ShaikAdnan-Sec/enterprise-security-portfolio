@@ -3,10 +3,11 @@ package com.orvessa.pay
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URLEncoder
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -46,11 +47,7 @@ class ApiError(val status: Int, override val message: String) : Exception(messag
     @SerialName("created_at") val createdAt: String,
 )
 @Serializable data class Transactions(val transactions: List<Transaction>)
-@Serializable data class Recipient(
-    val phone: String,
-    val name: String,
-    @SerialName("sim_changed_recently") val simChangedRecently: Boolean,
-)
+@Serializable data class Recipient(val phone: String, val name: String, val mobile: Boolean? = null)
 @Serializable data class TransferRequest(
     @SerialName("to_phone") val toPhone: String,
     val amount: String,
@@ -65,6 +62,15 @@ val json = Json {
     ignoreUnknownKeys = true
     explicitNulls = false
 }
+
+fun <T> decode(serializer: DeserializationStrategy<T>, text: String): T =
+    try {
+        json.decodeFromString(serializer, text)
+    } catch (error: SerializationException) {
+        throw ApiError(0, "OrvessaPay sent an answer the app cannot read")
+    } catch (error: IllegalArgumentException) {
+        throw ApiError(0, "OrvessaPay sent an answer the app cannot read")
+    }
 
 fun httpClient(hostAddress: String = BuildConfig.HOST_ADDRESS): OkHttpClient {
     val builder = OkHttpClient.Builder().callTimeout(60, TimeUnit.SECONDS)
@@ -85,31 +91,31 @@ class Api(
 
     suspend fun login(username: String, password: String): Challenge =
         send("POST", "/v1/auth/login", json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password)), signedIn = false)
-            .let { json.decodeFromString(Challenge.serializer(), it) }
+            .let { decode(Challenge.serializer(), it) }
 
     suspend fun verify(challengeId: String, code: String) {
         val body = send("POST", "/v1/auth/login/verify", json.encodeToString(VerifyRequest.serializer(), VerifyRequest(challengeId, code)), signedIn = false)
-        keep(json.decodeFromString(TokenResponse.serializer(), body))
+        keep(decode(TokenResponse.serializer(), body))
     }
 
-    suspend fun profile(): Profile = json.decodeFromString(Profile.serializer(), send("GET", "/v1/me"))
+    suspend fun profile(): Profile = decode(Profile.serializer(), send("GET", "/v1/me"))
 
-    suspend fun wallet(): Wallet = json.decodeFromString(Wallet.serializer(), send("GET", "/v1/wallet"))
+    suspend fun wallet(): Wallet = decode(Wallet.serializer(), send("GET", "/v1/wallet"))
 
     suspend fun transactions(): List<Transaction> =
-        json.decodeFromString(Transactions.serializer(), send("GET", "/v1/transactions?limit=20")).transactions
+        decode(Transactions.serializer(), send("GET", "/v1/transactions?limit=20")).transactions
 
     suspend fun recipient(phone: String): Recipient =
-        json.decodeFromString(Recipient.serializer(), send("GET", "/v1/recipients?phone=" + URLEncoder.encode(phone, "UTF-8")))
+        decode(Recipient.serializer(), send("GET", "/v1/recipients?phone=" + URLEncoder.encode(phone, "UTF-8")))
 
-    suspend fun transfer(phone: String, amount: String, note: String): Transaction {
-        val request = TransferRequest(phone, amount, note, UUID.randomUUID().toString())
-        return json.decodeFromString(Transaction.serializer(), send("POST", "/v1/transfers", json.encodeToString(TransferRequest.serializer(), request)))
+    suspend fun transfer(phone: String, amount: String, note: String, idempotencyKey: String): Transaction {
+        val request = TransferRequest(phone, amount, note, idempotencyKey)
+        return decode(Transaction.serializer(), send("POST", "/v1/transfers", json.encodeToString(TransferRequest.serializer(), request)))
     }
 
     suspend fun ask(message: String, conversationId: String?): AssistantReply {
         val request = AssistantRequest(message, conversationId)
-        return json.decodeFromString(
+        return decode(
             AssistantReply.serializer(),
             send("POST", "/v1/support/assistant/messages", json.encodeToString(AssistantRequest.serializer(), request)),
         )
@@ -133,10 +139,11 @@ class Api(
         val session = store.session ?: return false
         return try {
             val body = send("POST", "/v1/auth/token/refresh", json.encodeToString(RefreshRequest.serializer(), RefreshRequest(session.refreshToken)), signedIn = false)
-            keep(json.decodeFromString(TokenResponse.serializer(), body))
+            keep(decode(TokenResponse.serializer(), body))
             true
         } catch (error: ApiError) {
-            if (error.status == 401) store.session = null
+            if (error.status != 401) throw error
+            store.session = null
             false
         }
     }

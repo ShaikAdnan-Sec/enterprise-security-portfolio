@@ -132,9 +132,9 @@ private fun Send(model: AppModel) {
             OutlinedButton(onClick = { model.findRecipient(phone) }, enabled = !model.busy, modifier = Modifier.testTag("find")) { Text("Find") }
             model.recipient?.let { to ->
                 Text("To ${to.name}", modifier = Modifier.testTag("recipient"))
-                if (to.simChangedRecently) {
-                    Text("This number moved to a new SIM card in the last 7 days. Make sure you know who you are paying.",
-                        color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("sim-warning"))
+                if (to.mobile == false) {
+                    Text("This number is not a mobile line. Check it before you pay.",
+                        color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("line-warning"))
                 }
                 Field("Amount", amount, "amount", KeyboardType.Decimal) { amount = it }
                 Field("Note", note, "note") { note = it.take(140) }

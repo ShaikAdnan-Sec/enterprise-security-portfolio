@@ -72,17 +72,40 @@ class ApiTest {
     }
 
     @Test
-    fun aTransferSendsTheRecipientAmountAndAFreshIdempotencyKey() = runTest {
+    fun aTransferSendsTheRecipientTheAmountAndTheKeyItIsGiven() = runTest {
         store.session = Session("A1", "R1", 9_000_000)
         val tx = """{"tx_id":"T1","type":"P2P_TRANSFER","status":"SUCCESS","amount":"5.00","currency":"MYR","debit_wallet":"W1","credit_wallet":"W2","created_at":"2026-12-29T10:00:00Z"}"""
         server.enqueue(json(201, tx))
-        server.enqueue(json(201, tx))
-        api.transfer("+60011110002", "5.00", "lunch")
-        api.transfer("+60011110002", "5.00", "lunch")
-        val first = server.takeRequest().body!!.utf8()
-        val second = server.takeRequest().body!!.utf8()
-        assertTrue(first.contains("\"to_phone\":\"+60011110002\"") && first.contains("\"amount\":\"5.00\""))
-        assertFalse(first.substringAfter("idempotency_key") == second.substringAfter("idempotency_key"))
+        api.transfer("+60011110002", "5.00", "lunch", "key-1")
+        val sent = server.takeRequest().body!!.utf8()
+        assertTrue(sent.contains("\"to_phone\":\"+60011110002\"") && sent.contains("\"amount\":\"5.00\"") && sent.contains("\"idempotency_key\":\"key-1\""))
+    }
+
+    @Test
+    fun aTokenAboutToExpireIsRefreshedBeforeTheRequest() = runTest {
+        store.session = Session("old", "R0", 1_000_000 + 10_000)
+        server.enqueue(json(200, tokens))
+        server.enqueue(json(200, """{"wallet_id":"W1","balance":"3.00","currency":"MYR"}"""))
+        assertEquals("3.00", api.wallet().balance)
+        assertEquals("/v1/auth/token/refresh", server.takeRequest().url.encodedPath)
+        assertEquals("Bearer A1", server.takeRequest().headers["Authorization"])
+    }
+
+    @Test
+    fun aRefreshThatFailsForAnotherReasonKeepsTheSessionAndSaysWhy() = runTest {
+        store.session = Session("old", "R0", 0)
+        server.enqueue(json(503, """{"detail":"identity unavailable"}"""))
+        val failure = runCatching { api.wallet() }.exceptionOrNull() as ApiError
+        assertEquals("identity unavailable", failure.message)
+        assertTrue(api.signedIn)
+    }
+
+    @Test
+    fun anAnswerTheAppCannotReadIsAnErrorNotACrash() = runTest {
+        store.session = Session("A1", "R1", 9_000_000)
+        server.enqueue(json(200, """{"unexpected":true}"""))
+        val failure = runCatching { api.wallet() }.exceptionOrNull()
+        assertTrue(failure is ApiError)
     }
 
     @Test
