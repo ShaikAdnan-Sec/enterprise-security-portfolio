@@ -1,5 +1,6 @@
 package com.orvessa.pay
 
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -21,8 +22,15 @@ class CustomerJourneyTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun waitFor(matcher: SemanticsMatcher) =
-        rule.waitUntil(30_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(matcher: SemanticsMatcher) {
+        try {
+            rule.waitUntil(30_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            val shown = rule.onAllNodes(hasTestTag("error")).fetchSemanticsNodes()
+                .joinToString { node -> node.config[SemanticsProperties.Text].joinToString("") { it.text } }
+            throw AssertionError("waited 30 s for ${matcher.description}; the app shows: $shown", timeout)
+        }
+    }
 
     private fun text(tag: String) =
         rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
