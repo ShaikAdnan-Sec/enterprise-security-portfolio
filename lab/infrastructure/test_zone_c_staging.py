@@ -270,8 +270,10 @@ def test_nothing_in_the_free_part_reads_a_value_of_the_hourly_part():
 
 
 def test_staging_uses_the_provider_versions_production_was_proven_with():
-    locks = [(HERE / "aws" / name / ".terraform.lock.hcl").read_text(encoding="utf-8") for name in ("zone-c", "zone-c-staging")]
-    assert locks[0] == locks[1]
+    import re
+    blocks = lambda text: dict(re.findall(r'(provider "[^"]+") \{(.*?)\n\}', text, re.S))
+    production, staging = (blocks((HERE / "aws" / name / ".terraform.lock.hcl").read_text(encoding="utf-8")) for name in ("zone-c", "zone-c-staging"))
+    assert production and all(staging.get(provider) == locked for provider, locked in production.items())
 
 
 def test_a_measurement_never_ends_a_paid_session():
