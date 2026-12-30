@@ -28,6 +28,7 @@ write_files:
         echo "KIBANA_PASSWORD=$(setting kibana-password)"
         echo "KIBANA_KEY=$(setting kibana-key)"
         echo "SHIPPER_PASSWORD=$(setting shipper-password)"
+        echo "ZONE_A_SHIPPER_PASSWORD=$(setting zone-a-shipper)"
         echo "CERTIFICATES=/opt/monitoring/certificates"
         aws ssm get-parameters-by-path --region ${region} --path /orvessa-monitoring/sources/ --with-decryption --query 'Parameters[].Value' --output json \
           | python3 -c 'import json, sys; [print(f"{key}={value}") for source in json.load(sys.stdin) for key, value in sorted(json.loads(source).items())]'

@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -18,12 +19,13 @@ LOCK_MINUTES = 180
 SERVER = "orvessa-monitoring-siem"
 READY = "test \"$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' orvessa-monitoring-setup-1 2>/dev/null)\" = 'exited 0' && echo ready || echo starting"
 OPEN = ("queued", "requested", "waiting", "pending", "in_progress")
+RELOAD = "PATH=$PATH:/snap/bin /opt/monitoring/start.sh >/dev/null 2>&1 && grep -c '^READER_ROLE=' /opt/monitoring/.env || echo 0"
 ARRIVED = r"""set -euo pipefail
 password="$(grep '^ELASTIC_PASSWORD=' /opt/monitoring/.env | cut -d= -f2-)"
 curl -sS --fail --cacert /opt/monitoring/certificates/ca.pem --resolve siem.orvessa.example:9200:127.0.0.1 --user "elastic:$password" \
   --header 'Content-Type: application/json' 'https://siem.orvessa.example:9200/logs-*-NAMESPACE/_search?ignore_unavailable=true&allow_no_indices=true' \
-  --data '{"size": 0, "query": {"range": {"@timestamp": {"gte": "SINCE"}}}, "aggs": {"datasets": {"terms": {"field": "data_stream.dataset", "size": 50}, "aggs": {"hosts": {"terms": {"field": "host.name", "size": 20}}}}, "codes": {"terms": {"field": "event.code", "size": 200}}}}' \
-  | python3 -c 'import json, sys; found = json.load(sys.stdin)["aggregations"]; print(json.dumps({"datasets": {d["key"]: {h["key"]: h["doc_count"] for h in d["hosts"]["buckets"]} for d in found["datasets"]["buckets"]}, "codes": {c["key"]: c["doc_count"] for c in found["codes"]["buckets"]}}, separators=(",", ":")))'
+  --data '{"size": 0, "query": {"range": {"@timestamp": {"gte": "SINCE"}}}, "aggs": {"datasets": {"terms": {"field": "data_stream.dataset", "size": 50}, "aggs": {"hosts": {"terms": {"field": "host.name", "size": 20}}}}, "codes": {"terms": {"field": "event.code", "size": 200}}, "parsed": {"filter": {"bool": {"filter": [{"term": {"data_stream.dataset": "system.security"}}, {"term": {"event.category": "authentication"}}]}}}}}' \
+  | python3 -c 'import json, sys; found = json.load(sys.stdin)["aggregations"]; print(json.dumps({"datasets": {d["key"]: {h["key"]: h["doc_count"] for h in d["hosts"]["buckets"]} for d in found["datasets"]["buckets"]}, "codes": {c["key"]: c["doc_count"] for c in found["codes"]["buckets"]}, "parsed": found["parsed"]["doc_count"]}, separators=(",", ":")))'
 """
 EXPECTED = {"datasets": ["system.security", "system.system", "windows.directory_service"], "codes": ["4720", "4769", "5136"]}
 
@@ -139,8 +141,8 @@ def answer(instance, script, env, minutes=5):
     return ""
 
 
-def wait(minutes=30):
-    env = assume("build")
+def wait(minutes=30, env=None):
+    env = env or assume("build")
     started = time.time()
     deadline = started + minutes * 60
     instance = server(env)
@@ -157,10 +159,24 @@ def wait(minutes=30):
         time.sleep(30)
 
 
+def reload(minutes=10):
+    env = assume("build")
+    wait(env=env)
+    instance = server(env)
+    deadline = time.time() + minutes * 60
+    while True:
+        if answer(instance, RELOAD, env) not in ("", "0"):
+            print("The monitoring platform has read every zone's sources and collects them")
+            return
+        if time.time() > deadline:
+            raise SwitchError(f"The monitoring platform did not take up the zones' sources within {minutes} minutes")
+        time.sleep(30)
+
+
 def shipping(out):
     env = assume("build")
     value = lambda name: aws(["ssm", "get-parameter", "--name", f"/orvessa-monitoring/{name}", "--with-decryption"], env=env)["Parameter"]["Value"]
-    write_private(out, json.dumps({"shipper_password": value("shipper-password"), "authority": value("authority")}))
+    write_private(out, json.dumps({"shipper_user": "shipper-zone-a", "shipper_password": value("zone-a-shipper"), "authority": value("authority")}))
 
 
 def short(host):
@@ -171,6 +187,8 @@ def missing(found, hosts):
     datasets = {name: {short(host) for host, count in by_host.items() if count} for name, by_host in found.get("datasets", {}).items()}
     gaps = [f"{dataset} from {host}" for dataset in EXPECTED["datasets"] for host in hosts if host not in datasets.get(dataset, set())]
     gaps += [f"event {code}" for code in EXPECTED["codes"] if not found.get("codes", {}).get(code)]
+    if not found.get("parsed"):
+        gaps.append("Security events parsed by the system package")
     return gaps
 
 
@@ -188,20 +206,39 @@ def arrived(since, hosts, namespace="orvessa", minutes=20):
                 print(f"pass  {dataset} from {', '.join(hosts)}")
             for code in EXPECTED["codes"]:
                 print(f"pass  event {code}")
+            print("pass  Security events parsed by the system package")
             return
         if time.time() > deadline:
             raise SwitchError(f"Not in Elastic Security after {minutes} minutes: " + ", ".join(gaps))
         time.sleep(30)
 
 
-def still_on(workflows, token, repository, current):
+SESSION_JOBS = ("session", "time-is-up")
+
+
+def github(url, token, tries=3):
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except (urllib.error.URLError, TimeoutError) as error:
+            if attempt == tries - 1:
+                raise SwitchError(f"GitHub could not say which runs are under way, so the monitoring platform stays on: {error}") from None
+            time.sleep(10)
+
+
+def using(workflows, token, repository, current, scheduled=False):
     for workflow in workflows:
-        request = urllib.request.Request(f"https://api.github.com/repos/{repository}/actions/workflows/{workflow}/runs?per_page=30",
-                                         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            runs = json.load(response)["workflow_runs"]
-        if any(run["status"] in OPEN and str(run["id"]) != str(current) for run in runs):
-            return workflow
+        runs = github(f"https://api.github.com/repos/{repository}/actions/workflows/{workflow}/runs?per_page=30", token)["workflow_runs"]
+        for run in runs:
+            if run["status"] not in OPEN or str(run["id"]) == str(current):
+                continue
+            jobs = github(f"{run['jobs_url']}?per_page=50", token)["jobs"]
+            if any(job["status"] == "in_progress" for job in jobs):
+                return f"{workflow} is building"
+            if not scheduled and any(job["name"] in SESSION_JOBS and job["status"] in ("waiting", "queued", "in_progress") for job in jobs):
+                return f"{workflow} holds its zone on in a session"
     return None
 
 
@@ -214,12 +251,16 @@ def remaining(env):
     }
 
 
-def off(unless_on=(), minutes=20):
-    if unless_on and os.environ.get("GITHUB_EVENT_NAME") != "schedule":
-        using = still_on(unless_on, os.environ["GH_TOKEN"], os.environ["GITHUB_REPOSITORY"], os.environ.get("GITHUB_RUN_ID", ""))
-        if using:
-            print(f"The monitoring platform stays on, because {using} still has a run under way")
+def off(unless_on=(), minutes=20, building_minutes=60):
+    scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+    asking = lambda: using(unless_on, os.environ["GH_TOKEN"], os.environ["GITHUB_REPOSITORY"], os.environ.get("GITHUB_RUN_ID", ""), scheduled) if unless_on else None
+    patience = time.time() + building_minutes * 60
+    while (reason := asking()):
+        if not scheduled or "building" not in reason or time.time() > patience:
+            print(f"The monitoring platform stays on, because {reason}")
             return
+        print(f"Waiting, because {reason}")
+        time.sleep(60)
     env = assume("off")
     deadline = time.time() + minutes * 60
     while True:
@@ -230,6 +271,10 @@ def off(unless_on=(), minutes=20):
         if time.time() > deadline:
             raise SwitchError("Still left after the switch-off: " + ", ".join(f"{len(v)} {k}" for k, v in left.items() if v))
         if left["instances"]:
+            reason = asking()
+            if reason:
+                print(f"The switch-off stops, because {reason}")
+                return
             aws(["ec2", "terminate-instances", "--instance-ids", *left["instances"]], env=env)
             aws(["ec2", "wait", "instance-terminated", "--instance-ids", *left["instances"]], env=env)
         for volume in left["volumes"]:
@@ -243,6 +288,7 @@ def main(argv=None):
     sub.add_parser("variables").add_argument("--out", required=True)
     sub.add_parser("apply").add_argument("--variables", required=True)
     sub.add_parser("wait")
+    sub.add_parser("reload", help="Read every zone's sources again and start the collector, after a zone has added its own")
     sub.add_parser("shipping").add_argument("--out", required=True)
     logs = sub.add_parser("logs")
     logs.add_argument("--since", required=True, help="Time the build began, as ISO 8601 in UTC")
@@ -257,6 +303,8 @@ def main(argv=None):
             apply(args.variables)
         elif args.action == "wait":
             wait()
+        elif args.action == "reload":
+            reload()
         elif args.action == "shipping":
             shipping(args.out)
         elif args.action == "logs":

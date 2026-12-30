@@ -141,7 +141,7 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
     callers = [job for job in jobs.values() if job.get("uses") == "./.github/workflows/zone-a-off.yml"]
     assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
     chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
-    assert len(chained) == 6 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+    assert len(chained) == 7 and all(step["with"]["role-skip-session-tagging"] for step in chained)
     steps = jobs[True]["steps"]
     for index, step in enumerate(steps):
         if "switch.py restart" in step.get("run", "") or "ansible-playbook" in step.get("run", ""):
@@ -330,9 +330,10 @@ def test_switch_on_refuses_a_commit_whose_checks_have_not_all_passed():
 
 def test_the_audit_policy_covers_what_detection_on_a_domain_controller_needs():
     policy = switch.audit_policy()
-    assert len(policy) == 18 and all(guid.startswith("{0cce92") and guid.endswith("-69ae-11d9-bed3-505054503030}") for guid in policy)
+    assert len(policy) == 24 and all(guid.startswith("{0cce92") and guid.endswith("-69ae-11d9-bed3-505054503030}") for guid in policy)
     assert policy["{0cce9240-69ae-11d9-bed3-505054503030}"] == "Success and Failure"
     assert policy["{0cce923c-69ae-11d9-bed3-505054503030}"] == "Success"
+    assert policy["{0cce9227-69ae-11d9-bed3-505054503030}"] == "Success and Failure"
 
 
 def test_a_domain_controller_audits_as_the_policy_says_only_when_every_subcategory_and_both_settings_match():

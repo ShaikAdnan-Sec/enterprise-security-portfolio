@@ -1,5 +1,6 @@
 output "siem" {
   description = "The monitoring server, which each zone peers with and ships its logs to."
+  sensitive   = true
   value = {
     instance_id     = aws_instance.siem.id
     private_address = local.siem_address
@@ -9,6 +10,7 @@ output "siem" {
 
 output "network" {
   description = "The monitoring network, which each zone peers with."
+  sensitive   = true
   value = {
     vpc_id         = aws_vpc.security.id
     cidr           = aws_vpc.security.cidr_block

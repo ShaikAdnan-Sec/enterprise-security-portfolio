@@ -1,0 +1,34 @@
+name: Monitoring off
+
+on:
+  schedule:
+    - cron: "7 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoring-off
+
+jobs:
+  off:
+    if: vars.AWS_ZONE_A_OFF_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: aws-off
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_OFF_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Switch the monitoring platform off, unless a zone is building
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+        run: python3 lab/infrastructure/aws/monitoring/switch.py off --unless-on zone-a.yml,zone-c.yml,zone-c-session.yml

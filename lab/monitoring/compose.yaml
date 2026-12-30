@@ -47,6 +47,7 @@ services:
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
       KIBANA_PASSWORD: ${KIBANA_PASSWORD:?}
       SHIPPER_PASSWORD: ${SHIPPER_PASSWORD:?}
+      ZONE_A_SHIPPER_PASSWORD: ${ZONE_A_SHIPPER_PASSWORD:?}
     volumes:
       - ./setup.sh:/setup/setup.sh:ro
       - ${CERTIFICATES:-./.lab/certificates}:/certificates:ro

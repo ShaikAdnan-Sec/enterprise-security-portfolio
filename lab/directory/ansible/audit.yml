@@ -1,3 +1,16 @@
+- name: The build's folder on each domain controller is for SYSTEM and administrators only
+  hosts: controllers
+  gather_facts: false
+  tasks:
+    - name: C:\ProgramData\Orvessa, closed to everyone else before anything is staged in it
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:ProgramData 'Orvessa'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls ended with code $LASTEXITCODE" }
+
 - name: The domain controllers' advanced audit policy, by Group Policy
   hosts: dc01
   gather_facts: false
@@ -30,6 +43,13 @@
           $ErrorActionPreference = 'Stop'
           & C:\ProgramData\Orvessa\audit\invoke-as.ps1 -Credential $Credential -ScriptPath C:\ProgramData\Orvessa\audit\apply-audit-policy.ps1 -Arguments @('C:\ProgramData\Orvessa\audit\audit-policy.csv')
       register: audit
+
+    - name: The GPO is linked and every change to the directory is audited
+      ansible.builtin.assert:
+        that:
+          - (audit.output | last | from_json).directory_audited
+          - (audit.output | last | from_json).version | int > 0
+        fail_msg: The GPO or the directory's audit list is not in place
 
 - name: Both domain controllers take the policy now
   hosts: controllers

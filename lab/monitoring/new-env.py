@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--port", default="5601", help="Port Kibana answers on")
     args = parser.parse_args()
     certificates(FOLDER / "certificates")
-    values = {name: secrets.token_hex(16) for name in ("ELASTIC_PASSWORD", "KIBANA_PASSWORD", "KIBANA_KEY", "SHIPPER_PASSWORD")}
+    values = {name: secrets.token_hex(16) for name in ("ELASTIC_PASSWORD", "KIBANA_PASSWORD", "KIBANA_KEY", "SHIPPER_PASSWORD", "ZONE_A_SHIPPER_PASSWORD")}
     (HERE / ".env").write_text("".join(f"{name}={value}\n" for name, value in values.items()) + f"ELASTIC_HEAP={args.heap}\nKIBANA_PORT={args.port}\n", encoding="utf-8")
     authority = (FOLDER / "certificates" / "ca.pem").read_text(encoding="utf-8")
     (FOLDER / "monitoring.json").write_text(json.dumps({"public_address": "127.0.0.1", "port": int(args.port), "elastic_password": values["ELASTIC_PASSWORD"],

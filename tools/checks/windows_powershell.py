@@ -112,7 +112,7 @@ def rehearse_agent(folder):
     Path(folder, "ca.pem").write_text("", encoding="ascii")
     template = (PLAYBOOKS / "elastic-agent.yml.j2").read_text(encoding="utf-8")
     config = Path(folder, "elastic-agent.yml")
-    config.write_text(template.replace("{{ shipper_password }}", "rehearsal").replace("{{ authority_path }}", str(Path(folder, "ca.pem")).replace("\\", "/")), encoding="ascii")
+    config.write_text(template.replace("{{ shipper_user }}", "shipper-zone-a").replace("{{ shipper_password }}", "rehearsal").replace("{{ authority_path }}", str(Path(folder, "ca.pem")).replace("\\", "/")), encoding="ascii")
     if re.search(r"{{|}}", config.read_text(encoding="ascii")):
         raise SystemExit("FAIL  elastic-agent.yml.j2 holds a variable the rehearsal does not fill")
     try:

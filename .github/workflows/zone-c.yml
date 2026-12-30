@@ -158,6 +158,10 @@ jobs:
       - name: Save the state if Terraform could not
         if: always()
         run: python lab/infrastructure/aws/zone-c/switch.py save-state
+      - name: The monitoring platform reads where Zone C's logs are and collects them
+        env:
+          AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+        run: python lab/infrastructure/aws/monitoring/switch.py reload
       - name: Start OrvessaPay on the cluster
         env:
           KUBECONFIG: ${{ runner.temp }}/kubeconfig

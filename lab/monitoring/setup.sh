@@ -9,8 +9,10 @@ call() {
 }
 
 call --request POST "$elastic/_security/user/kibana_system/_password" --data "{\"password\": \"$KIBANA_PASSWORD\"}" >/dev/null
-call --request PUT "$elastic/_security/role/shipper" --data '{"cluster": ["monitor"], "indices": [{"names": ["logs-*"], "privileges": ["auto_configure", "create_doc"]}]}' >/dev/null
+call --request PUT "$elastic/_security/role/shipper" --data '{"cluster": ["monitor"], "indices": [{"names": ["logs-*-orvessapay"], "privileges": ["auto_configure", "create_doc"]}]}' >/dev/null
 call --request PUT "$elastic/_security/user/shipper" --data "{\"password\": \"$SHIPPER_PASSWORD\", \"roles\": [\"shipper\"]}" >/dev/null
+call --request PUT "$elastic/_security/role/shipper-zone-a" --data '{"cluster": ["monitor"], "indices": [{"names": ["logs-*-orvessa"], "privileges": ["auto_configure", "create_doc"]}]}' >/dev/null
+call --request PUT "$elastic/_security/user/shipper-zone-a" --data "{\"password\": \"$ZONE_A_SHIPPER_PASSWORD\", \"roles\": [\"shipper-zone-a\"]}" >/dev/null
 call --request PUT "$elastic/_component_template/logs@custom" --data '{"template": {"settings": {"number_of_replicas": 0}}}' >/dev/null
 echo "users and roles are in place"
 

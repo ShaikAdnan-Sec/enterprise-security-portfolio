@@ -34,6 +34,7 @@ jobs:
       - name: Remove everything of Zone A that is charged by the hour
         run: python lab/infrastructure/aws/zone-a/switch.py off --role "arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-off"
       - name: Switch the monitoring platform off, unless another run still uses it
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}

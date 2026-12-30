@@ -23,6 +23,7 @@ locals {
     kibana-password  = random_password.siem["kibana"].result
     kibana-key       = random_password.siem["key"].result
     shipper-password = random_password.siem["shipper"].result
+    zone-a-shipper   = random_password.siem["zone-a-shipper"].result
     certificate      = tls_locally_signed_cert.siem.cert_pem
     certificate-key  = tls_private_key.siem.private_key_pem
     authority        = tls_self_signed_cert.authority.cert_pem
@@ -35,7 +36,7 @@ locals {
 }
 
 resource "random_password" "siem" {
-  for_each = toset(["elastic", "kibana", "shipper", "key"])
+  for_each = toset(["elastic", "kibana", "shipper", "zone-a-shipper", "key"])
 
   length  = 32
   special = false
@@ -85,7 +86,7 @@ resource "tls_locally_signed_cert" "siem" {
 }
 
 resource "aws_ssm_parameter" "siem" {
-  for_each = toset(["elastic-password", "kibana-password", "kibana-key", "shipper-password", "certificate", "certificate-key", "authority"])
+  for_each = toset(["elastic-password", "kibana-password", "kibana-key", "shipper-password", "zone-a-shipper", "certificate", "certificate-key", "authority"])
 
   name  = "/orvessa-monitoring/${each.key}"
   type  = "SecureString"

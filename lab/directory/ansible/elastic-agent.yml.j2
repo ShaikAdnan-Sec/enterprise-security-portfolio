@@ -2,7 +2,7 @@ outputs:
   default:
     type: elasticsearch
     hosts: ["https://siem.orvessa.example:9200"]
-    username: shipper
+    username: "{{ shipper_user }}"
     password: "{{ shipper_password }}"
     ssl.certificate_authorities: ["{{ authority_path }}"]
 agent:

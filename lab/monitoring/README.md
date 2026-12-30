@@ -17,7 +17,7 @@ Elastic Security 9.6 for the group's AWS zones. It runs on one server in the sec
 | Load balancer access logs | Log archive bucket, announced through a queue | `logs-aws.elb_logs` |
 | EKS audit, API and sign-in logs | Read from the production account's log group, from the moment this server starts, through a role that can read that group and the firewall's only | `logs-aws.cloudwatch_logs` |
 | Firewall logs, every request it allowed or blocked | Read from the production account's log group `aws-waf-logs-orvessapay-prod` in the same way | `logs-aws.waf` |
-| Zone A's domain controllers: Security, System, Application, Directory Service, DNS Server and PowerShell event logs | An Elastic Agent on DC01 and DC02, over TLS through the peering with Zone A | `logs-system.security`, `logs-system.system`, `logs-system.application`, `logs-windows.directory_service`, `logs-windows.dns_server`, `logs-windows.powershell`, `logs-windows.powershell_operational`, namespace `orvessa` |
+| Zone A's domain controllers: Security, System, Application, Directory Service, DNS Server and PowerShell event logs | An Elastic Agent on DC01 and DC02, over TLS through the peering with Zone A, signed in as `shipper-zone-a`, which may add records only to Zone A's streams; the Directory Service and DNS Server logs have no Elastic package and keep the agent's own fields | `logs-system.security`, `logs-system.system`, `logs-system.application`, `logs-windows.directory_service`, `logs-windows.dns_server`, `logs-windows.powershell`, `logs-windows.powershell_operational`, namespace `orvessa` |
 
 The archive in S3 keeps CloudTrail, flow and load balancer logs for a year whether this server runs or not. EKS and database logs are kept for a year as well, but in the production account itself, where an administrator of that account could delete them; database logs are not collected here yet. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
 
@@ -36,7 +36,7 @@ bash lab/monitoring/try-cluster.sh
 | Area | Implementation |
 |---|---|
 | Transport | Elasticsearch and Kibana answer only over TLS, and every client verifies their certificate and name |
-| Log shippers | They sign in as `shipper`, which can add records to `logs-*` and can neither read nor change or delete any |
+| Log shippers | Each zone's shippers sign in as a user of their own: Zone C's as `shipper`, limited to `logs-*-orvessapay`, and Zone A's as `shipper-zone-a`, limited to `logs-*-orvessa`. Each may add records to its own zone's streams and read the cluster's health, which Elastic Agent needs to check the version, and can neither read nor change or delete any record, so one zone cannot write into another's |
 | Secrets | In AWS, passwords and the certificate key come from encrypted parameters. This server's role reads them, and may otherwise only read the logs and accept [sessions opened with an AWS sign-in](../infrastructure/aws/zone-c/README.md#working-in-the-zone); the build identity, which creates them, and the owner's administrators can too. The start-up instructions hold none |
 | Versions | Images are pinned by version and digest, and Elastic's parsing rules by version |
 

@@ -50,6 +50,7 @@ jobs:
           SESSION_OF: ${{ inputs.session_of }}
         run: python3 lab/infrastructure/aws/zone-c/switch.py off ${SESSION_OF:+--session-of "$SESSION_OF"}
       - name: Switch the monitoring platform off, unless another run still uses it
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
