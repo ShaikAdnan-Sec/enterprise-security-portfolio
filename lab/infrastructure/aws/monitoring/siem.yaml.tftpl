@@ -29,14 +29,10 @@ write_files:
         echo "KIBANA_KEY=$(setting kibana-key)"
         echo "SHIPPER_PASSWORD=$(setting shipper-password)"
         echo "CERTIFICATES=/opt/monitoring/certificates"
-%{ for name, url in queues ~}
-        echo "${upper(name)}_QUEUE=${url}"
-%{ endfor ~}
-        echo "CLUSTER_LOG_GROUP=${log_group}"
-        echo "FIREWALL_LOG_GROUP=${firewall_log_group}"
-        echo "READER_ROLE=${reader_role}"
+        aws ssm get-parameters-by-path --region ${region} --path /orvessa-monitoring/sources/ --query 'Parameters[].Value' --output json \
+          | python3 -c 'import json, sys; [print(f"{key}={value}") for source in json.load(sys.stdin) for key, value in sorted(json.loads(source).items())]'
       } > .env
-      docker compose --profile aws up --detach
+      if grep -q '^READER_ROLE=' .env; then docker compose --profile aws up --detach; else docker compose up --detach; fi
 packages: [docker.io, docker-compose-v2]
 snap:
   commands:

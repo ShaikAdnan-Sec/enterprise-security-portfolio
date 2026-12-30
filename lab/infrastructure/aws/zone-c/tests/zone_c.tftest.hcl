@@ -71,6 +71,30 @@ mock_provider "aws" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }
 
+  mock_data "aws_vpc" {
+    defaults = { id = "vpc-0123456789abcdef0" }
+  }
+
+  mock_data "aws_route_table" {
+    defaults = { id = "rtb-0123456789abcdef0" }
+  }
+
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-0123456789abcdef0" }
+  }
+
+  mock_data "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::444444444444:role/orvessa-monitoring-siem", name = "orvessa-monitoring-siem" }
+  }
+
+  mock_data "aws_instance" {
+    defaults = { public_ip = "192.0.2.10" }
+  }
+
+  mock_data "aws_ssm_parameter" {
+    defaults = { value = "mock" }
+  }
+
   mock_data "aws_ami" {
     defaults = { id = "ami-00000000000000000" }
   }
@@ -110,7 +134,7 @@ run "the_build_machine_is_let_in_and_taken_out_with_one_variable" {
   }
 
   assert {
-    condition     = nonsensitive(toset(local.reachable) == toset(concat(var.allowlist, ["198.51.100.7/32"])) && contains(aws_security_group_rule.analysts.cidr_blocks, "198.51.100.7/32"))
+    condition     = nonsensitive(toset(local.reachable) == toset(concat(var.allowlist, ["198.51.100.7/32"]))) && toset([for rule in aws_vpc_security_group_ingress_rule.runner : rule.cidr_ipv4]) == toset(["198.51.100.7/32"])
     error_message = "The build machine must reach the zone while it works."
   }
 }
@@ -119,8 +143,8 @@ run "only_the_allowlist_is_let_in_otherwise" {
   command = apply
 
   assert {
-    condition     = nonsensitive(toset(local.reachable) == toset(var.allowlist))
-    error_message = "Nothing but the allowlist is handed to the platform."
+    condition     = nonsensitive(toset(local.reachable) == toset(var.allowlist)) && length(aws_vpc_security_group_ingress_rule.runner) == 0
+    error_message = "Nothing but the allowlist is handed to the platform, and the monitoring platform keeps no build machine."
   }
 }
 
@@ -153,50 +177,32 @@ run "sizes_and_the_switch_off_tag_are_the_approved_ones" {
   }
 
   assert {
-    condition     = alltrue([for tags in [aws_instance.siem.tags, aws_instance.siem.root_block_device[0].tags] : tags["lab-switch"] == "zone-c"]) && local.hourly["lab-switch"] == "zone-c"
+    condition     = local.hourly["lab-switch"] == "zone-c"
     error_message = "The switch-off identity may delete only what carries lab-switch = zone-c."
   }
 }
 
-run "monitoring_is_reached_by_analysts_and_worker_nodes_only" {
+run "zone_c_ships_its_logs_to_the_monitoring_platform_and_brings_nothing_of_it" {
   command = apply
 
   assert {
-    condition     = aws_instance.siem.instance_type == "t3.xlarge" && aws_instance.siem.root_block_device[0].volume_size == 100
-    error_message = "One t3.xlarge with 100 GB was approved."
+    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.shippers : startswith(rule.cidr_ipv4, "10.50.") && rule.from_port == 9200 && rule.to_port == 9200 && rule.security_group_id == data.aws_security_group.monitoring.id])
+    error_message = "Only Zone C's worker nodes may write to Elasticsearch, through the monitoring platform's own security group."
   }
 
   assert {
-    condition     = nonsensitive(toset(aws_security_group_rule.analysts.cidr_blocks) == toset(var.allowlist)) && aws_security_group_rule.analysts.from_port == 443
-    error_message = "Kibana is open to the allowlist only."
+    condition     = toset(keys(local.sources)) == toset(["TRAIL_QUEUE", "FLOW_QUEUE", "BALANCER_QUEUE", "CLUSTER_LOG_GROUP", "FIREWALL_LOG_GROUP", "READER_ROLE"]) && aws_ssm_parameter.sources.name == "/orvessa-monitoring/sources/zone-c"
+    error_message = "Zone C tells the platform where its six sources are, in the parameter the server reads when it starts."
   }
 
   assert {
-    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.shippers : startswith(rule.cidr_ipv4, "10.50.") && rule.from_port == 9200 && rule.to_port == 9200])
-    error_message = "Only the worker nodes may write to Elasticsearch."
+    condition     = aws_iam_role_policy.zone_c_sources.role == "orvessa-monitoring-siem" && aws_vpc_peering_connection.monitoring.peer_vpc_id == data.aws_vpc.monitoring.id
+    error_message = "Zone C grants the platform's role what it needs to read Zone C's logs, and peers with the platform's network."
   }
 
   assert {
-    condition     = length(aws_instance.siem.user_data_base64) < 16384
-    error_message = "EC2 accepts at most 16 KB of start-up instructions."
-  }
-
-  assert {
-    condition     = alltrue([for name in ["elastic", "kibana", "shipper", "key"] : !strcontains(local.siem_start, nonsensitive(random_password.siem[name].result))]) && alltrue([for parameter in aws_ssm_parameter.siem : parameter.type == "SecureString"])
-    error_message = "Passwords are read from the parameter store, never put in the start-up instructions."
+    condition     = nonsensitive(output.monitoring.authority) == "mock" && output.monitoring.private_address == "10.60.0.10"
+    error_message = "The cluster's shippers trust the platform's own authority and write to its fixed address."
   }
 }
 
-run "the_monitoring_server_starts_from_an_ubuntu_image_a_week_old_at_least" {
-  command = plan
-
-  assert {
-    condition     = alltrue([for day in range(0, 7) : !anytrue([for image in one(data.aws_ami.ubuntu.filter).values : strcontains(image, "-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-${24 * day}h"))}")])])
-    error_message = "The monitoring server must not start from an Ubuntu image published in the last seven days."
-  }
-
-  assert {
-    condition     = contains(one(data.aws_ami.ubuntu.filter).values, "ubuntu/images/hvm-ssd-gp3/ubuntu-*-26.04-amd64-server-${formatdate("YYYYMMDD", timeadd(plantimestamp(), "-168h"))}*") && length(one(data.aws_ami.ubuntu.filter).values) == 57
-    error_message = "The monitoring server takes the newest Ubuntu image from seven days to nine weeks old."
-  }
-}

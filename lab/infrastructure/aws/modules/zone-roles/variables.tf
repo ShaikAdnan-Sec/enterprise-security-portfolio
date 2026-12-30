@@ -16,6 +16,18 @@ variable "trusted_role_arns" {
   })
 }
 
+variable "more_trusted_role_arns" {
+  description = "Further roles that may assume the build and the off role, for a platform that several zones switch on."
+  type = object({
+    build = list(string)
+    off   = list(string)
+  })
+  default = {
+    build = []
+    off   = []
+  }
+}
+
 variable "user_path" {
   description = "IAM path of users the build role also manages, none of which lives for a session only."
   type        = string

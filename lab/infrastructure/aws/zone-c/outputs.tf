@@ -49,9 +49,10 @@ output "monitoring" {
   sensitive   = true
   value = {
     private_address  = local.siem_address
-    public_address   = aws_instance.siem.public_ip
-    elastic_password = random_password.siem["elastic"].result
-    shipper_password = random_password.siem["shipper"].result
+    public_address   = data.aws_instance.siem.public_ip
+    elastic_password = data.aws_ssm_parameter.siem["elastic-password"].value
+    shipper_password = data.aws_ssm_parameter.siem["shipper-password"].value
+    authority        = data.aws_ssm_parameter.siem["authority"].value
   }
 }
 

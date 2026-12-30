@@ -410,7 +410,7 @@ data "aws_iam_policy_document" "zone_c_accounts" {
   statement {
     sid       = "ActInTheZoneAccounts"
     actions   = ["sts:AssumeRole"]
-    resources = [for zone in each.value.zones : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"]
+    resources = concat([for zone in each.value.zones : "arn:${data.aws_partition.current.partition}:iam::*:role/lab-${zone}-${each.key}"], contains(["build", "off"], each.key) ? ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-monitoring-${each.key}"] : [])
 
     condition {
       test     = "StringEquals"
@@ -437,20 +437,20 @@ data "aws_iam_policy_document" "zone_c_state" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = [for name in local.zone_c_states : "${name}*"]
+      values   = [for name in concat(local.zone_c_states, [local.monitoring_state]) : "${name}*"]
     }
   }
 
   statement {
     sid       = "KeepZoneCState"
     actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = [for name in local.zone_c_states : "${aws_s3_bucket.state.arn}/${name}"]
+    resources = [for name in concat(local.zone_c_states, [local.monitoring_state]) : "${aws_s3_bucket.state.arn}/${name}"]
   }
 
   statement {
     sid       = "LockZoneCState"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = [for name in local.zone_c_states : "${aws_s3_bucket.state.arn}/${name}.tflock"]
+    resources = [for name in concat(local.zone_c_states, [local.monitoring_state]) : "${aws_s3_bucket.state.arn}/${name}.tflock"]
   }
 
   statement {
@@ -523,7 +523,8 @@ resource "aws_iam_role_policy" "images_account" {
 }
 
 locals {
-  zone_a_state = "aws/zone-a.tfstate"
+  zone_a_state     = "aws/zone-a.tfstate"
+  monitoring_state = "aws/monitoring.tfstate"
   zone_a_roles = {
     build = {
       name        = "lab-github-zone-a"
@@ -578,7 +579,7 @@ data "aws_iam_policy_document" "zone_a_account" {
   statement {
     sid       = "ActInTheZoneAccount"
     actions   = ["sts:AssumeRole"]
-    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-zone-a-${each.key}"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::*:role/lab-zone-a-${each.key}", "arn:${data.aws_partition.current.partition}:iam::*:role/lab-monitoring-${each.key}"]
 
     condition {
       test     = "StringEquals"
@@ -605,20 +606,20 @@ data "aws_iam_policy_document" "zone_a_state" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["${local.zone_a_state}*"]
+      values   = ["${local.zone_a_state}*", "${local.monitoring_state}*"]
     }
   }
 
   statement {
     sid       = "KeepZoneAState"
     actions   = ["s3:GetObject", "s3:PutObject"]
-    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}", "${aws_s3_bucket.state.arn}/${local.monitoring_state}"]
   }
 
   statement {
     sid       = "LockZoneAState"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}.tflock"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_a_state}.tflock", "${aws_s3_bucket.state.arn}/${local.monitoring_state}.tflock"]
   }
 
   statement {

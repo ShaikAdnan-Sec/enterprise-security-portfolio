@@ -15,7 +15,7 @@ data "aws_iam_policy_document" "trust" {
 
     principals {
       type        = "AWS"
-      identifiers = [each.value]
+      identifiers = concat([each.value], var.more_trusted_role_arns[each.key])
     }
   }
 }

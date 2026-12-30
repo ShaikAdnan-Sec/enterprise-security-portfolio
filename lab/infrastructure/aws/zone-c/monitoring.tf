@@ -1,138 +1,81 @@
 locals {
   siem_address = "10.60.0.10"
 
-  siem_files = {
-    "compose.yaml"   = file("${path.module}/../../../monitoring/compose.yaml")
-    "setup.sh"       = file("${path.module}/../../../monitoring/setup.sh")
-    "collector.yaml" = file("${path.module}/../../../monitoring/collector.yaml")
-  }
-
-  siem_secrets = {
-    elastic-password = random_password.siem["elastic"].result
-    kibana-password  = random_password.siem["kibana"].result
-    kibana-key       = random_password.siem["key"].result
-    shipper-password = random_password.siem["shipper"].result
-    certificate      = tls_locally_signed_cert.siem.cert_pem
-    certificate-key  = tls_private_key.siem.private_key_pem
-    authority        = module.platform.authority
-  }
-
-  siem_start = templatefile("${path.module}/siem.yaml.tftpl", {
-    files              = local.siem_files
-    region             = var.region
-    queues             = { for name, queue in aws_sqs_queue.logs : name => queue.url }
-    log_group          = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"
-    firewall_log_group = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.firewall_log}:*"
-    reader_role        = aws_iam_role.log_reader.arn
-  })
-
   log_sources = {
     trail    = "AWSLogs/${var.production_account_id}/CloudTrail/"
     flow     = "vpc/"
     balancer = "balancer/"
   }
-}
 
-resource "random_password" "siem" {
-  for_each = toset(["elastic", "kibana", "shipper", "key"])
-
-  length  = 32
-  special = false
-}
-
-resource "tls_private_key" "siem" {
-  algorithm   = "ECDSA"
-  ecdsa_curve = "P256"
-}
-
-resource "tls_cert_request" "siem" {
-  private_key_pem = tls_private_key.siem.private_key_pem
-  dns_names       = ["siem.orvessa.example", "kibana.orvessa.example"]
-
-  subject {
-    common_name = "siem.orvessa.example"
+  sources = {
+    TRAIL_QUEUE        = aws_sqs_queue.logs["trail"].url
+    FLOW_QUEUE         = aws_sqs_queue.logs["flow"].url
+    BALANCER_QUEUE     = aws_sqs_queue.logs["balancer"].url
+    CLUSTER_LOG_GROUP  = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.cluster_log}:*"
+    FIREWALL_LOG_GROUP = "${local.arn}:logs:${var.region}:${var.production_account_id}:log-group:${module.platform.firewall_log}:*"
+    READER_ROLE        = aws_iam_role.log_reader.arn
   }
 }
 
-resource "tls_locally_signed_cert" "siem" {
-  cert_request_pem      = tls_cert_request.siem.cert_request_pem
-  ca_private_key_pem    = module.platform.authority_key
-  ca_cert_pem           = module.platform.authority
-  validity_period_hours = 24 * 90
-  early_renewal_hours   = 24 * 30
-  set_subject_key_id    = true
-  allowed_uses          = ["digital_signature", "server_auth", "client_auth"]
-}
-
-resource "aws_ssm_parameter" "siem" {
+data "aws_vpc" "monitoring" {
   provider = aws.security
-  for_each = toset(["elastic-password", "kibana-password", "kibana-key", "shipper-password", "certificate", "certificate-key", "authority"])
-
-  name  = "/orvessa-monitoring/${each.key}"
-  type  = "SecureString"
-  value = local.siem_secrets[each.key]
-}
-
-resource "aws_vpc" "security" {
-  provider = aws.security
-
-  cidr_block           = "10.60.0.0/24"
-  enable_dns_support   = true
-  enable_dns_hostnames = true
 
   tags = { Name = "orvessa-monitoring" }
 }
 
-resource "aws_default_security_group" "security" {
+data "aws_route_table" "monitoring" {
   provider = aws.security
 
-  vpc_id = aws_vpc.security.id
+  vpc_id = data.aws_vpc.monitoring.id
+  tags   = { Name = "orvessa-monitoring" }
 }
 
-resource "aws_internet_gateway" "security" {
+data "aws_security_group" "monitoring" {
   provider = aws.security
 
-  vpc_id = aws_vpc.security.id
-
-  tags = { Name = "orvessa-monitoring" }
+  vpc_id = data.aws_vpc.monitoring.id
+  name   = "orvessa-monitoring-platform"
 }
 
-resource "aws_subnet" "security" {
+data "aws_iam_role" "siem" {
   provider = aws.security
 
-  vpc_id            = aws_vpc.security.id
-  availability_zone = module.platform.network.zones[0]
-  cidr_block        = "10.60.0.0/26"
-
-  tags = { Name = "orvessa-monitoring" }
+  name = "orvessa-monitoring-siem"
 }
 
-resource "aws_route_table" "security" {
+data "aws_instance" "siem" {
   provider = aws.security
 
-  vpc_id = aws_vpc.security.id
+  filter {
+    name   = "tag:Name"
+    values = ["orvessa-monitoring-siem"]
+  }
 
-  tags = { Name = "orvessa-monitoring" }
+  filter {
+    name   = "instance-state-name"
+    values = ["pending", "running"]
+  }
 }
 
-resource "aws_route_table_association" "security" {
+data "aws_ssm_parameter" "siem" {
   provider = aws.security
+  for_each = toset(["elastic-password", "shipper-password", "authority"])
 
-  subnet_id      = aws_subnet.security.id
-  route_table_id = aws_route_table.security.id
+  name = "/orvessa-monitoring/${each.key}"
 }
 
-resource "aws_route" "security_internet" {
+resource "aws_ssm_parameter" "sources" {
   provider = aws.security
 
-  route_table_id         = aws_route_table.security.id
-  destination_cidr_block = "0.0.0.0/0"
-  gateway_id             = aws_internet_gateway.security.id
+  name        = "/orvessa-monitoring/sources/zone-c"
+  description = "What the monitoring platform collects from Zone C, read when its server starts"
+  type        = "String"
+  value       = jsonencode(local.sources)
 }
 
 resource "aws_vpc_peering_connection" "monitoring" {
   vpc_id        = module.platform.network.id
-  peer_vpc_id   = aws_vpc.security.id
+  peer_vpc_id   = data.aws_vpc.monitoring.id
   peer_owner_id = var.security_account_id
   auto_accept   = false
 
@@ -158,50 +101,33 @@ resource "aws_route" "from_monitoring" {
   provider = aws.security
   for_each = module.platform.network.node_subnets
 
-  route_table_id            = aws_route_table.security.id
+  route_table_id            = data.aws_route_table.monitoring.id
   destination_cidr_block    = each.value
   vpc_peering_connection_id = aws_vpc_peering_connection_accepter.monitoring.id
-}
-
-resource "aws_security_group" "siem" {
-  provider = aws.security
-
-  name        = "orvessa-monitoring-siem"
-  description = "Elastic Security: analysts from the lab allowlist, logs from the worker nodes"
-  vpc_id      = aws_vpc.security.id
-}
-
-resource "aws_security_group_rule" "analysts" {
-  provider = aws.security
-
-  type              = "ingress"
-  description       = "Kibana from the lab allowlist"
-  security_group_id = aws_security_group.siem.id
-  protocol          = "tcp"
-  from_port         = 443
-  to_port           = 443
-  cidr_blocks       = local.reachable
 }
 
 resource "aws_vpc_security_group_ingress_rule" "shippers" {
   provider = aws.security
   for_each = module.platform.network.node_subnets
 
-  description       = "Logs from the worker nodes in ${each.key}"
-  security_group_id = aws_security_group.siem.id
+  description       = "Logs from the Zone C worker nodes in ${each.key}"
+  security_group_id = data.aws_security_group.monitoring.id
   cidr_ipv4         = each.value
   ip_protocol       = "tcp"
   from_port         = 9200
   to_port           = 9200
 }
 
-resource "aws_vpc_security_group_egress_rule" "siem" {
+resource "aws_vpc_security_group_ingress_rule" "runner" {
   provider = aws.security
+  for_each = toset(nonsensitive(var.runner))
 
-  description       = "Updates, images and AWS services"
-  security_group_id = aws_security_group.siem.id
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
+  description       = "Kibana from the Zone C build machine while it tests"
+  security_group_id = data.aws_security_group.monitoring.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
 }
 
 resource "aws_sqs_queue" "logs" {
@@ -262,26 +188,7 @@ resource "aws_s3_bucket_notification" "logs" {
   depends_on = [aws_sqs_queue_policy.logs]
 }
 
-data "aws_iam_policy_document" "siem_trust" {
-  statement {
-    actions = ["sts:AssumeRole"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["ec2.amazonaws.com"]
-    }
-  }
-}
-
-resource "aws_iam_role" "siem" {
-  provider = aws.security
-
-  name               = "orvessa-monitoring-siem"
-  description        = "Reads the log archive, its own settings and the production cluster's log"
-  assume_role_policy = data.aws_iam_policy_document.siem_trust.json
-}
-
-data "aws_iam_policy_document" "siem" {
+data "aws_iam_policy_document" "zone_c_sources" {
   statement {
     sid       = "ReadTheLogArchive"
     actions   = ["s3:GetObject"]
@@ -295,48 +202,18 @@ data "aws_iam_policy_document" "siem" {
   }
 
   statement {
-    sid       = "ReadItsOwnSettings"
-    actions   = ["ssm:GetParameter"]
-    resources = ["${local.arn}:ssm:${var.region}:${var.security_account_id}:parameter/orvessa-monitoring/*"]
-  }
-
-  statement {
     sid       = "ReadTheClusterLogInProduction"
     actions   = ["sts:AssumeRole"]
     resources = [aws_iam_role.log_reader.arn]
   }
-
-  statement {
-    sid       = "SayThatThisServerIsReady"
-    actions   = ["ssm:UpdateInstanceInformation"]
-    resources = ["${local.arn}:ec2:${var.region}:${var.security_account_id}:instance/*"]
-  }
-
-  statement {
-    sid = "AcceptSessionsOpenedWithAnAwsSignIn"
-    actions = [
-      "ssmmessages:CreateControlChannel",
-      "ssmmessages:CreateDataChannel",
-      "ssmmessages:OpenControlChannel",
-      "ssmmessages:OpenDataChannel",
-    ]
-    resources = ["*"]
-  }
 }
 
-resource "aws_iam_role_policy" "siem" {
+resource "aws_iam_role_policy" "zone_c_sources" {
   provider = aws.security
 
-  name   = "siem"
-  role   = aws_iam_role.siem.id
-  policy = data.aws_iam_policy_document.siem.json
-}
-
-resource "aws_iam_instance_profile" "siem" {
-  provider = aws.security
-
-  name = "orvessa-monitoring-siem"
-  role = aws_iam_role.siem.name
+  name   = "zone-c-sources"
+  role   = data.aws_iam_role.siem.name
+  policy = data.aws_iam_policy_document.zone_c_sources.json
 }
 
 data "aws_iam_policy_document" "log_reader_trust" {
@@ -345,7 +222,7 @@ data "aws_iam_policy_document" "log_reader_trust" {
 
     principals {
       type        = "AWS"
-      identifiers = [aws_iam_role.siem.arn]
+      identifiers = [data.aws_iam_role.siem.arn]
     }
   }
 }
@@ -377,4 +254,100 @@ resource "aws_iam_role_policy" "log_reader" {
   name   = "cluster-log"
   role   = aws_iam_role.log_reader.id
   policy = data.aws_iam_policy_document.log_reader.json
+}
+
+removed {
+  from = aws_vpc.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_default_security_group.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_internet_gateway.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_subnet.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_route_table.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_route_table_association.security
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_route.security_internet
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_iam_role.siem
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_iam_role_policy.siem
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_iam_instance_profile.siem
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.siem
+
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_instance.siem
+
+  lifecycle {
+    destroy = false
+  }
 }

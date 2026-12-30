@@ -31,7 +31,7 @@ OFF_MINUTES = 50
 HOURLY = "running.tf"
 PARTS = {HERE: "", HERE.parent / "modules" / "log-archive": "module.archive.", HERE.parent / "modules" / "orvessapay": "module.platform."}
 CLUSTER = "orvessapay-prod"
-NAMES_THE_RUNNER = ("aws_security_group_rule.analysts", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
+NAMES_THE_RUNNER = ("aws_vpc_security_group_ingress_rule.runner", "module.platform.aws_security_group_rule.balancer", "module.platform.aws_s3_bucket_policy.kyc")
 DECLARED = re.compile(r'^resource "(\w+)" "(\w+)"', re.MULTILINE)
 CHARGED = {"aws_db_instance", "aws_ebs_volume", "aws_eip", "aws_eks_cluster", "aws_eks_node_group", "aws_instance", "aws_lb", "aws_nat_gateway", "aws_wafv2_web_acl"}
 FREE_PLAN = "free-part.tfplan"
@@ -367,7 +367,7 @@ def settings(out, images):
 
 def monitoring(out):
     built = outputs()
-    private_file(out, {**built["monitoring"], "authority": built["authority"]})
+    private_file(out, built["monitoring"])
     print("Settings for the log shippers written")
 
 

@@ -169,11 +169,6 @@ moved {
 }
 
 moved {
-  from = tls_private_key.certificate["siem"]
-  to   = tls_private_key.siem
-}
-
-moved {
   from = tls_self_signed_cert.authority
   to   = module.platform.tls_self_signed_cert.authority
 }
