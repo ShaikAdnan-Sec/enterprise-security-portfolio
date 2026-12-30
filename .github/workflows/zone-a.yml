@@ -104,8 +104,11 @@ jobs:
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |
+          for phase in rename found sites join; do
+            python lab/infrastructure/aws/zone-a/switch.py wait --inventory "$RUNNER_TEMP/inventory.json"
+            ansible-playbook -i "$RUNNER_TEMP/inventory.json" "lab/directory/ansible/$phase.yml"
+          done
           python lab/infrastructure/aws/zone-a/switch.py wait --inventory "$RUNNER_TEMP/inventory.json"
-          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/forest.yml
       - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}

@@ -1,0 +1,21 @@
+- name: DC01 founds corp.orvessa.internal in Cyberjaya
+  hosts: dc01
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: A new forest
+      microsoft.ad.domain:
+        dns_domain_name: corp.orvessa.internal
+        domain_netbios_name: ORVESSA
+        safe_mode_password: "{{ forest_password }}"
+        install_dns: true
+        reboot: false
+      register: founded
+      no_log: true
+
+    - name: Restart, which the build waits for before its next step
+      ansible.windows.win_shell: shutdown.exe /r /t 15 /d p:4:1
+      async: 1
+      poll: 0
+      when: founded.reboot_required

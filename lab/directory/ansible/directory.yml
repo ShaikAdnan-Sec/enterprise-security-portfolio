@@ -1,3 +1,27 @@
+- name: DC02 serves the directory and forwards what it cannot resolve
+  hosts: dc02
+  gather_facts: false
+  tasks:
+    - name: DC02 answers directory requests and forwards what it cannot resolve
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          Get-ADDomain | Out-Null
+          Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
+      register: ready
+      retries: 20
+      delay: 30
+      until: ready is succeeded
+
+- name: Both domain controllers resolve through each other
+  hosts: controllers
+  gather_facts: false
+  tasks:
+    - name: Each asks its partner first, then itself
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        dns_servers: "{{ dns_order }}"
+
 - name: The directory from the workforce
   hosts: dc01
   gather_facts: false

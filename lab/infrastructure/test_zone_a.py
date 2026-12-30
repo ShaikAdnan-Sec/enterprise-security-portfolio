@@ -117,12 +117,12 @@ def time_of(text):
     return time.mktime(time.strptime(text, "%Y-%m-%dT%H:%M:%S")) - time.timezone
 
 
-def test_the_playbook_waits_until_both_controllers_answer_session_manager(monkeypatch):
-    answers = iter([{"InstanceInformationList": [{"InstanceId": "i-1", "PingStatus": "Online"}]},
-                    {"InstanceInformationList": [{"InstanceId": "i-1", "PingStatus": "Online"}, {"InstanceId": "i-2", "PingStatus": "Online"}]}])
-    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: next(answers))
+def test_the_build_waits_until_each_controller_answers_a_command_after_its_restart(monkeypatch):
+    asked = []
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: asked.append(instance) or {"up": True})
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
     switch.registered(["i-1", "i-2"])
+    assert asked == ["i-1", "i-2"]
 
 
 def test_long_steps_over_session_manager_have_an_hour(tmp_path, monkeypatch):

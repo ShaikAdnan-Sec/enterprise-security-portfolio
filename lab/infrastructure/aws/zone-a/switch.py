@@ -162,16 +162,11 @@ def run_on(instance, script, minutes=10):
     raise SwitchError(f"The check on {instance} gave no answer within {minutes} minutes")
 
 
-def registered(instances, minutes=20):
-    deadline = time.time() + minutes * 60
-    while time.time() < deadline:
-        found = aws(["ssm", "describe-instance-information", "--filters", f"Key=InstanceIds,Values={','.join(instances)}"])
-        online = {item["InstanceId"] for item in found.get("InstanceInformationList", []) if item.get("PingStatus") == "Online"}
-        if online >= set(instances):
-            print(f"{len(instances)} domain controllers answer Session Manager")
-            return
-        time.sleep(20)
-    raise SwitchError(f"Not every domain controller registered with Session Manager within {minutes} minutes")
+def registered(instances, minutes=25):
+    time.sleep(60)
+    for instance in instances:
+        run_on(instance, "[pscustomobject]@{ up = $true; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress", minutes=minutes)
+    print(f"{len(instances)} domain controllers answer Session Manager")
 
 
 def wait(inventory_file):

@@ -46,7 +46,7 @@ jobs:
         run: |
           pip install -r lab/directory/ansible/requirements.txt
           ansible-galaxy collection install --no-deps -r lab/directory/ansible/requirements.yml
-          ansible-playbook --syntax-check -i localhost, lab/directory/ansible/forest.yml lab/directory/ansible/directory.yml
+          ansible-playbook --syntax-check -i localhost, lab/directory/ansible/rename.yml lab/directory/ansible/found.yml lab/directory/ansible/sites.yml lab/directory/ansible/join.yml lab/directory/ansible/directory.yml
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |

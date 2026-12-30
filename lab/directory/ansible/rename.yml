@@ -1,0 +1,24 @@
+- name: Each server gets the forest password and its name
+  hosts: controllers
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: The built-in administrator takes the session's password, which becomes the forest's
+      ansible.windows.win_user:
+        name: Administrator
+        password: "{{ forest_password }}"
+        update_password: always
+        password_never_expires: false
+      no_log: true
+
+    - name: Each server takes its name before it becomes a domain controller
+      ansible.windows.win_hostname:
+        name: "{{ inventory_hostname | upper }}"
+      register: renamed
+
+    - name: Restart, which the build waits for before its next step
+      ansible.windows.win_shell: shutdown.exe /r /t 15 /d p:4:1
+      async: 1
+      poll: 0
+      when: renamed.reboot_required
