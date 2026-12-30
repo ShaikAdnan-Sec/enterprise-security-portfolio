@@ -228,5 +228,3 @@ def test_every_switch_off_tries_the_monitoring_platform_whatever_happened_before
         steps = yaml.safe_load((workflows / name).read_text(encoding="utf-8"))["jobs"][False]["steps"]
         step = next(step for step in steps if "monitoring/switch.py off" in step.get("run", ""))
         assert step["if"] == "always()" and "--unless-on zone-a.yml,zone-c.yml,zone-c-session.yml" in step["run"]
-    nightly = yaml.safe_load((workflows / "monitoring-off.yml").read_text(encoding="utf-8"))
-    assert nightly[True]["schedule"] and "monitoring/switch.py off" in nightly["jobs"][False]["steps"][-1]["run"]

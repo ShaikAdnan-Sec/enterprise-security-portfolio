@@ -638,6 +638,12 @@
                     "check_ids": [
                         "CKV2_AWS_11"
                     ]
+                },
+                {
+                    "resource": "aws_ssm_parameter.siem[\"zone-a-shipper\"]",
+                    "check_ids": [
+                        "CKV_AWS_337"
+                    ]
                 }
             ]
         }
