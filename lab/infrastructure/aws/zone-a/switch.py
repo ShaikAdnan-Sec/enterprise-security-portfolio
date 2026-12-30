@@ -163,9 +163,17 @@ def run_on(instance, script, minutes=10):
 
 
 def registered(instances, minutes=25):
+    deadline = time.time() + minutes * 60
     time.sleep(60)
     for instance in instances:
-        run_on(instance, "[pscustomobject]@{ up = $true; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress", minutes=minutes)
+        while True:
+            try:
+                run_on(instance, "[pscustomobject]@{ up = $true; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress", minutes=minutes)
+                break
+            except SwitchError as error:
+                if "InvalidInstanceId" not in str(error) or time.time() > deadline:
+                    raise
+                time.sleep(20)
     print(f"{len(instances)} domain controllers answer Session Manager")
 
 

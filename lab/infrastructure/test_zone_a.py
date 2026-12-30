@@ -139,3 +139,23 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
     assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
     chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
     assert len(chained) == 3 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+
+
+def test_the_wait_tries_again_while_a_new_server_has_not_registered_yet(monkeypatch):
+    answers = [switch.SwitchError("aws ssm failed: (InvalidInstanceId) Instances not in a valid state"), {"up": True}, {"up": True}]
+    def run_on(instance, script, minutes=10):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(switch, "run_on", run_on)
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.registered(["i-1", "i-2"])
+    assert answers == []
+
+
+def test_the_wait_stops_on_any_other_error(monkeypatch):
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: (_ for _ in ()).throw(switch.SwitchError("AccessDenied")))
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    with pytest.raises(switch.SwitchError, match="AccessDenied"):
+        switch.registered(["i-1"])
