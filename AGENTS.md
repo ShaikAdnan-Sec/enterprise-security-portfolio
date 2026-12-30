@@ -26,6 +26,7 @@ A security portfolio built around a fictional company, Orvessa Financial Group. 
 - No references to AI tools anywhere in the repository or git history: no co-author or session trailers in commits, no tool names in files.
 - Commit straight to `main`; this is a single-maintainer repository. Commit messages are one plain sentence in the imperative.
 - Anything that can cost money (cloud resources, paid APIs, larger instance sizes) is stated with its cost and approved before it is created.
+- A paid run proves a build; it is never the way to test one. Before asking for it, walk every step as the real system runs it and test each for free in the runtime it really uses. On the Windows servers that is Windows PowerShell 5.1, run as SYSTEM over Session Manager, which the `windows-powershell` job in repository checks covers, not the PowerShell 7 of the Linux checks. Also check the target system's own rules, such as AD's password complexity, a domain controller's permissions and service limits. After a failed run, check every step that follows it as well as the one that failed.
 - All data is synthetic. Card numbers use test BIN ranges; people come from the shared name pools in `lab/population/names.yaml`.
 - No real secrets in the repository. Each stack generates its own with `scripts/new-env.py` into a git-ignored `.env`. Never read, print or commit a `.env`.
 - Seeded weaknesses are realistic, documented, added to `catalog/scenarios.yaml` and held in place by a test that fails if the weakness disappears. Everything else is built to current good practice.
@@ -72,6 +73,7 @@ Independent pieces of work, such as research across many sources or a review, ca
 | Area | Command |
 |---|---|
 | All shared checks, on Linux | `python tools/checks/run.py`, or name some of them, for example `python tools/checks/run.py catalog links`; add `--committed` before a push to check exactly what it publishes |
+| Server scripts on Windows PowerShell 5.1 | `python tools/checks/windows_powershell.py` on Windows, before any Zone A run; also the `windows-powershell` job of repository checks |
 | Catalog and generated docs | `python tools/build_catalog.py --check` |
 | Documentation site | `python tools/build_site.py && zensical build --strict --config-file build/site.yml` |
 | Secrets | `gitleaks git --redact .` |
