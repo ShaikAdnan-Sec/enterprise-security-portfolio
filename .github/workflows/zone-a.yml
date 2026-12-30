@@ -186,7 +186,7 @@ jobs:
           role-skip-session-tagging: true
           role-duration-seconds: 3600
           aws-region: ap-southeast-5
-      - name: The audit policy, the agents that ship the domain controllers' logs, and Remote Desktop on DC01
+      - name: The audit policy, the agents that ship the domain controllers' logs, and Remote Desktop on DC01 only
         timeout-minutes: 30
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"
@@ -224,7 +224,8 @@ jobs:
           aws-region: ap-southeast-5
       - name: Live checks of the forest and its seeded conditions
         run: python lab/infrastructure/aws/zone-a/switch.py check --manifest "$RUNNER_TEMP/manifest.json" --inventory "$RUNNER_TEMP/inventory.json"
-      - name: The way in reaches DC01's own Remote Desktop through Session Manager
+      - name: The way in reaches DC01's own Remote Desktop through Session Manager, and DC02 has none
+        timeout-minutes: 20
         run: python lab/infrastructure/aws/zone-a/connect.py --check --role build
       - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:

@@ -1,3 +1,42 @@
+- name: Windows Firewall admits Remote Desktop from no network on either domain controller
+  hosts: controllers
+  gather_facts: false
+  tasks:
+    - name: Every inbound rule that allows port 3389 is switched off
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count -gt 0 })
+          if ($rules.Count -gt 0) { $rules | Disable-NetFirewallRule }
+          $left = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count
+          if ($left -gt 0) { throw "$left firewall rules still admit Remote Desktop" }
+          $Ansible.Changed = $rules.Count -gt 0
+
+- name: DC02 has no way in, so its Remote Desktop is off
+  hosts: dc02
+  gather_facts: false
+  tasks:
+    - name: Remote Desktop refuses connections
+      ansible.windows.win_regedit:
+        path: HKLM:\System\CurrentControlSet\Control\Terminal Server
+        name: fDenyTSConnections
+        data: 1
+        type: dword
+
+    - name: The service stops listening
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $restart = (Get-Date).AddMinutes(1)
+          $deadline = (Get-Date).AddMinutes(3)
+          $restarted = $false
+          while (Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue) {
+            if ((Get-Date) -gt $deadline) { throw 'Remote Desktop still listens on 3389' }
+            if (-not $restarted -and (Get-Date) -gt $restart) { Restart-Service -Name TermService -Force; $restarted = $true }
+            Start-Sleep -Seconds 5
+          }
+          $Ansible.Changed = $false
+
 - name: DC01 takes Remote Desktop through Session Manager only, with network level authentication over TLS
   hosts: dc01
   gather_facts: false

@@ -2,6 +2,7 @@ import argparse
 import base64
 import contextlib
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -18,6 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import switch
 
+_spec = importlib.util.spec_from_file_location("lab_clipboard", Path(__file__).resolve().parents[1] / "clipboard.py")
+clipboards = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(clipboards)
+
 ROLES = {"owner": "OrganizationAccountAccessRole", "build": "lab-zone-c-build"}
 ACCOUNTS = {"production": "orvessa-zone-c-prod", "security": "orvessa-security"}
 GATEWAY, MONITORING = "orvessapay-prod-egress", "orvessa-monitoring-siem"
@@ -27,8 +32,7 @@ PAGES = ["https://business.orvessapay.example/", f"https://{KIBANA}/"]
 CHECKS = [(PLATFORM_PORT, "api.orvessapay.example", "/healthz"), (PLATFORM_PORT, "business.orvessapay.example", "/"), (KIBANA_PORT, KIBANA, "/login")]
 BROWSERS = ["chrome", "google-chrome", "chromium", "msedge", r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
-CLIPBOARDS = [(["clip"], ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]), (["pbcopy"], ["pbpaste"]), (["wl-copy"], ["wl-paste"]),
-              (["xclip", "-selection", "clipboard"], ["xclip", "-selection", "clipboard", "-o"])]
+CLIPBOARDS = clipboards.CLIPBOARDS
 
 
 def sign_in(role):

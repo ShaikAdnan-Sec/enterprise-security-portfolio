@@ -31,10 +31,9 @@ def server_scripts():
     scripts["zone-a-check.ps1"] = switch.CHECK
     scripts["zone-a-booted.ps1"] = switch.BOOTED
     scripts["zone-a-up.ps1"] = switch.UP
-    spec = importlib.util.spec_from_file_location("zone_a_connect", CONNECT)
-    connect = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(connect)
+    connect = connect_module()
     scripts["zone-a-certificates.ps1"] = connect.CERTIFICATES
+    scripts["zone-a-shut.ps1"] = connect.SHUT
     scripts["zone-a-audited.ps1"] = switch.AUDITED
     for playbook in sorted(PLAYBOOKS.glob("*.yml")):
         if playbook.stem.startswith("requirements"):
@@ -138,25 +137,47 @@ def connect_module():
     return connect
 
 
-def rehearse_remote_desktop(folder):
-    connect = connect_module()
-    play = yaml.safe_load((PLAYBOOKS / "remote.yml").read_text(encoding="utf-8"))[0]
+def plays_of(name):
+    return {play["hosts"]: play["tasks"] for play in yaml.safe_load((PLAYBOOKS / name).read_text(encoding="utf-8"))}
+
+
+def registry_of(tasks):
     values = []
-    for task in play["tasks"]:
+    for task in tasks:
         module = task.get("ansible.windows.win_regedit")
         if module:
             for item in task.get("loop", [{"name": module["name"], "data": module["data"]}]):
                 values.append((module["path"], item["name"], item["data"]))
-    listen = next(task["ansible.windows.win_powershell"]["script"] for task in play["tasks"] if "ansible.windows.win_powershell" in task)
-    Path(folder, "listen.ps1").write_text(listen.replace("$Ansible.Changed = $false", ""), encoding="ascii")
-    Path(folder, "certificates.ps1").write_text(connect.CERTIFICATES, encoding="ascii")
-    saved = json.loads(run("$ErrorActionPreference = 'Stop'; @(" + ", ".join(f"[pscustomobject]@{{ path = '{path}'; name = '{name}'; data = (Get-ItemProperty -Path '{path}' -Name {name} -ErrorAction SilentlyContinue).{name} }}" for path, name, _ in values) + ") | ConvertTo-Json -Compress").strip().splitlines()[-1])
+    return values
+
+
+def scripts_of(tasks):
+    return [task["ansible.windows.win_powershell"]["script"].replace("$Ansible.Changed", "$changed") for task in tasks if "ansible.windows.win_powershell" in task]
+
+
+def rehearse_remote_desktop(folder):
+    connect = connect_module()
+    plays = plays_of("remote.yml")
+    names = sorted({(path, name) for host in ("dc01", "dc02") for path, name, _ in registry_of(plays[host])})
+    saved = json.loads(run("$ErrorActionPreference = 'Stop'; [pscustomobject]@{ values = @(" + ", ".join(
+        f"[pscustomobject]@{{ path = '{path}'; name = '{name}'; data = (Get-ItemProperty -Path '{path}' -Name {name} -ErrorAction SilentlyContinue).{name} }}" for path, name in names)
+        + "); start = [string](Get-Service -Name TermService).StartType; running = ((Get-Service -Name TermService).Status -eq 'Running'); "
+        "rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count -gt 0 } | ForEach-Object { $_.Name }) } | ConvertTo-Json -Compress -Depth 4").strip().splitlines()[-1])
+    def apply(host):
+        script = "$ErrorActionPreference = 'Stop'\n" + "\n".join(f"Set-ItemProperty -Path '{path}' -Name {name} -Value {data} -Type DWord" for path, name, data in registry_of(plays[host]))
+        if host == "dc01":
+            script += "\nSet-Service -Name TermService -StartupType Automatic\nStart-Service -Name TermService"
+        for number, body in enumerate(scripts_of(plays[host])):
+            Path(folder, f"{host}-{number}.ps1").write_text(body, encoding="ascii")
+            script += f"\n& '{Path(folder, f'{host}-{number}.ps1')}'"
+        run(script)
     try:
-        run("$ErrorActionPreference = 'Stop'\n" + "\n".join(f"Set-ItemProperty -Path '{path}' -Name {name} -Value {data} -Type DWord" for path, name, data in values)
-            + f"\nSet-Service -Name TermService -StartupType Automatic\nStart-Service -Name TermService\n& '{Path(folder, 'listen.ps1')}'")
+        apply("controllers")
+        apply("dc01")
+        Path(folder, "certificates.ps1").write_text(connect.CERTIFICATES, encoding="ascii")
         found = json.loads(run(f"& '{Path(folder, 'certificates.ps1')}'").strip().splitlines()[-1])
-        if not found.get("listening") or not found.get("nla"):
-            raise SystemExit(f"FAIL  Remote Desktop set up as remote.yml does is not listening with network level authentication: {found}")
+        if not found.get("listening") or not found.get("nla") or found.get("open_rules") != 0:
+            raise SystemExit(f"FAIL  Remote Desktop set up as remote.yml does is not listening with network level authentication behind a closed firewall: {found}")
         thumbprints = found["thumbprints"] if isinstance(found["thumbprints"], list) else [found["thumbprints"]]
         thumbprint = connect.confirm(connect.RDP_PORT, set(thumbprints), minutes=1)
         try:
@@ -166,12 +187,27 @@ def rehearse_remote_desktop(folder):
                 raise SystemExit(f"FAIL  a wrong certificate was refused for the wrong reason: {error}")
         else:
             raise SystemExit("FAIL  a certificate that is not the server's was believed")
-        print(f"pass  Remote Desktop set up as remote.yml does answers with network level authentication, its certificate {thumbprint[:8]}... is the one the server names, and another is refused")
+        print(f"pass  Remote Desktop set up as remote.yml does for DC01 answers on the server itself with network level authentication while Windows Firewall admits it from no network, "
+              f"its certificate {thumbprint[:8]}... is the one the server names, and another is refused")
+        apply("dc02")
+        Path(folder, "shut.ps1").write_text(connect.SHUT, encoding="ascii")
+        shut = json.loads(run(f"& '{Path(folder, 'shut.ps1')}'").strip().splitlines()[-1])
+        if shut.get("listening") or not shut.get("denied") or shut.get("open_rules") != 0:
+            raise SystemExit(f"FAIL  Remote Desktop set up as remote.yml does for DC02 is not off: {shut}")
+        print("pass  Remote Desktop set up as remote.yml does for DC02 stops listening, and the way in's check sees it off")
     finally:
-        restore = saved if isinstance(saved, list) else [saved]
-        run("\n".join((f"Set-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -Value {entry['data']} -Type DWord") if entry.get("data") is not None
-                       else f"Remove-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -ErrorAction SilentlyContinue" for entry in restore))
-
+        restore = []
+        for entry in saved["values"] if isinstance(saved["values"], list) else [saved["values"]]:
+            restore.append(f"Set-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -Value {entry['data']} -Type DWord" if entry.get("data") is not None
+                           else f"Remove-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -ErrorAction SilentlyContinue")
+        rules = saved.get("rules") or []
+        for rule in rules if isinstance(rules, list) else [rules]:
+            restore.append(f"Enable-NetFirewallRule -Name '{rule}'")
+        restore.append(f"Set-Service -Name TermService -StartupType {saved['start']}")
+        restore.append("Start-Service -Name TermService" if saved.get("running") else "Stop-Service -Name TermService -Force -ErrorAction SilentlyContinue")
+        result = subprocess.run([powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "\n".join(restore)], capture_output=True, text=True, env=plain_environment())
+        if result.returncode:
+            print(f"warning: the rehearsal could not restore Remote Desktop's settings: {result.stderr[-300:]}", file=sys.stderr)
 
 def rehearse():
     with tempfile.TemporaryDirectory() as folder:
@@ -197,6 +233,9 @@ def main():
         code = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), "-Folder", folder], env=plain_environment()).returncode
     if code or "--rehearse" not in sys.argv[1:]:
         return code
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        print("--rehearse changes the computer it runs on, so it runs only on GitHub's own runners", file=sys.stderr)
+        return 2
     rehearse()
     return 0
 

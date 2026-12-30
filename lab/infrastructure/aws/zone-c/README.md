@@ -96,7 +96,7 @@ python lab/infrastructure/aws/zone-c/connect.py --password
 | Check | Both must present a certificate of the lab authority for the right name |
 | Browser | Chrome or Edge opens the merchant dashboard and Kibana in a window with a profile of its own. It resolves only the zone's names to the tunnels and accepts only the keys that were just checked, so nothing is installed or changed on the computer. AWS ends a tunnel after 20 idle minutes; it is opened again while the browser runs. Quitting the browser closes the tunnels and deletes the profile |
 
-`--password` copies the password of the Kibana user `elastic` to the clipboard and removes it when the browser is closed, and `--check` only tests the way in. Its requests name themselves in a `User-Agent` header, because the firewall refuses requests without one; browsers always send one. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
+`--password` copies the password of the Kibana user `elastic` to the clipboard, on Windows kept out of the clipboard's history and of other devices, and removes it when the browser is closed, and `--check` only tests the way in. Its requests name themselves in a `User-Agent` header, because the firewall refuses requests without one; browsers always send one. It needs the AWS CLI and AWS's [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The cluster's API and the export bucket still accept allowlisted addresses only.
 
 ## Cost
 
