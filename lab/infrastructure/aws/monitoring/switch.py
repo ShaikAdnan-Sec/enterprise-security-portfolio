@@ -73,7 +73,10 @@ def addresses(text):
 
 
 def variables(out):
-    write_private(out, json.dumps({"security_account_id": account(), "allowlist": addresses(os.environ.get("LAB_ALLOWLIST", ""))}))
+    allowlist = addresses(os.environ.get("LAB_ALLOWLIST", ""))
+    if not allowlist:
+        raise SwitchError("LAB_ALLOWLIST is empty: give the environment of the job that switches the platform on its own copy of the secret")
+    write_private(out, json.dumps({"security_account_id": account(), "allowlist": allowlist}))
 
 
 def terraform(arguments):

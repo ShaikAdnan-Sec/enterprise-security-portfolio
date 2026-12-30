@@ -352,3 +352,12 @@ def test_the_audit_check_waits_for_the_policy_to_reach_dc02(tmp_path, monkeypatc
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
     switch.audited(restart_inventory(tmp_path))
     assert answers == {"i-1": [], "i-2": []} and "pass  dc02 audits as the policy says" in capsys.readouterr().out
+
+
+def test_the_approval_job_reads_no_secret_because_environment_secrets_never_reach_it():
+    import yaml
+
+    workflow = yaml.safe_load((HERE.parents[1] / ".github" / "workflows" / "zone-a.yml").read_text(encoding="utf-8"))
+    assert "environment" not in workflow["jobs"]["approval"]
+    assert "secrets." not in json.dumps(workflow["jobs"]["approval"])
+    assert workflow["jobs"][True]["environment"] == "zone-a-apply"

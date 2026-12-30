@@ -56,7 +56,7 @@ jobs:
           fi
       - name: The account is set up
         env:
-          READY: ${{ vars.AWS_ZONE_A_ROLE_ARN && vars.AWS_ZONE_A_OFF_ROLE_ARN && vars.AWS_ZONE_A_ACCOUNT_ID && vars.AWS_IMAGE_ACCOUNT_ID && vars.AWS_SECURITY_ACCOUNT_ID && secrets.LAB_ALLOWLIST && 'yes' }}
+          READY: ${{ vars.AWS_ZONE_A_ROLE_ARN && vars.AWS_ZONE_A_OFF_ROLE_ARN && vars.AWS_ZONE_A_ACCOUNT_ID && vars.AWS_IMAGE_ACCOUNT_ID && vars.AWS_SECURITY_ACCOUNT_ID && 'yes' }}
         run: test "$READY" = yes
 
   on:

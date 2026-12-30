@@ -150,6 +150,14 @@ def test_the_variables_hold_the_allowlist_as_single_addresses(github, monkeypatc
     assert json.loads(out.read_text(encoding="utf-8")) == {"security_account_id": "444444444444", "allowlist": ["203.0.113.10/32", "203.0.113.11/32"]}
 
 
+
+def test_an_empty_allowlist_stops_the_switch_on_before_anything_changes(github, monkeypatch, tmp_path):
+    monkeypatch.setenv("LAB_ALLOWLIST", "")
+    out = tmp_path / "monitoring.tfvars.json"
+    with pytest.raises(switch.SwitchError, match="LAB_ALLOWLIST is empty"):
+        switch.variables(out)
+    assert not out.exists()
+
 def test_account_numbers_are_never_printed():
     assert switch.redact("arn:aws:iam::444444444444:role/x") == "arn:aws:iam::<account>:role/x"
 
