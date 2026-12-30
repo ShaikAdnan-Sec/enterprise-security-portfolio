@@ -20,7 +20,7 @@
 
 ## Switching on and off
 
-**Zone A on** requires the owner's approval in `zone-a-apply`. It reads the sealed draw without showing it, builds the directory's manifest, applies Terraform, runs the [forest playbook](../../../directory/ansible/forest.yml) over Session Manager, and checks the forest and every seeded condition through Session Manager Run Command. After five hours the `zone-a-session` environment's wait timer switches the zone off; **Zone A off** also runs after a failed build and twice every night, and deletes everything tagged `lab-switch = zone-a` with a role that can do nothing else.
+**Zone A on** requires the owner's approval in `zone-a-apply`. It reads the sealed draw without showing it, builds the directory's manifest, applies Terraform, runs the [forest playbook](../../../directory/ansible/forest.yml) and then the [directory playbook](../../../directory/ansible/directory.yml) over Session Manager, each with fresh credentials, and checks the forest and every seeded condition through Session Manager Run Command. After five hours the `zone-a-session` environment's wait timer switches the zone off; **Zone A off** also runs after a failed build and twice every night, and deletes everything tagged `lab-switch = zone-a` with a role that can do nothing else.
 
 ## Cost
 

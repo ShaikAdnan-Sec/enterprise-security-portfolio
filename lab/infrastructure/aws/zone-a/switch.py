@@ -121,6 +121,7 @@ $domain = Get-ADDomain
 $root = "OU=Orvessa,$($domain.DistinguishedName)"
 $aceOf = { param($dn, $principal) (Get-Acl -Path "AD:$dn").Access | Where-Object { $_.IdentityReference -eq "$($domain.NetBIOSName)\$principal" } | ForEach-Object { $_.ActiveDirectoryRights.ToString() } }
 $leads = (Get-ADGroup -Identity 'GG-ORV-Infrastructure-Leads').DistinguishedName
+foreach ($attempt in 1..30) { if (@(& $aceOf $leads 'GG-ORV-Helpdesk-Operators') -match 'GenericAll') { break }; Start-Sleep -Seconds 20 }
 $llmnr = (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient' -Name EnableMulticast -ErrorAction SilentlyContinue).EnableMulticast
 $netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = True' | Where-Object TcpipNetbiosOptions -ne 2).Count -eq 0
 [pscustomobject]@{

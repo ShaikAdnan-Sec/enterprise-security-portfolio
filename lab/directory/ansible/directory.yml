@@ -1,0 +1,32 @@
+- name: The directory from the workforce
+  hosts: dc01
+  gather_facts: false
+  tasks:
+    - name: The forest and domain run at the Windows Server 2025 level
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $domain = Get-ADDomain
+          if ($domain.DomainMode -ne 'Windows2025Domain') { Set-ADDomainMode -Identity $domain -DomainMode Windows2025Domain -Confirm:$false }
+          $forest = Get-ADForest
+          if ($forest.ForestMode -ne 'Windows2025Forest') { Set-ADForestMode -Identity $forest -ForestMode Windows2025Forest -Confirm:$false }
+
+    - name: The manifest and the script that applies it
+      ansible.windows.win_copy:
+        src: "{{ item }}"
+        dest: C:\ProgramData\Orvessa\directory\
+      loop:
+        - "{{ manifest }}"
+        - "{{ playbook_dir }}/../apply-manifest.ps1"
+
+    - name: Apply the manifest
+      ansible.windows.win_powershell:
+        script: |
+          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json
+      register: applied
+      no_log: true
+
+    - name: Remove the manifest, which names who the draw changed
+      ansible.windows.win_file:
+        path: C:\ProgramData\Orvessa\directory\manifest.json
+        state: absent

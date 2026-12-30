@@ -19,6 +19,7 @@
 
     - name: The new name takes effect
       ansible.windows.win_reboot:
+        reboot_timeout: 1800
       when: renamed.reboot_required
 
 - name: DC01 founds corp.orvessa.internal in Cyberjaya
@@ -34,6 +35,7 @@
         safe_mode_password: "{{ forest_password }}"
         install_dns: true
         reboot: true
+        reboot_timeout: 1800
       no_log: true
 
     - name: Two sites, each with its subnet
@@ -45,7 +47,9 @@
           foreach ($subnet in @(@('10.10.10.0/24', 'Cyberjaya'), @('10.10.20.0/24', 'Johor-Bahru'))) {
             if (-not (Get-ADReplicationSubnet -Filter "Name -eq '$($subnet[0])'")) { New-ADReplicationSubnet -Name $subnet[0] -Site $subnet[1] }
           }
-          Get-ADReplicationSiteLink -Filter * | Set-ADReplicationSiteLink -SitesIncluded @{ Add = 'Johor-Bahru' } -ReplicationFrequencyInMinutes 15
+          $link = Get-ADReplicationSiteLink -Filter * | Select-Object -First 1
+          if ($link.SitesIncluded -notmatch 'Johor-Bahru') { Set-ADReplicationSiteLink -Identity $link -SitesIncluded @{ Add = 'Johor-Bahru' } }
+          Set-ADReplicationSiteLink -Identity $link -ReplicationFrequencyInMinutes 15
           Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
       register: sites
       retries: 20
@@ -73,6 +77,7 @@
         install_dns: true
         state: domain_controller
         reboot: true
+        reboot_timeout: 1800
       no_log: true
 
     - name: DC02 answers directory requests and forwards what it cannot resolve
@@ -94,46 +99,3 @@
       ansible.windows.win_dns_client:
         adapter_names: "*"
         dns_servers: "{{ dns_order }}"
-
-- name: The directory from the workforce
-  hosts: dc01
-  gather_facts: false
-  tasks:
-    - name: The forest and domain run at the Windows Server 2025 level
-      ansible.windows.win_powershell:
-        script: |
-          $ErrorActionPreference = 'Stop'
-          $domain = Get-ADDomain
-          if ($domain.DomainMode -ne 'Windows2025Domain') { Set-ADDomainMode -Identity $domain -DomainMode Windows2025Domain -Confirm:$false }
-          $forest = Get-ADForest
-          if ($forest.ForestMode -ne 'Windows2025Forest') { Set-ADForestMode -Identity $forest -ForestMode Windows2025Forest -Confirm:$false }
-
-    - name: The manifest and the script that applies it
-      ansible.windows.win_copy:
-        src: "{{ item }}"
-        dest: C:\ProgramData\Orvessa\directory\
-      loop:
-        - "{{ manifest }}"
-        - "{{ playbook_dir }}/../apply-manifest.ps1"
-
-    - name: Apply the manifest
-      ansible.windows.win_powershell:
-        script: |
-          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json
-      register: applied
-      no_log: true
-
-    - name: Remove the manifest, which names who the draw changed
-      ansible.windows.win_file:
-        path: C:\ProgramData\Orvessa\directory\manifest.json
-        state: absent
-
-- name: Session Manager's own account holds no rights in the forest
-  hosts: dc01
-  gather_facts: false
-  tasks:
-    - name: The ssm-user account, a domain account once the server is a domain controller, is switched off
-      ansible.windows.win_powershell:
-        script: |
-          $user = Get-ADUser -Filter "SamAccountName -eq 'ssm-user'"
-          if ($user) { Remove-ADGroupMember -Identity 'Administrators' -Members $user -Confirm:$false -ErrorAction SilentlyContinue; Disable-ADAccount -Identity $user }

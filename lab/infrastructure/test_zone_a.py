@@ -138,4 +138,4 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
     callers = [job for job in jobs.values() if job.get("uses") == "./.github/workflows/zone-a-off.yml"]
     assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
     chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
-    assert len(chained) == 2 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+    assert len(chained) == 3 and all(step["with"]["role-skip-session-tagging"] for step in chained)

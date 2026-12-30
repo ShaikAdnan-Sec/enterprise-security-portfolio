@@ -84,7 +84,7 @@ foreach ($entry in $manifest.acl) {
     if ($LASTEXITCODE -ne 0) { throw "Granting $($entry.right) on $target failed" }
 }
 
-$rootDse = [ADSI]'LDAP://RootDSE'
+$rootDse = [ADSI]"LDAP://$($domain.PDCEmulator)/RootDSE"
 $rootDse.Put('runProtectAdminGroupsTask', 1)
 $rootDse.SetInfo()
 

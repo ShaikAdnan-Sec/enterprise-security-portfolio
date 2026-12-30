@@ -20,7 +20,7 @@ The Group's directory is built from the [synthetic workforce](../population/READ
 
 Passwords are made on the domain controller and kept nowhere, apart from the weak pattern SC-01 needs. A user whose display name another person in the same unit shares is named with the account name in brackets, as administrators do, because a unit cannot hold two objects of one name. The script skips what already exists, so it can run again after an interruption; no test runs it twice yet.
 
-The Session Manager agent's local `ssm-user` becomes a domain account once a server is a domain controller; the build switches it off and removes it from Administrators when the forest is built.
+The Session Manager agent's local `ssm-user` becomes a domain account in Administrators once a server is a domain controller, and the agent enables it again at every Session Manager session, so it cannot be switched off for good. The lab accepts that account as the price of reaching the servers with no management port open; it is a tier-0 account a program reviewing the forest will find, and it exists only while the zone runs.
 
 ## Seeded conditions
 

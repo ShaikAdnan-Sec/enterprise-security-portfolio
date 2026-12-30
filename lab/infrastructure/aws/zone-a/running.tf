@@ -189,20 +189,6 @@ resource "aws_iam_role_policy_attachment" "controllers" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-data "aws_iam_policy_document" "controllers" {
-  statement {
-    sid       = "TakeTheFilesTheBuildSends"
-    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
-    resources = ["${aws_s3_bucket.transfer.arn}/*"]
-  }
-}
-
-resource "aws_iam_role_policy" "controllers" {
-  name   = "forest-build"
-  role   = aws_iam_role.controllers.id
-  policy = data.aws_iam_policy_document.controllers.json
-}
-
 resource "aws_iam_instance_profile" "controllers" {
   name = "${local.name}-controllers"
   role = aws_iam_role.controllers.name
