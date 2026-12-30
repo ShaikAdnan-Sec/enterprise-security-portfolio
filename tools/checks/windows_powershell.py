@@ -45,8 +45,12 @@ def powershell_exe():
     return shutil.which("powershell.exe") or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 
 
+def plain_environment():
+    return {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
+
+
 def run(script):
-    result = subprocess.run([powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, text=True)
+    result = subprocess.run([powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, text=True, env=plain_environment())
     if result.returncode:
         raise SystemExit(f"FAIL  {result.stdout[-800:]}{result.stderr[-800:]}")
     return result.stdout
@@ -142,7 +146,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         for name, text in scripts.items():
             Path(folder, name).write_text(text, encoding="ascii")
-        code = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), "-Folder", folder]).returncode
+        code = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), "-Folder", folder], env=plain_environment()).returncode
     if code or "--rehearse" not in sys.argv[1:]:
         return code
     rehearse()
