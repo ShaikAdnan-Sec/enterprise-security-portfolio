@@ -118,8 +118,6 @@ mock_provider "aws" {
 
 mock_provider "tls" {}
 
-mock_provider "random" {}
-
 variables {
   production_account_id = "111111111111"
   security_account_id   = "222222222222"
