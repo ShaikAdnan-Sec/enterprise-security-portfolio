@@ -1,11 +1,19 @@
 - name: Two AD sites, after the forest has come up
   hosts: dc01
   gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
   tasks:
     - name: Two sites, each with its subnet
       ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: ORVESSA\Administrator
+            password: "{{ forest_password }}"
         script: |
+          param([pscredential] $Credential)
           $ErrorActionPreference = 'Stop'
+          $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
           if (-not (Get-ADReplicationSite -Filter "Name -eq 'Cyberjaya'")) { Get-ADReplicationSite -Identity 'Default-First-Site-Name' | Rename-ADObject -NewName 'Cyberjaya' }
           if (-not (Get-ADReplicationSite -Filter "Name -eq 'Johor-Bahru'")) { New-ADReplicationSite -Name 'Johor-Bahru' }
           foreach ($subnet in @(@('10.10.10.0/24', 'Cyberjaya'), @('10.10.20.0/24', 'Johor-Bahru'))) {

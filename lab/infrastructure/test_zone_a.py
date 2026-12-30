@@ -208,3 +208,18 @@ def test_no_playbook_restarts_a_server_from_inside_its_session():
     for name in ("rename", "found", "sites", "join", "directory"):
         text = (playbooks / f"{name}.yml").read_text(encoding="utf-8")
         assert "shutdown" not in text and "win_reboot" not in text and "reboot: true" not in text
+
+
+def test_every_change_to_the_directory_runs_as_the_forest_administrator_not_as_the_domain_controller():
+    import yaml
+    playbooks = HERE.parent / "directory" / "ansible"
+    writers = [task for name in ("sites", "directory") for play in yaml.safe_load((playbooks / f"{name}.yml").read_text(encoding="utf-8")) if play["hosts"] == "dc01" for task in play["tasks"] if "ansible.windows.win_powershell" in task]
+    assert len(writers) == 3
+    for task in writers:
+        module = task["ansible.windows.win_powershell"]
+        assert module["sensitive_parameters"] == [{"name": "Credential", "username": "ORVESSA\\Administrator", "password": "{{ forest_password }}"}]
+        assert module["script"].startswith("param([pscredential] $Credential)")
+    script = (HERE.parent / "directory" / "apply-manifest.ps1").read_text(encoding="utf-8")
+    assert "[Parameter(Mandatory)] [pscredential] $Credential" in script
+    assert "$PSDefaultParameterValues['*-AD*:Credential'] = $Credential" in script
+    assert "-Credential $Credential" in script and "dsacls" not in script and "[ADSI]" not in script

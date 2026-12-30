@@ -1,13 +1,15 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $ManifestPath
+    [Parameter(Mandatory)] [string] $ManifestPath,
+    [Parameter(Mandatory)] [pscredential] $Credential
 )
 
 $ErrorActionPreference = 'Stop'
 Import-Module ActiveDirectory
+$PSDefaultParameterValues['*-AD*:Credential'] = $Credential
+New-PSDrive -Name OrvessaAD -PSProvider ActiveDirectory -Root '//RootDSE/' -Credential $Credential | Out-Null
 $manifest = Get-Content -Raw -Path $ManifestPath | ConvertFrom-Json
 $domain = Get-ADDomain
-$netbios = $domain.NetBIOSName
 
 function ConvertTo-SecurePassword([char[]] $Characters) {
     $secure = [System.Security.SecureString]::new()
@@ -79,12 +81,14 @@ if ($manifest.protected_users) { Add-ADGroupMember -Identity 'Protected Users' -
 
 foreach ($entry in $manifest.acl) {
     $target = if ($entry.target -like 'OU=*') { $entry.target } elseif ($entry.target -eq 'AdminSDHolder') { "CN=AdminSDHolder,CN=System,$($domain.DistinguishedName)" } else { (Get-ADGroup -Identity $entry.target).DistinguishedName }
-    $grant = if ($entry.right -eq 'GenericAll') { 'GA' } else { 'CC' }
-    & dsacls.exe $target /G "$netbios\$($entry.principal):$grant" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Granting $($entry.right) on $target failed" }
+    $rights = [System.DirectoryServices.ActiveDirectoryRights] $entry.right
+    $principal = (Get-ADGroup -Identity $entry.principal).SID
+    $acl = Get-Acl -Path "OrvessaAD:$target"
+    $acl.AddAccessRule([System.DirectoryServices.ActiveDirectoryAccessRule]::new($principal, $rights, [System.Security.AccessControl.AccessControlType]::Allow))
+    Set-Acl -Path "OrvessaAD:$target" -AclObject $acl
 }
 
-$rootDse = [ADSI]"LDAP://$($domain.PDCEmulator)/RootDSE"
+$rootDse = [System.DirectoryServices.DirectoryEntry]::new("LDAP://$($domain.PDCEmulator)/RootDSE", $Credential.UserName, $Credential.GetNetworkCredential().Password)
 $rootDse.Put('runProtectAdminGroupsTask', 1)
 $rootDse.SetInfo()
 

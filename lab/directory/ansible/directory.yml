@@ -25,11 +25,19 @@
 - name: The directory from the workforce
   hosts: dc01
   gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
   tasks:
     - name: The forest and domain run at the Windows Server 2025 level
       ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: ORVESSA\Administrator
+            password: "{{ forest_password }}"
         script: |
+          param([pscredential] $Credential)
           $ErrorActionPreference = 'Stop'
+          $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
           $domain = Get-ADDomain
           if ($domain.DomainMode -ne 'Windows2025Domain') { Set-ADDomainMode -Identity $domain -DomainMode Windows2025Domain -Confirm:$false }
           $forest = Get-ADForest
@@ -45,8 +53,13 @@
 
     - name: Apply the manifest
       ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: ORVESSA\Administrator
+            password: "{{ forest_password }}"
         script: |
-          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json
+          param([pscredential] $Credential)
+          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json -Credential $Credential
       register: applied
       no_log: true
 
