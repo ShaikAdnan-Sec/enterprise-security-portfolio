@@ -177,9 +177,34 @@ def registered(instances, minutes=25):
     print(f"{len(instances)} domain controllers answer Session Manager")
 
 
+BOOTED = "[pscustomobject]@{ booted = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o'); name = $env:COMPUTERNAME } | ConvertTo-Json -Compress"
+
+
+def controllers(inventory_file):
+    return json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]
+
+
 def wait(inventory_file):
-    hosts = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]
-    registered([host["ansible_host"] for host in hosts.values()])
+    registered([host["ansible_host"] for host in controllers(inventory_file).values()])
+
+
+def restart(inventory_file, names, minutes=30):
+    hosts = controllers(inventory_file)
+    instances = [hosts[name]["ansible_host"] for name in names]
+    before = {instance: run_on(instance, BOOTED)["booted"] for instance in instances}
+    aws(["ec2", "reboot-instances", "--instance-ids", *instances])
+    deadline = time.time() + minutes * 60
+    for instance in instances:
+        while True:
+            time.sleep(30)
+            try:
+                if run_on(instance, BOOTED)["booted"] != before[instance]:
+                    break
+            except SwitchError:
+                pass
+            if time.time() > deadline:
+                raise SwitchError(f"{instance} did not come back from its restart within {minutes} minutes")
+    print(f"{', '.join(names)} restarted and answer Session Manager")
 
 
 def expectations(manifest):
@@ -265,6 +290,9 @@ def main(argv=None):
     check_parser.add_argument("--inventory", required=True)
     sub.add_parser("off").add_argument("--role", required=True)
     sub.add_parser("wait").add_argument("--inventory", required=True)
+    restart_parser = sub.add_parser("restart")
+    restart_parser.add_argument("--inventory", required=True)
+    restart_parser.add_argument("hosts", nargs="+", choices=["dc01", "dc02"])
     args = parser.parse_args(argv)
     try:
         if args.action == "variables":
@@ -277,6 +305,8 @@ def main(argv=None):
             check(args.manifest, args.inventory)
         elif args.action == "wait":
             wait(args.inventory)
+        elif args.action == "restart":
+            restart(args.inventory, args.hosts)
         else:
             off(args.role)
     except SwitchError as error:

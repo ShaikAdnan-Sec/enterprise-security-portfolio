@@ -15,10 +15,3 @@
     - name: Each server takes its name before it becomes a domain controller
       ansible.windows.win_hostname:
         name: "{{ inventory_hostname | upper }}"
-      register: renamed
-
-    - name: Restart, which the build waits for before its next step
-      ansible.windows.win_shell: shutdown.exe /r /t 15 /d p:4:1
-      async: 1
-      poll: 0
-      when: renamed.reboot_required

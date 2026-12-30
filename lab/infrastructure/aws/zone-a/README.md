@@ -33,6 +33,7 @@ While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.
 | The gateway has a public address and forwards any outbound traffic of the sites | It is the zone's way out instead of a NAT gateway, which the guardrails forbid for its fixed price; it accepts traffic from the two sites only |
 | The domain controllers reach the internet on HTTPS, HTTP and NTP only | Updates and Session Manager need nothing else; everything else stays inside the zone |
 | No detailed monitoring on the servers, and the flow-log group and the session's secret use AWS's own keys | The servers live a few hours; a customer key costs a dollar a month each and protects nothing more for data that is deleted with the session |
+| The servers are restarted by EC2 between the forest's phases, and the build goes on only once each reports a later boot time | A restart started from Ansible inside a Session Manager command did not happen in run 4, so DC01's promotion found the rename still pending; EC2's restart does not depend on the session, and the boot time proves it took place |
 | The session's secret is not rotated | It exists for one session and is deleted at switch-off |
 | The transfer bucket has no versioning, replication, access log or event notifications | It holds the build's files for minutes and empties itself after a day; it is private, encrypted and refuses unencrypted connections |
 

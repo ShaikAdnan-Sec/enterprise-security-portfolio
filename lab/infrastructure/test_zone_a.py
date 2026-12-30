@@ -159,3 +159,52 @@ def test_the_wait_stops_on_any_other_error(monkeypatch):
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
     with pytest.raises(switch.SwitchError, match="AccessDenied"):
         switch.registered(["i-1"])
+
+
+def restart_inventory(tmp_path):
+    out = tmp_path / "inventory.json"
+    out.write_text(json.dumps({"controllers": {"hosts": {"dc01": {"ansible_host": "i-1"}, "dc02": {"ansible_host": "i-2"}}}}), encoding="utf-8")
+    return out
+
+
+def test_a_restart_comes_from_ec2_and_waits_until_each_server_has_booted_again(tmp_path, monkeypatch):
+    boots = {"i-1": ["one", "one", switch.SwitchError("Failed"), "two"], "i-2": ["one", "three"]}
+    rebooted = []
+    def run_on(instance, script, minutes=10):
+        answer = boots[instance].pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"booted": answer}
+    monkeypatch.setattr(switch, "run_on", run_on)
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: rebooted.append(arguments) or {})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.restart(restart_inventory(tmp_path), ["dc01", "dc02"])
+    assert rebooted == [["ec2", "reboot-instances", "--instance-ids", "i-1", "i-2"]]
+    assert boots == {"i-1": [], "i-2": []}
+
+
+def test_a_restart_restarts_only_the_servers_named(tmp_path, monkeypatch):
+    boots = {"i-2": ["one", "two"]}
+    rebooted = []
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": boots[instance].pop(0)})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: rebooted.append(arguments) or {})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.restart(restart_inventory(tmp_path), ["dc02"])
+    assert rebooted == [["ec2", "reboot-instances", "--instance-ids", "i-2"]]
+
+
+def test_a_server_that_never_boots_again_fails_the_build(tmp_path, monkeypatch):
+    clock = iter(range(0, 10**6, 600))
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": "one"})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(switch.time, "time", lambda: next(clock))
+    with pytest.raises(switch.SwitchError, match="did not come back from its restart"):
+        switch.restart(restart_inventory(tmp_path), ["dc01"])
+
+
+def test_no_playbook_restarts_a_server_from_inside_its_session():
+    playbooks = HERE.parent / "directory" / "ansible"
+    for name in ("rename", "found", "sites", "join", "directory"):
+        text = (playbooks / f"{name}.yml").read_text(encoding="utf-8")
+        assert "shutdown" not in text and "win_reboot" not in text and "reboot: true" not in text
