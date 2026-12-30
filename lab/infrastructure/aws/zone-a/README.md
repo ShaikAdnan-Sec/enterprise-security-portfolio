@@ -20,7 +20,7 @@
 
 ## Switching on and off
 
-**Zone A on** requires the owner's approval in `zone-a-apply`. It reads the sealed draw without showing it, builds the directory's manifest, applies Terraform, runs the [forest playbooks](../../../directory/ansible/rename.yml) and then the [directory playbook](../../../directory/ansible/directory.yml) over Session Manager, each with fresh credentials, and checks the forest and every seeded condition through Session Manager Run Command. After five hours the `zone-a-session` environment's wait timer switches the zone off; **Zone A off** also runs after a failed build and twice every night, and deletes everything tagged `lab-switch = zone-a` with a role that can do nothing else.
+**Zone A on** requires the owner's approval in `zone-a-apply` and refuses a commit on which any check, the Windows PowerShell 5.1 check among them, has not passed. It reads the sealed draw without showing it, builds the directory's manifest, applies Terraform, runs the [forest playbooks](../../../directory/ansible/rename.yml) and then the [directory playbook](../../../directory/ansible/directory.yml) over Session Manager, each with fresh credentials, and checks the forest and every seeded condition through Session Manager Run Command. After five hours the `zone-a-session` environment's wait timer switches the zone off; **Zone A off** also runs after a failed build and twice every night, and deletes everything tagged `lab-switch = zone-a` with a role that can do nothing else.
 
 ## Cost
 
@@ -35,6 +35,9 @@ While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.
 | No detailed monitoring on the servers, and the flow-log group and the session's secret use AWS's own keys | The servers live a few hours; a customer key costs a dollar a month each and protects nothing more for data that is deleted with the session |
 | The servers are restarted by EC2 between the forest's phases, and the build goes on only once each reports a later boot time | A restart started from Ansible inside a Session Manager command did not happen in run 4, so DC01's promotion found the rename still pending; EC2's restart does not depend on the session, and the boot time proves it took place |
 | Every change to the directory carries the forest administrator's credential: AD cmdlets by default, ACLs through an AD drive opened with it, SDProp's trigger through an LDAP connection with it | Session Manager runs commands as SYSTEM, which on a domain controller is the computer account, so run 5's site rename was refused; Ansible's runas does not work reliably over Session Manager on Windows, while an explicit credential works whatever the agent runs as |
+| The site link uses change notification, as well-connected sites do | Without it DC02 in the other site would receive the imported directory only on the link's 15-minute schedule, and the live check, which waits until DC02 holds every user, would wait for it |
+| An EC2 restart can become a hard reset, accepted | EC2 asks Windows to restart and resets the server only if it has not shut down within about four minutes; a domain controller that stops that way recovers its database from the transaction logs, and the build checks the forest afterwards |
+| The live check's raw answer stays in the account's Run Command history for 30 days, accepted | It holds counts that depend on the draw. Only the owner's administrator sign-in and the build role can read that history, and a digest of a small count could be reversed just as easily, so moving the check off Run Command would add work without protecting more |
 | The session's secret is not rotated | It exists for one session and is deleted at switch-off |
 | The transfer bucket has no versioning, replication, access log or event notifications | It holds the build's files for minutes and empties itself after a day; it is private, encrypted and refuses unencrypted connections |
 
@@ -44,8 +47,8 @@ While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.
 
 | Check | Proven |
 |---|---|
-| Forest and domain | Windows Server 2025 functional level, DC01 and DC02 both domain controllers, no replication failures, the Recycle Bin on |
-| Directory | Every Group person of the workforce as a user, enabled or not as HR says, and all 599 groups |
+| Forest and domain | Windows Server 2025 functional level, DC01 and DC02 both domain controllers, no replication failure recorded, the Recycle Bin on |
+| Directory | As many users, and as many enabled users, as the workforce plan has Group people, and all 599 groups |
 | SC-01 | Every service account with an SPN has a password that never expires |
 | SC-03 | The help desk group holds GenericAll on AdminSDHolder, and SDProp has copied it to the infrastructure leads' group nested into Domain Admins |
 | SC-07 (half) | LLMNR and NetBIOS name resolution are not switched off |
@@ -57,4 +60,4 @@ Then **Zone A off** removed everything charged by the hour, and a count by hand 
 
 ## Not proven yet
 
-The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version. The domain controllers' logs do not reach Elastic Security yet: that comes with Elastic's own switch. There is no way in to DC01 for a person yet, and no Group Policy beyond the defaults. That the weak service passwords follow SC-01's pattern is in the script, not proven by a test. Rerunning the build on a running zone is not tested.
+The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version. The domain controllers' logs do not reach Elastic Security yet: that comes with Elastic's own switch. The checks added after run 6 have not run on AWS yet: that DC02 holds every user, the comparison of Protected Users as a set, and the refusal to start on a commit whose checks failed. The users are counted, not compared one by one, and the admin accounts' enabled state is not checked. There is no way in to DC01 for a person yet, and no Group Policy beyond the defaults. That the weak service passwords follow SC-01's pattern is in the script, not proven by a test. Rerunning the build on a running zone is not tested.

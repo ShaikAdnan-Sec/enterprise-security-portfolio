@@ -43,27 +43,30 @@
           $forest = Get-ADForest
           if ($forest.ForestMode -ne 'Windows2025Forest') { Set-ADForestMode -Identity $forest -ForestMode Windows2025Forest -Confirm:$false }
 
-    - name: The manifest and the script that applies it
-      ansible.windows.win_copy:
-        src: "{{ item }}"
-        dest: C:\ProgramData\Orvessa\directory\
-      loop:
-        - "{{ manifest }}"
-        - "{{ playbook_dir }}/../apply-manifest.ps1"
+    - name: Import the directory, and remove the manifest whatever happens
+      block:
+        - name: The manifest and the script that applies it
+          ansible.windows.win_copy:
+            src: "{{ item }}"
+            dest: C:\ProgramData\Orvessa\directory\
+          loop:
+            - "{{ manifest }}"
+            - "{{ playbook_dir }}/../apply-manifest.ps1"
 
-    - name: Apply the manifest
-      ansible.windows.win_powershell:
-        sensitive_parameters:
-          - name: Credential
-            username: ORVESSA\Administrator
-            password: "{{ forest_password }}"
-        script: |
-          param([pscredential] $Credential)
-          & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json -Credential $Credential
-      register: applied
-      no_log: true
+        - name: Apply the manifest
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Credential
+                username: ORVESSA\Administrator
+                password: "{{ forest_password }}"
+            script: |
+              param([pscredential] $Credential)
+              & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json -Credential $Credential
+          register: applied
+          no_log: true
 
-    - name: Remove the manifest, which names who the draw changed
-      ansible.windows.win_file:
-        path: C:\ProgramData\Orvessa\directory\manifest.json
-        state: absent
+      always:
+        - name: Remove the manifest, which names who the draw changed
+          ansible.windows.win_file:
+            path: C:\ProgramData\Orvessa\directory\manifest.json
+            state: absent

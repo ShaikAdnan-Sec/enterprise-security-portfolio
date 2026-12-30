@@ -122,13 +122,16 @@ $root = "OU=Orvessa,$($domain.DistinguishedName)"
 $aceOf = { param($dn, $principal) (Get-Acl -Path "AD:$dn").Access | Where-Object { $_.IdentityReference -eq "$($domain.NetBIOSName)\$principal" } | ForEach-Object { $_.ActiveDirectoryRights.ToString() } }
 $leads = (Get-ADGroup -Identity 'GG-ORV-Infrastructure-Leads').DistinguishedName
 foreach ($attempt in 1..30) { if (@(& $aceOf $leads 'GG-ORV-Helpdesk-Operators') -match 'GenericAll') { break }; Start-Sleep -Seconds 20 }
+$users = @(Get-ADUser -Filter * -SearchBase "OU=Users,$root").Count
+foreach ($attempt in 1..40) { $replicated = @(Get-ADUser -Filter * -SearchBase "OU=Users,$root" -Server "DC02.$($domain.DNSRoot)").Count; if ($replicated -eq $users) { break }; Start-Sleep -Seconds 15 }
 $llmnr = (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient' -Name EnableMulticast -ErrorAction SilentlyContinue).EnableMulticast
 $netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = True' | Where-Object TcpipNetbiosOptions -ne 2).Count -eq 0
 [pscustomobject]@{
   forest = (Get-ADForest).ForestMode.ToString(); domain = $domain.DomainMode.ToString()
   controllers = @(Get-ADDomainController -Filter * | ForEach-Object { $_.Name } | Sort-Object)
-  replication_failures = @(Get-ADReplicationFailure -Target $domain.DNSRoot -Scope Domain -ErrorAction SilentlyContinue).Count
-  users = @(Get-ADUser -Filter * -SearchBase "OU=Users,$root").Count
+  replication_failures = @(Get-ADReplicationFailure -Target $domain.DNSRoot -Scope Domain).Count
+  users = $users
+  users_on_dc02 = $replicated
   enabled_users = @(Get-ADUser -Filter 'Enabled -eq $true' -SearchBase "OU=Users,$root").Count
   groups = @(Get-ADGroup -Filter * -SearchBase $root).Count
   spn_never_expires = @(Get-ADUser -Filter 'ServicePrincipalName -like "*"' -SearchBase $root -Properties PasswordNeverExpires | Where-Object PasswordNeverExpires).Count
@@ -145,6 +148,13 @@ $netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filte
 """
 
 
+TRANSIENT = ("InvalidInstanceId", "InvocationDoesNotExist", "Throttling", "RequestLimitExceeded", "gave no answer", "ended Failed", "ended TimedOut", "ended Cancelled")
+
+
+def transient(error):
+    return any(mark in str(error) for mark in TRANSIENT)
+
+
 def run_on(instance, script, minutes=10):
     command = aws(["ssm", "send-command", "--instance-ids", instance, "--document-name", "AWS-RunPowerShellScript",
                    "--parameters", json.dumps({"commands": [script]}), "--comment", "Zone A live check"])["Command"]["CommandId"]
@@ -153,8 +163,10 @@ def run_on(instance, script, minutes=10):
         time.sleep(10)
         try:
             result = aws(["ssm", "get-command-invocation", "--command-id", command, "--instance-id", instance])
-        except SwitchError:
-            continue
+        except SwitchError as error:
+            if transient(error):
+                continue
+            raise
         if result["Status"] in ("Success", "Failed", "Cancelled", "TimedOut"):
             if result["Status"] != "Success":
                 raise SwitchError(f"The check on {instance} ended {result['Status']}: {redact(result.get('StandardErrorContent', ''))[-600:]}")
@@ -162,22 +174,27 @@ def run_on(instance, script, minutes=10):
     raise SwitchError(f"The check on {instance} gave no answer within {minutes} minutes")
 
 
-def registered(instances, minutes=25):
-    deadline = time.time() + minutes * 60
+UP = "[pscustomobject]@{ up = $true; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress"
+BOOTED = "[pscustomobject]@{ booted = [DateTimeOffset]::new((Get-CimInstance Win32_OperatingSystem).LastBootUpTime).ToUnixTimeSeconds(); name = $env:COMPUTERNAME } | ConvertTo-Json -Compress"
+
+
+def probe(instance, script, deadline):
+    while True:
+        try:
+            return run_on(instance, script, minutes=max(1, min(5, (deadline - time.time()) / 60)))
+        except SwitchError as error:
+            if not transient(error) or time.time() > deadline:
+                raise
+            time.sleep(20)
+
+
+def registered(instances, minutes=20):
+    started = time.time()
+    deadline = started + minutes * 60
     time.sleep(60)
     for instance in instances:
-        while True:
-            try:
-                run_on(instance, "[pscustomobject]@{ up = $true; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress", minutes=minutes)
-                break
-            except SwitchError as error:
-                if "InvalidInstanceId" not in str(error) or time.time() > deadline:
-                    raise
-                time.sleep(20)
-    print(f"{len(instances)} domain controllers answer Session Manager")
-
-
-BOOTED = "[pscustomobject]@{ booted = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o'); name = $env:COMPUTERNAME } | ConvertTo-Json -Compress"
+        probe(instance, UP, deadline)
+    print(f"{len(instances)} domain controllers answer Session Manager after {round((time.time() - started) / 60)} minutes")
 
 
 def controllers(inventory_file):
@@ -188,23 +205,28 @@ def wait(inventory_file):
     registered([host["ansible_host"] for host in controllers(inventory_file).values()])
 
 
-def restart(inventory_file, names, minutes=30):
+def restart(inventory_file, names, minutes=20):
     hosts = controllers(inventory_file)
     instances = [hosts[name]["ansible_host"] for name in names]
-    before = {instance: run_on(instance, BOOTED)["booted"] for instance in instances}
+    started = time.time()
+    deadline = started + minutes * 60
+    before = {instance: probe(instance, BOOTED, deadline)["booted"] for instance in instances}
+    requested = time.time()
     aws(["ec2", "reboot-instances", "--instance-ids", *instances])
-    deadline = time.time() + minutes * 60
     for instance in instances:
         while True:
             time.sleep(30)
             try:
-                if run_on(instance, BOOTED)["booted"] != before[instance]:
-                    break
-            except SwitchError:
-                pass
+                booted = probe(instance, BOOTED, deadline)["booted"]
+            except SwitchError as error:
+                if transient(error):
+                    raise SwitchError(f"{instance} did not come back from its restart within {minutes} minutes") from error
+                raise
+            if booted != before[instance] and booted >= requested - 120:
+                break
             if time.time() > deadline:
                 raise SwitchError(f"{instance} did not come back from its restart within {minutes} minutes")
-    print(f"{', '.join(names)} restarted and answer Session Manager")
+    print(f"{', '.join(names)} restarted and answer Session Manager after {round((time.time() - started) / 60)} minutes")
 
 
 def expectations(manifest):
@@ -214,17 +236,21 @@ def expectations(manifest):
         "users": len(users), "enabled_users": sum(1 for u in users if u["enabled"]),
         "spn_never_expires": sum(1 for s in manifest["services"] if s["spn"] and s["never_expires"]),
         "no_preauth": len(manifest["no_preauth"]), "leads_in_domain_admins": True, "llmnr_off": manifest["llmnr_and_netbios_hardened"],
-        "netbios_off": manifest["llmnr_and_netbios_hardened"], "protected_users": sorted(manifest["protected_users"]), "recycle_bin": True,
+        "netbios_off": manifest["llmnr_and_netbios_hardened"], "recycle_bin": True,
     }
 
 
-ACL_CHECKS = ["groups", "SC-03 GenericAll of the helpdesk (adminsdholder)", "SC-03 GenericAll of the helpdesk (leads)", "SC-81 CreateChild of the service desk"]
+EXTRA_CHECKS = ["groups", "replicated to DC02", "protected_users", "SC-03 GenericAll of the helpdesk (adminsdholder)", "SC-03 GenericAll of the helpdesk (leads)", "SC-81 CreateChild of the service desk"]
 
 
 def judge(found, manifest):
     failures = [name for name, expected in expectations(manifest).items() if found.get(name) != expected]
     if found.get("groups", 0) < len(manifest["groups"]):
         failures.append("groups")
+    if found.get("users_on_dc02") != found.get("users"):
+        failures.append("replicated to DC02")
+    if set(found.get("protected_users", [])) != set(manifest["protected_users"]):
+        failures.append("protected_users")
     for place in ("helpdesk_on_adminsdholder", "helpdesk_on_leads"):
         if not any("GenericAll" in right for right in found.get(place, [])):
             failures.append(f"SC-03 GenericAll of the helpdesk ({place.split('_on_')[1]})")
@@ -236,13 +262,13 @@ def judge(found, manifest):
 def check(manifest_file, inventory_file):
     manifest = json.loads(Path(manifest_file).read_text(encoding="utf-8"))
     controller = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]["dc01"]["ansible_host"]
-    found = run_on(controller, CHECK, minutes=20)
+    found = run_on(controller, CHECK, minutes=30)
     failures = judge(found, manifest)
-    for name in [*expectations(manifest), *ACL_CHECKS]:
+    for name in [*expectations(manifest), *EXTRA_CHECKS]:
         print(f"{'FAIL' if name in failures else 'pass'}  {name}")
     if failures:
         raise SwitchError(f"{len(failures)} check(s) failed")
-    print("The forest, both domain controllers, the directory and SC-01, SC-03, SC-07, SC-81 and the drawn conditions are as built")
+    print("The forest, both domain controllers, the directory, the SPN half of SC-01, SC-03, SC-07, SC-81 and the drawn conditions are as built")
 
 
 def remaining(env):

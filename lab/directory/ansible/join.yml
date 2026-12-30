@@ -14,4 +14,3 @@
         install_dns: true
         state: domain_controller
         reboot: false
-      no_log: true

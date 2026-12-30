@@ -19,9 +19,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      checks: read
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Every check on this commit has passed, the Windows PowerShell 5.1 check among them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name | test("^(approval|on|session|off)$|^off-after") | not) | "\(.name)=\(.conclusion)"')
+          for required in windows-powershell directory; do
+            if ! grep -qx "$required=success" <<<"$runs"; then echo "Wait until the $required check has passed on this commit before switching Zone A on"; exit 1; fi
+          done
+          if grep -v '=success$' <<<"$runs" | grep -v '=skipped$' | grep -v '=neutral$' | grep -q .; then
+            grep -v '=success$' <<<"$runs" | grep -v '=skipped$' | grep -v '=neutral$'
+            echo "Every check on this commit has to pass before Zone A is switched on"
+            exit 1
+          fi
       - name: The build environment requires a reviewer and accepts main only
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,21 +113,51 @@ jobs:
           role-skip-session-tagging: true
           role-duration-seconds: 3600
           aws-region: ap-southeast-5
-      - name: Found the forest and build the directory
-        timeout-minutes: 55
+      - name: Name both servers and restart them
+        timeout-minutes: 50
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |
-          switch="python lab/infrastructure/aws/zone-a/switch.py"
-          playbook() { ansible-playbook -i "$RUNNER_TEMP/inventory.json" "lab/directory/ansible/$1.yml"; }
-          $switch wait --inventory "$RUNNER_TEMP/inventory.json"
-          playbook rename
-          $switch restart --inventory "$RUNNER_TEMP/inventory.json" dc01 dc02
-          playbook found
-          $switch restart --inventory "$RUNNER_TEMP/inventory.json" dc01
-          playbook sites
-          playbook join
-          $switch restart --inventory "$RUNNER_TEMP/inventory.json" dc02
+          python lab/infrastructure/aws/zone-a/switch.py wait --inventory "$RUNNER_TEMP/inventory.json"
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/rename.yml
+          python lab/infrastructure/aws/zone-a/switch.py restart --inventory "$RUNNER_TEMP/inventory.json" dc01 dc02
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: DC01 founds the forest and restarts
+        timeout-minutes: 50
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/found.yml
+          python lab/infrastructure/aws/zone-a/switch.py restart --inventory "$RUNNER_TEMP/inventory.json" dc01
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: The two sites, and DC02 joins and restarts
+        timeout-minutes: 50
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/sites.yml
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/join.yml
+          python lab/infrastructure/aws/zone-a/switch.py restart --inventory "$RUNNER_TEMP/inventory.json" dc02
       - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}

@@ -21,7 +21,7 @@
           }
           $link = Get-ADReplicationSiteLink -Filter * | Select-Object -First 1
           if ($link.SitesIncluded -notmatch 'Johor-Bahru') { Set-ADReplicationSiteLink -Identity $link -SitesIncluded @{ Add = 'Johor-Bahru' } }
-          Set-ADReplicationSiteLink -Identity $link -ReplicationFrequencyInMinutes 15
+          Set-ADReplicationSiteLink -Identity $link -ReplicationFrequencyInMinutes 15 -Replace @{ options = 1 }
           Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
       register: sites
       retries: 20

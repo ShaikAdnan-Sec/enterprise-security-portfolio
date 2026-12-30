@@ -10,7 +10,6 @@
         password: "{{ forest_password }}"
         update_password: always
         password_never_expires: false
-      no_log: true
 
     - name: Each server takes its name before it becomes a domain controller
       ansible.windows.win_hostname:

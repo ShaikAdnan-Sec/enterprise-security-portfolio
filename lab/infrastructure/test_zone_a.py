@@ -23,7 +23,8 @@ def plan(tmp_path_factory):
 
 def built(manifest):
     found = dict(switch.expectations(manifest))
-    found.update(groups=len(manifest["groups"]), helpdesk_on_adminsdholder=["GenericAll"], helpdesk_on_leads=["GenericAll"], service_desk_on_servers=["CreateChild"])
+    found.update(groups=len(manifest["groups"]), users_on_dc02=found["users"], protected_users=list(reversed(manifest["protected_users"])),
+                 helpdesk_on_adminsdholder=["GenericAll"], helpdesk_on_leads=["GenericAll"], service_desk_on_servers=["CreateChild"])
     return found
 
 
@@ -42,6 +43,8 @@ def test_a_forest_built_as_the_manifest_says_passes_in_every_outcome(plan, varia
     ({"helpdesk_on_adminsdholder": []}, "SC-03 GenericAll of the helpdesk (adminsdholder)"),
     ({"service_desk_on_servers": []}, "SC-81 CreateChild of the service desk"),
     ({"forest": "Windows2016Forest"}, "forest"),
+    ({"users_on_dc02": 12}, "replicated to DC02"),
+    ({"protected_users": ["adm-someone.else"]}, "protected_users"),
 ])
 def test_a_forest_that_differs_fails(plan, change, failure):
     manifest = directory.build(*plan, set())
@@ -117,7 +120,7 @@ def time_of(text):
     return time.mktime(time.strptime(text, "%Y-%m-%dT%H:%M:%S")) - time.timezone
 
 
-def test_the_build_waits_until_each_controller_answers_a_command_after_its_restart(monkeypatch):
+def test_the_build_waits_until_each_new_controller_answers_a_command(monkeypatch):
     asked = []
     monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: asked.append(instance) or {"up": True})
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
@@ -138,7 +141,11 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
     callers = [job for job in jobs.values() if job.get("uses") == "./.github/workflows/zone-a-off.yml"]
     assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
     chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
-    assert len(chained) == 3 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+    assert len(chained) == 5 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+    steps = jobs[True]["steps"]
+    for index, step in enumerate(steps):
+        if "switch.py restart" in step.get("run", "") or "ansible-playbook" in step.get("run", ""):
+            assert steps[index - 1].get("with", {}).get("role-chaining") and step["timeout-minutes"] <= 55
 
 
 def test_the_wait_tries_again_while_a_new_server_has_not_registered_yet(monkeypatch):
@@ -168,7 +175,8 @@ def restart_inventory(tmp_path):
 
 
 def test_a_restart_comes_from_ec2_and_waits_until_each_server_has_booted_again(tmp_path, monkeypatch):
-    boots = {"i-1": ["one", "one", switch.SwitchError("Failed"), "two"], "i-2": ["one", "three"]}
+    now = [10_000.0]
+    boots = {"i-1": [1_000, 1_000, switch.SwitchError("The check on i-1 ended Failed: "), 10_050], "i-2": [2_000, 10_100]}
     rebooted = []
     def run_on(instance, script, minutes=10):
         answer = boots[instance].pop(0)
@@ -178,24 +186,50 @@ def test_a_restart_comes_from_ec2_and_waits_until_each_server_has_booted_again(t
     monkeypatch.setattr(switch, "run_on", run_on)
     monkeypatch.setattr(switch, "aws", lambda arguments, env=None: rebooted.append(arguments) or {})
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(switch.time, "time", lambda: now[0])
     switch.restart(restart_inventory(tmp_path), ["dc01", "dc02"])
     assert rebooted == [["ec2", "reboot-instances", "--instance-ids", "i-1", "i-2"]]
     assert boots == {"i-1": [], "i-2": []}
 
 
 def test_a_restart_restarts_only_the_servers_named(tmp_path, monkeypatch):
-    boots = {"i-2": ["one", "two"]}
+    boots = {"i-2": [1_000, 10_100]}
     rebooted = []
     monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": boots[instance].pop(0)})
     monkeypatch.setattr(switch, "aws", lambda arguments, env=None: rebooted.append(arguments) or {})
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(switch.time, "time", lambda: 10_000.0)
     switch.restart(restart_inventory(tmp_path), ["dc02"])
     assert rebooted == [["ec2", "reboot-instances", "--instance-ids", "i-2"]]
 
 
+def test_a_clock_that_moves_back_is_not_taken_for_a_restart(tmp_path, monkeypatch):
+    clock = iter(range(10_000, 10**7, 300))
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": 900})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(switch.time, "time", lambda: next(clock))
+    with pytest.raises(switch.SwitchError, match="did not come back from its restart"):
+        switch.restart(restart_inventory(tmp_path), ["dc01"])
+
+
+def test_a_restart_stops_at_once_when_the_credentials_fail(tmp_path, monkeypatch):
+    answers = [{"booted": 1_000}, switch.SwitchError("aws ssm send-command failed: (ExpiredToken) The security token included in the request is expired")]
+    def run_on(instance, script, minutes=10):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(switch, "run_on", run_on)
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    with pytest.raises(switch.SwitchError, match="ExpiredToken"):
+        switch.restart(restart_inventory(tmp_path), ["dc01"])
+
+
 def test_a_server_that_never_boots_again_fails_the_build(tmp_path, monkeypatch):
     clock = iter(range(0, 10**6, 600))
-    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": "one"})
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: {"booted": 1})
     monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {})
     monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(switch.time, "time", lambda: next(clock))
@@ -213,7 +247,12 @@ def test_no_playbook_restarts_a_server_from_inside_its_session():
 def test_every_change_to_the_directory_runs_as_the_forest_administrator_not_as_the_domain_controller():
     import yaml
     playbooks = HERE.parent / "directory" / "ansible"
-    writers = [task for name in ("sites", "directory") for play in yaml.safe_load((playbooks / f"{name}.yml").read_text(encoding="utf-8")) if play["hosts"] == "dc01" for task in play["tasks"] if "ansible.windows.win_powershell" in task]
+    def tasks_of(tasks):
+        for task in tasks:
+            yield task
+            for part in ("block", "rescue", "always"):
+                yield from tasks_of(task.get(part, []))
+    writers = [task for name in ("sites", "directory") for play in yaml.safe_load((playbooks / f"{name}.yml").read_text(encoding="utf-8")) if play["hosts"] == "dc01" for task in tasks_of(play["tasks"]) if "ansible.windows.win_powershell" in task]
     assert len(writers) == 3
     for task in writers:
         module = task["ansible.windows.win_powershell"]
@@ -241,12 +280,49 @@ def test_the_live_check_has_time_to_wait_for_sdprop(tmp_path, monkeypatch):
     manifest.write_text(json.dumps({"users": [], "services": [], "no_preauth": [], "acl": [], "protected_users": []}), encoding="utf-8")
     monkeypatch.setattr(switch, "expectations", lambda manifest: {})
     switch.check(manifest, inventory)
-    assert asked == [20]
+    assert asked == [30]
 
 
 def test_every_check_the_live_check_judges_has_a_printed_line(plan):
     built = directory.build(*plan, set())
     found = {name: value for name, value in switch.expectations(built).items()}
-    found.update(groups=0, helpdesk_on_adminsdholder=[], helpdesk_on_leads=[], service_desk_on_servers=[])
+    found.update(groups=0, users_on_dc02=-1, protected_users=[], helpdesk_on_adminsdholder=[], helpdesk_on_leads=[], service_desk_on_servers=[])
     failures = switch.judge(found, built)
-    assert sorted(failures) == sorted(switch.ACL_CHECKS)
+    assert sorted(failures) == sorted(switch.EXTRA_CHECKS)
+
+
+def test_a_lost_first_command_is_asked_again_within_the_wait(monkeypatch):
+    answers = [switch.SwitchError("The check on i-1 gave no answer within 5 minutes"), {"up": True}]
+    def run_on(instance, script, minutes=10):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(switch, "run_on", run_on)
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.registered(["i-1"])
+    assert answers == []
+
+
+def test_a_probe_never_waits_longer_than_five_minutes_for_one_answer(monkeypatch):
+    asked = []
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: asked.append(minutes) or {"up": True})
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.registered(["i-1", "i-2"])
+    assert asked and all(minutes <= 5 for minutes in asked)
+
+
+def test_the_manifest_is_removed_from_dc01_even_when_the_import_fails():
+    import yaml
+    plays = yaml.safe_load((HERE.parent / "directory" / "ansible" / "directory.yml").read_text(encoding="utf-8"))
+    block = next(task for play in plays for task in play["tasks"] if "block" in task)
+    assert [task["name"] for task in block["block"]] == ["The manifest and the script that applies it", "Apply the manifest"]
+    assert block["always"][0]["ansible.windows.win_file"]["state"] == "absent"
+
+
+def test_switch_on_refuses_a_commit_whose_checks_have_not_all_passed():
+    import yaml
+    approval = yaml.safe_load((HERE.parents[1] / ".github" / "workflows" / "zone-a.yml").read_text(encoding="utf-8"))["jobs"]["approval"]
+    assert approval["permissions"]["checks"] == "read"
+    gate = approval["steps"][1]["run"]
+    assert "check-runs" in gate and "windows-powershell directory" in gate

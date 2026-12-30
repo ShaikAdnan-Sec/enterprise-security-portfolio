@@ -11,4 +11,3 @@
         safe_mode_password: "{{ forest_password }}"
         install_dns: true
         reboot: false
-      no_log: true
