@@ -5,7 +5,7 @@
     - **Standards:** IMDSv2 only, encrypted disks, no inbound access from the internet, flow logs, per-session secrets
     - **Evidence:** [network](main.tf), [servers](running.tf), [switch](switch.py), [its tests](../../test_zone_a.py), [Terraform tests](tests/zone_a.tftest.hcl), [the forest playbooks](../../../directory/ansible/rename.yml)
 
-**Status:** built and tested offline; not switched on yet. The first switch-on waits for the zone's identities to be applied, the review and the owner's approval.
+**Status:** built from code and proven on AWS on 2026-12-30 by [run 6](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52713529161), then switched off; switched on only while used.
 
 ## What is built
 
@@ -38,6 +38,23 @@ While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.
 | The session's secret is not rotated | It exists for one session and is deleted at switch-off |
 | The transfer bucket has no versioning, replication, access log or event notifications | It holds the build's files for minutes and empties itself after a day; it is private, encrypted and refuses unencrypted connections |
 
+## Proven on AWS
+
+[Run 6](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52713529161) on 2026-12-30 built the zone from code in 38 minutes: Terraform in about a minute, the forest's phases in 25 minutes (both servers named and restarted, DC01 founding the forest, the two sites, DC02 joining in Johor Bahru, each restart confirmed by a new boot time), and the directory in 10 minutes. Its live checks then passed through Session Manager Run Command:
+
+| Check | Proven |
+|---|---|
+| Forest and domain | Windows Server 2025 functional level, DC01 and DC02 both domain controllers, no replication failures, the Recycle Bin on |
+| Directory | Every Group person of the workforce as a user, enabled or not as HR says, and all 599 groups |
+| SC-01 | Every service account with an SPN has a password that never expires |
+| SC-03 | The help desk group holds GenericAll on AdminSDHolder, and SDProp has copied it to the infrastructure leads' group nested into Domain Admins |
+| SC-07 (half) | LLMNR and NetBIOS name resolution are not switched off |
+| SC-81 | The service desk group can create objects in the Servers OU |
+| Tier 0 | The infrastructure leads' admin accounts are in Protected Users |
+| Drawn conditions | SC-02 and SC-12 as the sealed draw decides; the check passes the same way in both outcomes and prints nothing that tells them apart |
+
+Then **Zone A off** removed everything charged by the hour, and a count by hand of the account found no instance, volume, address or secret left. Runs 1 to 5 on the same day each stopped at a later step, switched themselves off and were fixed; the decisions above record why. The five failed runs and run 6 cost about US$0.40 in all.
+
 ## Not proven yet
 
-Everything: the zone has not been switched on. The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version. The offline tests prove the network rules, the servers' settings, the switch-off and the checks' logic in both outcomes of each drawn condition.
+The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version. The domain controllers' logs do not reach Elastic Security yet: that comes with Elastic's own switch. There is no way in to DC01 for a person yet, and no Group Policy beyond the defaults. That the weak service passwords follow SC-01's pattern is in the script, not proven by a test. Rerunning the build on a running zone is not tested.

@@ -218,6 +218,9 @@ def expectations(manifest):
     }
 
 
+ACL_CHECKS = ["groups", "SC-03 GenericAll of the helpdesk (adminsdholder)", "SC-03 GenericAll of the helpdesk (leads)", "SC-81 CreateChild of the service desk"]
+
+
 def judge(found, manifest):
     failures = [name for name, expected in expectations(manifest).items() if found.get(name) != expected]
     if found.get("groups", 0) < len(manifest["groups"]):
@@ -235,7 +238,7 @@ def check(manifest_file, inventory_file):
     controller = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]["dc01"]["ansible_host"]
     found = run_on(controller, CHECK, minutes=20)
     failures = judge(found, manifest)
-    for name in expectations(manifest):
+    for name in [*expectations(manifest), *ACL_CHECKS]:
         print(f"{'FAIL' if name in failures else 'pass'}  {name}")
     if failures:
         raise SwitchError(f"{len(failures)} check(s) failed")

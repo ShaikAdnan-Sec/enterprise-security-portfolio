@@ -242,3 +242,11 @@ def test_the_live_check_has_time_to_wait_for_sdprop(tmp_path, monkeypatch):
     monkeypatch.setattr(switch, "expectations", lambda manifest: {})
     switch.check(manifest, inventory)
     assert asked == [20]
+
+
+def test_every_check_the_live_check_judges_has_a_printed_line(plan):
+    built = directory.build(*plan, set())
+    found = {name: value for name, value in switch.expectations(built).items()}
+    found.update(groups=0, helpdesk_on_adminsdholder=[], helpdesk_on_leads=[], service_desk_on_servers=[])
+    failures = switch.judge(found, built)
+    assert sorted(failures) == sorted(switch.ACL_CHECKS)

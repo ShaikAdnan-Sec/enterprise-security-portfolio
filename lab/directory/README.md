@@ -41,4 +41,4 @@ The manifest of either outcome differs from the other only in what the draw deci
 
 ## Not proven yet
 
-Nothing here has run against a domain yet: the script and the live checks of each condition wait for Zone A's first switch-on, which builds DC01 and DC02.
+The script built the directory on DC01 at Zone A's [run 6](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52713529161) on 2026-12-30, and the live checks of each condition passed, as the [Zone A README](../infrastructure/aws/zone-a/README.md#proven-on-aws) lists. Entra ID is not built yet; it follows with Microsoft 365. Running the script twice on one forest is not tested.
