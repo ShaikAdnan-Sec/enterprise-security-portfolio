@@ -209,7 +209,7 @@ def test_closing_access_never_builds_anything_charged_by_the_hour(runs, clock, m
 
 def test_closing_access_covers_everything_that_names_the_build_machine():
     using = sorted((path.parent.name, path.name) for path in FILES if path.name != "variables.tf" for _ in re.findall(r"= (?:local|var)\.reachable|var\.runner\b", text_of(path)))
-    assert using == [("orvessapay", "network.tf"), ("orvessapay", "running.tf"), ("orvessapay", "storage.tf"), ("zone-c", "main.tf"), ("zone-c", "main.tf"), ("zone-c", "monitoring.tf")]
+    assert using == [("orvessapay", "network.tf"), ("orvessapay", "running.tf"), ("orvessapay", "storage.tf"), ("zone-c", "main.tf"), ("zone-c", "main.tf"), ("zone-c", "monitoring.tf"), ("zone-c", "monitoring.tf")]
 
 
 def test_access_is_not_closed_with_variables_that_still_name_the_build_machine(runs, tmp_path):
