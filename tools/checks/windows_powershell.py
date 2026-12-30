@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PLAYBOOKS = ROOT / "lab" / "directory" / "ansible"
 SWITCH = ROOT / "lab" / "infrastructure" / "aws" / "zone-a" / "switch.py"
+CONNECT = ROOT / "lab" / "infrastructure" / "aws" / "zone-a" / "connect.py"
 RUNNER = Path(__file__).resolve().parent / "windows-powershell.ps1"
 
 
@@ -30,6 +31,10 @@ def server_scripts():
     scripts["zone-a-check.ps1"] = switch.CHECK
     scripts["zone-a-booted.ps1"] = switch.BOOTED
     scripts["zone-a-up.ps1"] = switch.UP
+    spec = importlib.util.spec_from_file_location("zone_a_connect", CONNECT)
+    connect = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(connect)
+    scripts["zone-a-certificates.ps1"] = connect.CERTIFICATES
     scripts["zone-a-audited.ps1"] = switch.AUDITED
     for playbook in sorted(PLAYBOOKS.glob("*.yml")):
         if playbook.stem.startswith("requirements"):
@@ -126,11 +131,54 @@ def rehearse_agent(folder):
         subprocess.run([str(Path(os.environ["ProgramFiles"], "Elastic", "Agent", "elastic-agent.exe")), "uninstall", "--force"], capture_output=True)
 
 
+def connect_module():
+    spec = importlib.util.spec_from_file_location("zone_a_connect", CONNECT)
+    connect = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(connect)
+    return connect
+
+
+def rehearse_remote_desktop(folder):
+    connect = connect_module()
+    play = yaml.safe_load((PLAYBOOKS / "remote.yml").read_text(encoding="utf-8"))[0]
+    values = []
+    for task in play["tasks"]:
+        module = task.get("ansible.windows.win_regedit")
+        if module:
+            for item in task.get("loop", [{"name": module["name"], "data": module["data"]}]):
+                values.append((module["path"], item["name"], item["data"]))
+    listen = next(task["ansible.windows.win_powershell"]["script"] for task in play["tasks"] if "ansible.windows.win_powershell" in task)
+    Path(folder, "listen.ps1").write_text(listen.replace("$Ansible.Changed = $false", ""), encoding="ascii")
+    Path(folder, "certificates.ps1").write_text(connect.CERTIFICATES, encoding="ascii")
+    saved = json.loads(run("$ErrorActionPreference = 'Stop'; @(" + ", ".join(f"[pscustomobject]@{{ path = '{path}'; name = '{name}'; data = (Get-ItemProperty -Path '{path}' -Name {name} -ErrorAction SilentlyContinue).{name} }}" for path, name, _ in values) + ") | ConvertTo-Json -Compress").strip().splitlines()[-1])
+    try:
+        run("$ErrorActionPreference = 'Stop'\n" + "\n".join(f"Set-ItemProperty -Path '{path}' -Name {name} -Value {data} -Type DWord" for path, name, data in values)
+            + f"\nSet-Service -Name TermService -StartupType Automatic\nStart-Service -Name TermService\n& '{Path(folder, 'listen.ps1')}'")
+        found = json.loads(run(f"& '{Path(folder, 'certificates.ps1')}'").strip().splitlines()[-1])
+        if not found.get("listening") or not found.get("nla"):
+            raise SystemExit(f"FAIL  Remote Desktop set up as remote.yml does is not listening with network level authentication: {found}")
+        thumbprints = found["thumbprints"] if isinstance(found["thumbprints"], list) else [found["thumbprints"]]
+        thumbprint = connect.confirm(connect.RDP_PORT, set(thumbprints), minutes=1)
+        try:
+            connect.confirm(connect.RDP_PORT, {"0" * 40}, minutes=0)
+        except connect.switch.SwitchError as error:
+            if "not DC01's" not in str(error):
+                raise SystemExit(f"FAIL  a wrong certificate was refused for the wrong reason: {error}")
+        else:
+            raise SystemExit("FAIL  a certificate that is not the server's was believed")
+        print(f"pass  Remote Desktop set up as remote.yml does answers with network level authentication, its certificate {thumbprint[:8]}... is the one the server names, and another is refused")
+    finally:
+        restore = saved if isinstance(saved, list) else [saved]
+        run("\n".join((f"Set-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -Value {entry['data']} -Type DWord") if entry.get("data") is not None
+                       else f"Remove-ItemProperty -Path '{entry['path']}' -Name {entry['name']} -ErrorAction SilentlyContinue" for entry in restore))
+
+
 def rehearse():
     with tempfile.TemporaryDirectory() as folder:
         rehearse_run_as(folder)
         rehearse_audit_policy(folder)
         rehearse_agent(folder)
+        rehearse_remote_desktop(folder)
 
 
 def main():

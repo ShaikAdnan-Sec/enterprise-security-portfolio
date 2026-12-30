@@ -42,11 +42,11 @@ jobs:
           python-version: "3.14"
       - run: pip install -r tools/requirements.txt pytest
       - run: python -m pytest -q lab/directory
-      - name: The forest playbook parses
+      - name: Every playbook parses
         run: |
           pip install -r lab/directory/ansible/requirements.txt
           ansible-galaxy collection install --no-deps -r lab/directory/ansible/requirements.yml
-          ansible-playbook --syntax-check -i localhost, lab/directory/ansible/rename.yml lab/directory/ansible/found.yml lab/directory/ansible/sites.yml lab/directory/ansible/join.yml lab/directory/ansible/directory.yml
+          ansible-playbook --syntax-check -i localhost, $(ls lab/directory/ansible/*.yml | grep -v '/requirements\.yml$')
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
@@ -63,7 +63,7 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r tools/requirements.txt
-      - name: The server scripts run in Windows PowerShell 5.1, and the run-as helper, the audit policy and the agent install work as an administrator
+      - name: The server scripts run in Windows PowerShell 5.1, and the run-as helper, the audit policy, the agent install and Remote Desktop with the way in's check work as an administrator
         run: python tools/checks/windows_powershell.py --rehearse
   customers:
     runs-on: ubuntu-latest
