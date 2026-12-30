@@ -115,7 +115,7 @@ def test_anything_but_an_rdp_answer_is_a_failed_try(answer):
             connect.presented(listener.getsockname()[1], timeout=5)
 
 
-OPEN = {"listening": True, "nla": True, "open_rules": 0, "thumbprints": ["a"]}
+OPEN = {"listening": True, "nla": True, "open_rules": 0, "firewall_on": True, "thumbprints": ["a"]}
 
 
 @pytest.mark.parametrize("change, message", [
@@ -123,6 +123,7 @@ OPEN = {"listening": True, "nla": True, "open_rules": 0, "thumbprints": ["a"]}
     ({"nla": False}, "network level authentication"),
     ({"open_rules": 1}, "Windows Firewall on DC01"),
     ({"open_rules": None}, "Windows Firewall on DC01"),
+    ({"firewall_on": False}, "profiles is off"),
     ({"thumbprints": []}, "named no Remote Desktop certificate"),
 ])
 def test_dc01_must_listen_require_nla_close_its_firewall_and_name_its_certificate(monkeypatch, change, message):
@@ -138,13 +139,14 @@ def test_a_single_certificate_comes_back_as_text_and_is_still_a_set(monkeypatch)
 
 
 @pytest.mark.parametrize("found, message", [
-    ({"listening": True, "denied": True, "open_rules": 0}, "Remote Desktop is on at DC02"),
-    ({"listening": False, "denied": False, "open_rules": 0}, "Remote Desktop is on at DC02"),
-    ({"listening": False, "denied": True, "open_rules": 2}, "Windows Firewall on DC02"),
+    ({"listening": True, "denied": True, "open_rules": 0, "firewall_on": True}, "Remote Desktop is on at DC02"),
+    ({"listening": False, "denied": False, "open_rules": 0, "firewall_on": True}, "Remote Desktop is on at DC02"),
+    ({"listening": False, "denied": True, "open_rules": 2, "firewall_on": True}, "Windows Firewall on DC02"),
+    ({"listening": False, "denied": True, "open_rules": 0, "firewall_on": False}, "profiles is off"),
     (None, None),
 ])
 def test_dc02_must_have_remote_desktop_off_and_its_firewall_closed(monkeypatch, found, message):
-    monkeypatch.setattr(connect.switch, "probe", lambda instance, script, deadline: found or {"listening": False, "denied": True, "open_rules": 0})
+    monkeypatch.setattr(connect.switch, "probe", lambda instance, script, deadline: found or {"listening": False, "denied": True, "open_rules": 0, "firewall_on": True})
     if message:
         with pytest.raises(SwitchError, match=message):
             connect.shut("i-2")
@@ -156,7 +158,8 @@ def test_the_checks_run_on_the_servers_themselves():
     assert "Win32_TSGeneralSetting" in connect.CERTIFICATES and "Cert:\\LocalMachine\\Remote Desktop" in connect.CERTIFICATES
     assert "UserAuthenticationRequired" in connect.CERTIFICATES and "fDenyTSConnections" in connect.SHUT
     for script in (connect.CERTIFICATES, connect.SHUT):
-        assert connect.OPEN_RULES in script and connect.LISTENING in script and script.isascii()
+        assert connect.OPEN_RULES in script and connect.FIREWALL_ON in script and connect.LISTENING in script and script.isascii()
+    assert "-PolicyStore ActiveStore" in connect.OPEN_RULES and "-PolicyStore ActiveStore" in connect.FIREWALL_ON
 
 
 @pytest.mark.parametrize("reservations, message", [([], "Zone A is off"), ([{"Instances": [{"InstanceId": "i-1"}, {"InstanceId": "i-2"}]}], "expected one")])
@@ -350,7 +353,7 @@ def test_the_switch_on_proves_the_way_in_after_remote_desktop_is_set_up():
     setup = next(number for number, run in enumerate(runs) if "lab/directory/ansible/remote.yml" in run)
     proof = next(number for number, run in enumerate(runs) if "connect.py --check --role build" in run)
     check = next(number for number, run in enumerate(runs) if "switch.py check" in run)
-    assert setup < check < proof and steps[proof]["timeout-minutes"] <= 20
+    assert setup < check < proof and 25 < steps[proof]["timeout-minutes"] <= 30
 
 
 def test_remote_desktop_is_on_at_dc01_only_with_nla_over_tls_and_the_firewall_closed_on_both():
@@ -369,4 +372,4 @@ def test_remote_desktop_is_on_at_dc01_only_with_nla_over_tls_and_the_firewall_cl
     assert registry(plays[2]["tasks"]) == {"fDenyTSConnections": 0, "UserAuthentication": 1, "SecurityLayer": 2, "MinEncryptionLevel": 3}
     assert registry(plays[1]["tasks"]) == {"fDenyTSConnections": 1}
     firewall = plays[0]["tasks"][0]["ansible.windows.win_powershell"]["script"]
-    assert "Disable-NetFirewallRule" in firewall and "'3389'" in firewall and "throw" in firewall
+    assert "Disable-NetFirewallRule" in firewall and firewall.count(connect.ADMITS_3389) == 2 and "-PolicyStore ActiveStore" in firewall and "throw" in firewall

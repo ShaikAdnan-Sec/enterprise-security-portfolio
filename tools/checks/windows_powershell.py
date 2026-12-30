@@ -162,7 +162,7 @@ def rehearse_remote_desktop(folder):
     saved = json.loads(run("$ErrorActionPreference = 'Stop'; [pscustomobject]@{ values = @(" + ", ".join(
         f"[pscustomobject]@{{ path = '{path}'; name = '{name}'; data = (Get-ItemProperty -Path '{path}' -Name {name} -ErrorAction SilentlyContinue).{name} }}" for path, name in names)
         + "); start = [string](Get-Service -Name TermService).StartType; running = ((Get-Service -Name TermService).Status -eq 'Running'); "
-        "rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count -gt 0 } | ForEach-Object { $_.Name }) } | ConvertTo-Json -Compress -Depth 4").strip().splitlines()[-1])
+        "rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { " + connect.ADMITS_3389 + " }).Count -gt 0 } | ForEach-Object { $_.Name }) } | ConvertTo-Json -Compress -Depth 4").strip().splitlines()[-1])
     def apply(host):
         script = "$ErrorActionPreference = 'Stop'\n" + "\n".join(f"Set-ItemProperty -Path '{path}' -Name {name} -Value {data} -Type DWord" for path, name, data in registry_of(plays[host]))
         if host == "dc01":
@@ -171,8 +171,14 @@ def rehearse_remote_desktop(folder):
             Path(folder, f"{host}-{number}.ps1").write_text(body, encoding="ascii")
             script += f"\n& '{Path(folder, f'{host}-{number}.ps1')}'"
         run(script)
+    planted = {"orvessa-rehearsal-rdp": "3389", "orvessa-rehearsal-range": "3300-3400"}
     try:
+        run("$ErrorActionPreference = 'Stop'\n" + "\n".join(f"New-NetFirewallRule -Name '{name}' -DisplayName '{name}' -Direction Inbound -Action Allow -Protocol TCP -LocalPort {ports} | Out-Null" for name, ports in planted.items()))
         apply("controllers")
+        still = run("@(Get-NetFirewallRule -Name " + ",".join(f"'{name}'" for name in planted) + " | Where-Object { $_.Enabled -eq 'True' }).Count").strip().splitlines()[-1]
+        if still != "0":
+            raise SystemExit(f"FAIL  the firewall play left {still} of the rules that admit 3389, by its port or a range, switched on")
+        print("pass  the firewall play switches off rules that admit 3389 by its port and by a range")
         apply("dc01")
         Path(folder, "certificates.ps1").write_text(connect.CERTIFICATES, encoding="ascii")
         found = json.loads(run(f"& '{Path(folder, 'certificates.ps1')}'").strip().splitlines()[-1])
@@ -203,11 +209,13 @@ def rehearse_remote_desktop(folder):
         rules = saved.get("rules") or []
         for rule in rules if isinstance(rules, list) else [rules]:
             restore.append(f"Enable-NetFirewallRule -Name '{rule}'")
+        restore.extend(f"Remove-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue" for name in planted)
         restore.append(f"Set-Service -Name TermService -StartupType {saved['start']}")
         restore.append("Start-Service -Name TermService" if saved.get("running") else "Stop-Service -Name TermService -Force -ErrorAction SilentlyContinue")
         result = subprocess.run([powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "\n".join(restore)], capture_output=True, text=True, env=plain_environment())
         if result.returncode:
             print(f"warning: the rehearsal could not restore Remote Desktop's settings: {result.stderr[-300:]}", file=sys.stderr)
+
 
 def rehearse():
     with tempfile.TemporaryDirectory() as folder:

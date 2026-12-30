@@ -32,19 +32,21 @@ RDP_PORT = 3389
 PROTOCOL_SSL, PROTOCOL_HYBRID = 1, 2
 CREDENTIALS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
 CLEAR_AFTER = 90
-OPEN_RULES = "@(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count"
+ADMITS_3389 = r"@(@($_.LocalPort) | Where-Object { $_ -eq '3389' -or ($_ -match '^(\d+)-(\d+)$' -and [int]$Matches[1] -le 3389 -and [int]$Matches[2] -ge 3389) }).Count -gt 0"
+OPEN_RULES = "@(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Allow -Enabled True | Get-NetFirewallPortFilter | Where-Object { " + ADMITS_3389 + " }).Count"
+FIREWALL_ON = "(@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { -not $_.Enabled -or [string]$_.DefaultInboundAction -eq 'Allow' }).Count -eq 0)"
 LISTENING = "[bool](Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue)"
 CERTIFICATES = r"""
 $ErrorActionPreference = 'Stop'
 $setting = Get-CimInstance -Namespace root\cimv2\TerminalServices -ClassName Win32_TSGeneralSetting -Filter "TerminalName='RDP-Tcp'"
 $own = @(Get-ChildItem -Path 'Cert:\LocalMachine\Remote Desktop' | ForEach-Object { $_.Thumbprint })
-[pscustomobject]@{ thumbprints = @(@($setting.SSLCertificateSHA1Hash) + $own | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique); listening = LISTENING; nla = [bool]$setting.UserAuthenticationRequired; open_rules = OPEN_RULES; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress
-""".replace("LISTENING", LISTENING).replace("OPEN_RULES", OPEN_RULES)
+[pscustomobject]@{ thumbprints = @(@($setting.SSLCertificateSHA1Hash) + $own | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() } | Sort-Object -Unique); listening = LISTENING; nla = [bool]$setting.UserAuthenticationRequired; open_rules = OPEN_RULES; firewall_on = FIREWALL_ON; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress
+""".replace("LISTENING", LISTENING).replace("OPEN_RULES", OPEN_RULES).replace("FIREWALL_ON", FIREWALL_ON)
 SHUT = r"""
 $ErrorActionPreference = 'Stop'
 $denied = (Get-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections).fDenyTSConnections
-[pscustomobject]@{ listening = LISTENING; denied = ($denied -eq 1); open_rules = OPEN_RULES; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress
-""".replace("LISTENING", LISTENING).replace("OPEN_RULES", OPEN_RULES)
+[pscustomobject]@{ listening = LISTENING; denied = ($denied -eq 1); open_rules = OPEN_RULES; firewall_on = FIREWALL_ON; name = $env:COMPUTERNAME } | ConvertTo-Json -Compress
+""".replace("LISTENING", LISTENING).replace("OPEN_RULES", OPEN_RULES).replace("FIREWALL_ON", FIREWALL_ON)
 CLIPBOARDS = clipboards.CLIPBOARDS
 
 
@@ -215,8 +217,8 @@ def expected(instance):
         raise switch.SwitchError("Remote Desktop is not listening on DC01")
     if not found.get("nla"):
         raise switch.SwitchError("DC01 does not require network level authentication for Remote Desktop")
-    if found.get("open_rules", 1):
-        raise switch.SwitchError("Windows Firewall on DC01 admits Remote Desktop from the network")
+    if found.get("open_rules", 1) or not found.get("firewall_on"):
+        raise switch.SwitchError("Windows Firewall on DC01 admits Remote Desktop from the network, or one of its profiles is off or allows by default")
     thumbprints = found.get("thumbprints") or []
     if isinstance(thumbprints, str):
         thumbprints = [thumbprints]
@@ -229,8 +231,8 @@ def shut(instance):
     found = switch.probe(instance, SHUT, time.time() + 600)
     if found.get("listening") or not found.get("denied"):
         raise switch.SwitchError("Remote Desktop is on at DC02, which has no way in")
-    if found.get("open_rules", 1):
-        raise switch.SwitchError("Windows Firewall on DC02 admits Remote Desktop from the network")
+    if found.get("open_rules", 1) or not found.get("firewall_on"):
+        raise switch.SwitchError("Windows Firewall on DC02 admits Remote Desktop from the network, or one of its profiles is off or allows by default")
 
 
 def confirm(port, thumbprints, minutes=2, wait=5):

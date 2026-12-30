@@ -6,9 +6,9 @@
       ansible.windows.win_powershell:
         script: |
           $ErrorActionPreference = 'Stop'
-          $rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count -gt 0 })
+          $rules = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Where-Object { @($_ | Get-NetFirewallPortFilter | Where-Object { @(@($_.LocalPort) | Where-Object { $_ -eq '3389' -or ($_ -match '^(\d+)-(\d+)$' -and [int]$Matches[1] -le 3389 -and [int]$Matches[2] -ge 3389) }).Count -gt 0 }).Count -gt 0 })
           if ($rules.Count -gt 0) { $rules | Disable-NetFirewallRule }
-          $left = @(Get-NetFirewallRule -Direction Inbound -Action Allow -Enabled True | Get-NetFirewallPortFilter | Where-Object { @($_.LocalPort) -contains '3389' }).Count
+          $left = @(Get-NetFirewallRule -PolicyStore ActiveStore -Direction Inbound -Action Allow -Enabled True | Get-NetFirewallPortFilter | Where-Object { @(@($_.LocalPort) | Where-Object { $_ -eq '3389' -or ($_ -match '^(\d+)-(\d+)$' -and [int]$Matches[1] -le 3389 -and [int]$Matches[2] -ge 3389) }).Count -gt 0 }).Count
           if ($left -gt 0) { throw "$left firewall rules still admit Remote Desktop" }
           $Ansible.Changed = $rules.Count -gt 0
 
