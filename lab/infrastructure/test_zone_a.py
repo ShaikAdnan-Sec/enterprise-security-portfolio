@@ -223,3 +223,22 @@ def test_every_change_to_the_directory_runs_as_the_forest_administrator_not_as_t
     assert "[Parameter(Mandatory)] [pscredential] $Credential" in script
     assert "$PSDefaultParameterValues['*-AD*:Credential'] = $Credential" in script
     assert "-Credential $Credential" in script and "dsacls" not in script and "[ADSI]" not in script
+
+
+def test_the_import_runs_on_windows_powershell_and_its_passwords_cannot_contain_part_of_a_name():
+    script = (HERE.parent / "directory" / "apply-manifest.ps1").read_text(encoding="utf-8")
+    assert "::Fill(" not in script and "::GetInt32(" not in script and "::GetString(" not in script
+    assert "$alphabet = '0123456789!#$%&*+-=?@^_~'.ToCharArray()" in script
+    assert "$characters.AddRange([char[]] 'Aa')" in script
+
+
+def test_the_live_check_has_time_to_wait_for_sdprop(tmp_path, monkeypatch):
+    asked = []
+    inventory = restart_inventory(tmp_path)
+    monkeypatch.setattr(switch, "run_on", lambda instance, script, minutes=10: asked.append(minutes) or {})
+    monkeypatch.setattr(switch, "judge", lambda found, manifest: [])
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"users": [], "services": [], "no_preauth": [], "acl": [], "protected_users": []}), encoding="utf-8")
+    monkeypatch.setattr(switch, "expectations", lambda manifest: {})
+    switch.check(manifest, inventory)
+    assert asked == [20]

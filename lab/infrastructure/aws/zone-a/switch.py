@@ -233,7 +233,7 @@ def judge(found, manifest):
 def check(manifest_file, inventory_file):
     manifest = json.loads(Path(manifest_file).read_text(encoding="utf-8"))
     controller = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]["dc01"]["ansible_host"]
-    found = run_on(controller, CHECK)
+    found = run_on(controller, CHECK, minutes=20)
     failures = judge(found, manifest)
     for name in expectations(manifest):
         print(f"{'FAIL' if name in failures else 'pass'}  {name}")

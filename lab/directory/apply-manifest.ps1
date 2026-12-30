@@ -18,10 +18,18 @@ function ConvertTo-SecurePassword([char[]] $Characters) {
     $secure
 }
 
+$random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$alphabet = '0123456789!#$%&*+-=?@^_~'.ToCharArray()
+
 function Get-RandomPassword {
-    $bytes = [byte[]]::new(24)
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-    ConvertTo-SecurePassword (('Aa1!' + [Convert]::ToBase64String($bytes)).ToCharArray())
+    $characters = [System.Collections.Generic.List[char]]::new()
+    $characters.AddRange([char[]] 'Aa')
+    $byte = [byte[]]::new(1)
+    while ($characters.Count -lt 34) {
+        $random.GetBytes($byte)
+        if ($byte[0] -lt 240) { $characters.Add($alphabet[$byte[0] % 24]) }
+    }
+    ConvertTo-SecurePassword $characters.ToArray()
 }
 
 function Get-WeakPassword([string] $Application) {
