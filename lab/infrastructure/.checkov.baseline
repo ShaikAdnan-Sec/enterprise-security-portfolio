@@ -606,6 +606,23 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/aws/monitoring-identity/main.tf",
+            "findings": [
+                {
+                    "resource": "module.monitoring.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.monitoring.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                }
+            ]
         }
     ]
 }

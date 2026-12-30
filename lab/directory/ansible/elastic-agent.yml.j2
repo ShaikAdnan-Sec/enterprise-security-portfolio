@@ -1,0 +1,59 @@
+outputs:
+  default:
+    type: elasticsearch
+    hosts: ["https://siem.orvessa.example:9200"]
+    username: shipper
+    password: "{{ shipper_password }}"
+    ssl.certificate_authorities: ["{{ authority_path }}"]
+agent:
+  monitoring:
+    enabled: false
+inputs:
+  - id: windows-event-logs
+    type: winlog
+    use_output: default
+    data_stream:
+      namespace: orvessa
+    streams:
+      - id: security
+        name: Security
+        ignore_older: 4h
+        data_stream:
+          dataset: system.security
+          type: logs
+      - id: system
+        name: System
+        ignore_older: 4h
+        data_stream:
+          dataset: system.system
+          type: logs
+      - id: application
+        name: Application
+        ignore_older: 4h
+        data_stream:
+          dataset: system.application
+          type: logs
+      - id: directory-service
+        name: Directory Service
+        ignore_older: 4h
+        data_stream:
+          dataset: windows.directory_service
+          type: logs
+      - id: dns-server
+        name: DNS Server
+        ignore_older: 4h
+        data_stream:
+          dataset: windows.dns_server
+          type: logs
+      - id: powershell
+        name: Windows PowerShell
+        ignore_older: 4h
+        data_stream:
+          dataset: windows.powershell
+          type: logs
+      - id: powershell-operational
+        name: Microsoft-Windows-PowerShell/Operational
+        ignore_older: 4h
+        data_stream:
+          dataset: windows.powershell_operational
+          type: logs

@@ -104,3 +104,46 @@ def test_the_variables_hold_the_allowlist_as_single_addresses(github, monkeypatc
 
 def test_account_numbers_are_never_printed():
     assert switch.redact("arn:aws:iam::444444444444:role/x") == "arn:aws:iam::<account>:role/x"
+
+
+def found_everything():
+    return {"datasets": {name: {"DC01.corp.orvessa.internal": 5, "dc02": 3} for name in switch.EXPECTED["datasets"]}, "codes": {code: 2 for code in switch.EXPECTED["codes"]}}
+
+
+def test_logs_count_as_arrived_only_when_every_dataset_came_from_every_domain_controller_and_the_key_events_are_there():
+    assert switch.missing(found_everything(), ["dc01", "dc02"]) == []
+    found = found_everything()
+    found["datasets"]["windows.directory_service"] = {"dc01": 4}
+    found["codes"]["5136"] = 0
+    assert switch.missing(found, ["dc01", "dc02"]) == ["windows.directory_service from dc02", "event 5136"]
+
+
+def test_the_log_check_asks_again_until_everything_has_arrived(github, monkeypatch, capsys):
+    answers = ["", json.dumps({"datasets": {}, "codes": {}}), json.dumps(found_everything())]
+    asked = []
+    monkeypatch.setattr(switch, "assume", lambda kind: {})
+    monkeypatch.setattr(switch, "server", lambda env: "i-1")
+    monkeypatch.setattr(switch, "answer", lambda instance, script, env, minutes=5: asked.append(script) or answers.pop(0))
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.arrived("2026-12-30T08:00:00Z", ["dc01", "dc02"])
+    assert answers == [] and "logs-*-orvessa" in asked[0] and '"gte": "2026-12-30T08:00:00Z"' in asked[0]
+    assert "pass  event 5136" in capsys.readouterr().out
+
+
+def test_the_log_check_names_what_never_arrived(github, monkeypatch):
+    clock = iter(range(0, 10**6, 600))
+    monkeypatch.setattr(switch, "assume", lambda kind: {})
+    monkeypatch.setattr(switch, "server", lambda env: "i-1")
+    monkeypatch.setattr(switch, "answer", lambda instance, script, env, minutes=5: json.dumps({"datasets": {}, "codes": {}}))
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(switch.time, "time", lambda: next(clock))
+    with pytest.raises(switch.SwitchError, match="system.security from dc01"):
+        switch.arrived("2026-12-30T08:00:00Z", ["dc01"])
+
+
+def test_the_shippers_settings_go_to_a_private_file_only(github, monkeypatch, tmp_path):
+    monkeypatch.setattr(switch, "assume", lambda kind: {})
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: {"Parameter": {"Value": f"value of {arguments[3]}"}})
+    out = tmp_path / "shipping.json"
+    switch.shipping(out)
+    assert json.loads(out.read_text(encoding="utf-8")) == {"shipper_password": "value of /orvessa-monitoring/shipper-password", "authority": "value of /orvessa-monitoring/authority"}

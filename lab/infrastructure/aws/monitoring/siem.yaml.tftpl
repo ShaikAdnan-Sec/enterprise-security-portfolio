@@ -29,7 +29,7 @@ write_files:
         echo "KIBANA_KEY=$(setting kibana-key)"
         echo "SHIPPER_PASSWORD=$(setting shipper-password)"
         echo "CERTIFICATES=/opt/monitoring/certificates"
-        aws ssm get-parameters-by-path --region ${region} --path /orvessa-monitoring/sources/ --query 'Parameters[].Value' --output json \
+        aws ssm get-parameters-by-path --region ${region} --path /orvessa-monitoring/sources/ --with-decryption --query 'Parameters[].Value' --output json \
           | python3 -c 'import json, sys; [print(f"{key}={value}") for source in json.load(sys.stdin) for key, value in sorted(json.loads(source).items())]'
       } > .env
       if grep -q '^READER_ROLE=' .env; then docker compose --profile aws up --detach; else docker compose up --detach; fi

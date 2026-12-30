@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -22,13 +23,14 @@ def tasks_of(tasks):
 
 
 def server_scripts():
-    scripts = {"apply-manifest.ps1": (ROOT / "lab" / "directory" / "apply-manifest.ps1").read_text(encoding="utf-8")}
+    scripts = {script.name: script.read_text(encoding="utf-8") for script in sorted((ROOT / "lab" / "directory").glob("*.ps1"))}
     spec = importlib.util.spec_from_file_location("zone_a_switch", SWITCH)
     switch = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(switch)
     scripts["zone-a-check.ps1"] = switch.CHECK
     scripts["zone-a-booted.ps1"] = switch.BOOTED
     scripts["zone-a-up.ps1"] = switch.UP
+    scripts["zone-a-audited.ps1"] = switch.AUDITED
     for playbook in sorted(PLAYBOOKS.glob("*.yml")):
         if playbook.stem.startswith("requirements"):
             continue
@@ -39,8 +41,96 @@ def server_scripts():
     return scripts
 
 
+def powershell_exe():
+    return shutil.which("powershell.exe") or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+
+
+def run(script):
+    result = subprocess.run([powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, text=True)
+    if result.returncode:
+        raise SystemExit(f"FAIL  {result.stdout[-800:]}{result.stderr[-800:]}")
+    return result.stdout
+
+
+def switch_module():
+    spec = importlib.util.spec_from_file_location("zone_a_switch", SWITCH)
+    switch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(switch)
+    return switch
+
+
+def rehearse_run_as(folder):
+    directory = ROOT / "lab" / "directory"
+    probe = Path(folder, "whoami.ps1")
+    probe.write_text("[System.Security.Principal.WindowsIdentity]::GetCurrent().Name\n", encoding="ascii")
+    output = run(f"""
+$ErrorActionPreference = 'Stop'
+$characters = [char[]] 'Aa1!' + [char[]] ([guid]::NewGuid().ToString('N'))
+$secure = [System.Security.SecureString]::new()
+foreach ($character in $characters) {{ $secure.AppendChar($character) }}
+New-LocalUser -Name orvessa-rehearsal -Password $secure -AccountNeverExpires | Out-Null
+Add-LocalGroupMember -Group Administrators -Member orvessa-rehearsal
+try {{
+    $credential = [pscredential]::new("$env:COMPUTERNAME\\orvessa-rehearsal", $secure)
+    & '{directory / "invoke-as.ps1"}' -Credential $credential -ScriptPath '{probe}' -Minutes 5
+}}
+finally {{ Remove-LocalUser -Name orvessa-rehearsal }}
+""")
+    if "orvessa-rehearsal" not in output.lower():
+        raise SystemExit(f"FAIL  invoke-as.ps1 did not run the step as the account it was given: {output[-300:]}")
+    print("pass  invoke-as.ps1 runs a step as the account it is given, through a task it removes")
+
+
+def rehearse_audit_policy(folder):
+    switch = switch_module()
+    policy = Path(folder, "audit-policy.csv")
+    policy.write_bytes((ROOT / "lab" / "directory" / "audit-policy.csv").read_bytes().replace(b"\r\n", b"\n"))
+    found = json.loads(run(f"""
+$ErrorActionPreference = 'Stop'
+auditpol.exe /restore /file:'{policy}' | Out-Null
+if ($LASTEXITCODE -ne 0) {{ throw "auditpol could not read the policy" }}
+$settings = @{{}}
+auditpol.exe /get /category:* /r | ConvertFrom-Csv | ForEach-Object {{ $settings[$_.'Subcategory GUID'.ToLowerInvariant()] = $_.'Inclusion Setting' }}
+$settings | ConvertTo-Json -Compress
+""").strip().splitlines()[-1])
+    gaps = switch.audit_gaps({"subcategories": found, "subcategories_win": True, "command_lines": True}, switch.audit_policy())
+    if gaps:
+        raise SystemExit(f"FAIL  auditpol does not read audit-policy.csv as written: {gaps}")
+    print(f"pass  auditpol reads all {len(switch.audit_policy())} subcategories of audit-policy.csv as written")
+
+
+def rehearse_agent(folder):
+    import re
+    playbook = yaml.safe_load((PLAYBOOKS / "agent.yml").read_text(encoding="utf-8"))[0]["vars"]
+    archive = Path(folder, "elastic-agent.zip")
+    url = f"https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-{playbook['agent_version']}-windows-x86_64.zip"
+    subprocess.run(["curl.exe", "-fsSLo", str(archive), url], check=True)
+    Path(folder, "ca.pem").write_text("", encoding="ascii")
+    template = (PLAYBOOKS / "elastic-agent.yml.j2").read_text(encoding="utf-8")
+    config = Path(folder, "elastic-agent.yml")
+    config.write_text(template.replace("{{ shipper_password }}", "rehearsal").replace("{{ authority_path }}", str(Path(folder, "ca.pem")).replace("\\", "/")), encoding="ascii")
+    if re.search(r"{{|}}", config.read_text(encoding="ascii")):
+        raise SystemExit("FAIL  elastic-agent.yml.j2 holds a variable the rehearsal does not fill")
+    try:
+        run(f"& '{ROOT / 'lab' / 'directory' / 'install-agent.ps1'}' -Archive '{archive}' -Sha512 {playbook['agent_sha512']} -ConfigFile '{config}'")
+        inspected = run("& (Join-Path $env:ProgramFiles 'Elastic\\Agent\\elastic-agent.exe') inspect")
+        channels = ["Security", "System", "Directory Service", "DNS Server", "Microsoft-Windows-PowerShell/Operational"]
+        if "winlog" not in inspected or not all(channel in inspected for channel in channels):
+            raise SystemExit("FAIL  the installed agent does not carry the event log inputs")
+        print("pass  Elastic Agent installs from the published archive as a service and reads every event log it is given")
+    finally:
+        subprocess.run([str(Path(os.environ["ProgramFiles"], "Elastic", "Agent", "elastic-agent.exe")), "uninstall", "--force"], capture_output=True)
+
+
+def rehearse():
+    with tempfile.TemporaryDirectory() as folder:
+        rehearse_run_as(folder)
+        rehearse_audit_policy(folder)
+        rehearse_agent(folder)
+
+
 def main():
-    powershell = shutil.which("powershell.exe") or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    powershell = powershell_exe()
     if not Path(powershell).exists():
         print("Windows PowerShell 5.1 is needed: run this on Windows", file=sys.stderr)
         return 2
@@ -52,7 +142,11 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         for name, text in scripts.items():
             Path(folder, name).write_text(text, encoding="ascii")
-        return subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), "-Folder", folder]).returncode
+        code = subprocess.run([powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(RUNNER), "-Folder", folder]).returncode
+    if code or "--rehearse" not in sys.argv[1:]:
+        return code
+    rehearse()
+    return 0
 
 
 if __name__ == "__main__":

@@ -135,6 +135,16 @@ jobs:
           python lab/seeding/seed.py select --zone C --out "$RUNNER_TEMP/selection.json"
           python lab/infrastructure/aws/zone-c/switch.py variables --runner "$address" --out "$RUNNER_TEMP/building.tfvars.json"
           python lab/infrastructure/aws/zone-c/switch.py variables --out "$RUNNER_TEMP/closed.tfvars.json"
+      - name: Switch the monitoring platform on
+        env:
+          LAB_ALLOWLIST: ${{ secrets.LAB_ALLOWLIST }}
+          AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+        run: |
+          umask 077
+          for one in ${LAB_ALLOWLIST//,/ }; do echo "::add-mask::$one"; echo "::add-mask::${one%/32}"; done
+          python lab/infrastructure/aws/monitoring/switch.py variables --out "$RUNNER_TEMP/monitoring.tfvars.json"
+          python lab/infrastructure/aws/monitoring/switch.py apply --variables "$RUNNER_TEMP/monitoring.tfvars.json"
+          rm -f "$RUNNER_TEMP/monitoring.tfvars.json"
       - name: Build Zone C
         run: |
           echo "ZONE_C_BUILT_FROM=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"

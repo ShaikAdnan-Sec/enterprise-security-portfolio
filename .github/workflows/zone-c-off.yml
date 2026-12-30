@@ -49,3 +49,8 @@ jobs:
           TF_VAR_security_account_id: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
           SESSION_OF: ${{ inputs.session_of }}
         run: python3 lab/infrastructure/aws/zone-c/switch.py off ${SESSION_OF:+--session-of "$SESSION_OF"}
+      - name: Switch the monitoring platform off, unless another run still uses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+        run: python3 lab/infrastructure/aws/monitoring/switch.py off --unless-on zone-a.yml,zone-c.yml,zone-c-session.yml

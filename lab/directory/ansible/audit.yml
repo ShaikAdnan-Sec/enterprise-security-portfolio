@@ -1,0 +1,43 @@
+- name: The domain controllers' advanced audit policy, by Group Policy
+  hosts: dc01
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+    steps: C:\ProgramData\Orvessa\audit
+  tasks:
+    - name: A folder for the step
+      ansible.windows.win_file:
+        path: "{{ steps }}"
+        state: directory
+
+    - name: The policy, the script that makes the GPO and the helper that runs it as the forest administrator
+      ansible.windows.win_copy:
+        src: "{{ item }}"
+        dest: "{{ steps }}\\"
+      loop:
+        - "{{ playbook_dir }}/../audit-policy.csv"
+        - "{{ playbook_dir }}/../apply-audit-policy.ps1"
+        - "{{ playbook_dir }}/../invoke-as.ps1"
+
+    - name: The GPO, made and linked to the Domain Controllers OU by the forest administrator
+      ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: ORVESSA\Administrator
+            password: "{{ forest_password }}"
+        script: |
+          param([pscredential] $Credential)
+          $ErrorActionPreference = 'Stop'
+          & C:\ProgramData\Orvessa\audit\invoke-as.ps1 -Credential $Credential -ScriptPath C:\ProgramData\Orvessa\audit\apply-audit-policy.ps1 -Arguments @('C:\ProgramData\Orvessa\audit\audit-policy.csv')
+      register: audit
+
+- name: Both domain controllers take the policy now
+  hosts: controllers
+  gather_facts: false
+  tasks:
+    - name: Apply the computer policy
+      ansible.windows.win_command: gpupdate.exe /target:computer /force
+      register: refreshed
+      retries: 5
+      delay: 30
+      until: refreshed is succeeded

@@ -28,11 +28,32 @@ mock_provider "aws" {
   }
 }
 
+mock_provider "aws" {
+  alias = "monitoring"
+
+  mock_data "aws_vpc" {
+    defaults = { id = "vpc-0123456789abcdef0" }
+  }
+
+  mock_data "aws_route_table" {
+    defaults = { id = "rtb-0123456789abcdef0" }
+  }
+
+  mock_data "aws_security_group" {
+    defaults = { id = "sg-0123456789abcdef0" }
+  }
+
+  mock_resource "aws_vpc_peering_connection_accepter" {
+    defaults = { id = "pcx-0123456789abcdef0" }
+  }
+}
+
 mock_provider "random" {}
 
 variables {
-  zone_a_account_id = "333333333333"
-  image_account_id  = "222222222222"
+  zone_a_account_id   = "333333333333"
+  image_account_id    = "222222222222"
+  security_account_id = "444444444444"
 }
 
 run "two_domain_controllers_in_two_sites_from_the_lab_image" {
@@ -101,4 +122,28 @@ run "a_quota_too_small_for_the_zone_stops_the_build_before_anything_is_charged" 
   }
 
   expect_failures = [aws_instance.controller]
+}
+
+run "the_domain_controllers_ship_their_logs_to_the_monitoring_platform_and_nothing_else_crosses" {
+  command = apply
+
+  assert {
+    condition     = aws_route.to_monitoring.destination_cidr_block == "10.60.0.10/32" && aws_vpc_peering_connection.monitoring.peer_vpc_id == data.aws_vpc.monitoring.id
+    error_message = "The sites reach the monitoring server's address only, over the peering."
+  }
+
+  assert {
+    condition     = toset([for route in aws_route.from_monitoring : route.destination_cidr_block]) == toset(["10.10.10.0/24", "10.10.20.0/24"])
+    error_message = "The monitoring network routes back to the two sites only, not to the gateway's subnet."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.shippers : rule.from_port == 9200 && rule.to_port == 9200 && rule.security_group_id == data.aws_security_group.monitoring.id]) && toset([for rule in aws_vpc_security_group_ingress_rule.shippers : rule.cidr_ipv4]) == toset(["10.10.10.0/24", "10.10.20.0/24"])
+    error_message = "Only the two sites may write to Elasticsearch, on 9200."
+  }
+
+  assert {
+    condition     = length([for rule in aws_security_group.controllers.egress : rule if rule.from_port == 9200 && rule.to_port == 9200 && toset(rule.cidr_blocks) == toset(["10.60.0.10/32"])]) == 1
+    error_message = "The domain controllers may open 9200 to the monitoring server and nowhere else."
+  }
 }

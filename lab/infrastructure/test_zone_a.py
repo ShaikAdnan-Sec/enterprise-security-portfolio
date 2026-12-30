@@ -141,7 +141,7 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
     callers = [job for job in jobs.values() if job.get("uses") == "./.github/workflows/zone-a-off.yml"]
     assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
     chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
-    assert len(chained) == 5 and all(step["with"]["role-skip-session-tagging"] for step in chained)
+    assert len(chained) == 6 and all(step["with"]["role-skip-session-tagging"] for step in chained)
     steps = jobs[True]["steps"]
     for index, step in enumerate(steps):
         if "switch.py restart" in step.get("run", "") or "ansible-playbook" in step.get("run", ""):
@@ -326,3 +326,28 @@ def test_switch_on_refuses_a_commit_whose_checks_have_not_all_passed():
     assert approval["permissions"]["checks"] == "read"
     gate = approval["steps"][1]["run"]
     assert "check-runs" in gate and "windows-powershell directory" in gate
+
+
+def test_the_audit_policy_covers_what_detection_on_a_domain_controller_needs():
+    policy = switch.audit_policy()
+    assert len(policy) == 18 and all(guid.startswith("{0cce92") and guid.endswith("-69ae-11d9-bed3-505054503030}") for guid in policy)
+    assert policy["{0cce9240-69ae-11d9-bed3-505054503030}"] == "Success and Failure"
+    assert policy["{0cce923c-69ae-11d9-bed3-505054503030}"] == "Success"
+
+
+def test_a_domain_controller_audits_as_the_policy_says_only_when_every_subcategory_and_both_settings_match():
+    policy = switch.audit_policy()
+    found = {"subcategories": dict(policy), "subcategories_win": True, "command_lines": True}
+    assert switch.audit_gaps(found, policy) == []
+    found["subcategories"]["{0cce923c-69ae-11d9-bed3-505054503030}"] = "No Auditing"
+    found["command_lines"] = False
+    assert switch.audit_gaps(found, policy) == ["{0cce923c-69ae-11d9-bed3-505054503030}", "command_lines"]
+
+
+def test_the_audit_check_waits_for_the_policy_to_reach_dc02(tmp_path, monkeypatch, capsys):
+    policy = switch.audit_policy()
+    answers = {"i-1": [{"subcategories": policy, "subcategories_win": True, "command_lines": True}], "i-2": [{"subcategories": {}}, {"subcategories": policy, "subcategories_win": True, "command_lines": True}]}
+    monkeypatch.setattr(switch, "probe", lambda instance, script, deadline: answers[instance].pop(0))
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.audited(restart_inventory(tmp_path))
+    assert answers == {"i-1": [], "i-2": []} and "pass  dc02 audits as the policy says" in capsys.readouterr().out

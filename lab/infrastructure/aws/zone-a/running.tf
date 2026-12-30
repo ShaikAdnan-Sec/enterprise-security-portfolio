@@ -141,6 +141,14 @@ resource "aws_security_group" "controllers" {
     cidr_blocks = [local.network]
   }
 
+  egress {
+    description = "Logs to Elastic Security in the security account"
+    from_port   = 9200
+    to_port     = 9200
+    protocol    = "tcp"
+    cidr_blocks = ["${local.siem_address}/32"]
+  }
+
   dynamic "egress" {
     for_each = { https = [443, "tcp"], http = [80, "tcp"], ntp = [123, "udp"] }
 

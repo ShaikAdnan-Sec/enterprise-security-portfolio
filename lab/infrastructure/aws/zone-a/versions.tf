@@ -33,3 +33,22 @@ provider "aws" {
     }
   }
 }
+
+provider "aws" {
+  alias               = "monitoring"
+  region              = var.region
+  allowed_account_ids = [var.security_account_id]
+
+  assume_role {
+    role_arn = "arn:aws:iam::${var.security_account_id}:role/lab-monitoring-build"
+  }
+
+  default_tags {
+    tags = {
+      lab-zone    = "a"
+      lab-phase   = "1"
+      lab-stack   = "aws-zone-a"
+      lab-managed = "terraform"
+    }
+  }
+}

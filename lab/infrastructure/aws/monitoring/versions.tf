@@ -28,7 +28,7 @@ provider "aws" {
   allowed_account_ids = [var.security_account_id]
 
   assume_role {
-    role_arn = "arn:aws:iam::${var.security_account_id}:role/lab-monitoring-build"
+    role_arn = "arn:aws:iam::${var.security_account_id}:role/${var.build_role}"
   }
 
   default_tags {

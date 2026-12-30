@@ -23,7 +23,7 @@ for _ in $(seq 1 120); do
 done
 test "${ready:-}" = yes
 
-for package in aws/8.21.2 kubernetes/1.86.0; do
+for package in aws/8.21.2 kubernetes/1.86.0 system/3.7.0 windows/3.14.0; do
     call --request POST "$kibana/api/fleet/epm/packages/$package" --data '{"force": true}' >/dev/null
     echo "parsing for $package is installed"
 done

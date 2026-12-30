@@ -296,7 +296,7 @@ def test_a_plan_does_not_ask_entra_id(lab):
     assert not [entry for entry in lab["calls"]("az") if entry["args"][:1] == ["rest"]]
 
 
-@pytest.mark.parametrize("stack", ["aws-zone-c-identity", "aws-images-identity", "aws-zone-a-identity"])
+@pytest.mark.parametrize("stack", ["aws-zone-c-identity", "aws-images-identity", "aws-zone-a-identity", "aws-monitoring-identity"])
 def test_the_identity_roles_are_applied_with_a_prompt(lab, monkeypatch, stack):
     monkeypatch.setitem(deploy.STACKS, stack, lab["stacks"]["aws-seeding"])
     deploy.BACKEND.write_text('bucket = "x"')

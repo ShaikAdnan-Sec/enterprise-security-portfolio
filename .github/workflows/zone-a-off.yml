@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 40
     environment: aws-off
     permissions:
+      actions: read
       contents: read
       id-token: write
     steps:
@@ -32,3 +33,8 @@ jobs:
           aws-region: ap-southeast-5
       - name: Remove everything of Zone A that is charged by the hour
         run: python lab/infrastructure/aws/zone-a/switch.py off --role "arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-off"
+      - name: Switch the monitoring platform off, unless another run still uses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AWS_SECURITY_ACCOUNT_ID: ${{ vars.AWS_SECURITY_ACCOUNT_ID }}
+        run: python lab/infrastructure/aws/monitoring/switch.py off --unless-on zone-a.yml,zone-c.yml,zone-c-session.yml

@@ -18,6 +18,14 @@ LOCK_MINUTES = 180
 SERVER = "orvessa-monitoring-siem"
 READY = "test \"$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' orvessa-monitoring-setup-1 2>/dev/null)\" = 'exited 0' && echo ready || echo starting"
 OPEN = ("queued", "requested", "waiting", "pending", "in_progress")
+ARRIVED = r"""set -euo pipefail
+password="$(grep '^ELASTIC_PASSWORD=' /opt/monitoring/.env | cut -d= -f2-)"
+curl -sS --fail --cacert /opt/monitoring/certificates/ca.pem --resolve siem.orvessa.example:9200:127.0.0.1 --user "elastic:$password" \
+  --header 'Content-Type: application/json' 'https://siem.orvessa.example:9200/logs-*-NAMESPACE/_search?ignore_unavailable=true&allow_no_indices=true' \
+  --data '{"size": 0, "query": {"range": {"@timestamp": {"gte": "SINCE"}}}, "aggs": {"datasets": {"terms": {"field": "data_stream.dataset", "size": 50}, "aggs": {"hosts": {"terms": {"field": "host.name", "size": 20}}}}, "codes": {"terms": {"field": "event.code", "size": 200}}}}' \
+  | python3 -c 'import json, sys; found = json.load(sys.stdin)["aggregations"]; print(json.dumps({"datasets": {d["key"]: {h["key"]: h["doc_count"] for h in d["hosts"]["buckets"]} for d in found["datasets"]["buckets"]}, "codes": {c["key"]: c["doc_count"] for c in found["codes"]["buckets"]}}, separators=(",", ":")))'
+"""
+EXPECTED = {"datasets": ["system.security", "system.system", "windows.directory_service"], "codes": ["4720", "4769", "5136"]}
 
 
 class SwitchError(Exception):
@@ -149,6 +157,43 @@ def wait(minutes=30):
         time.sleep(30)
 
 
+def shipping(out):
+    env = assume("build")
+    value = lambda name: aws(["ssm", "get-parameter", "--name", f"/orvessa-monitoring/{name}", "--with-decryption"], env=env)["Parameter"]["Value"]
+    write_private(out, json.dumps({"shipper_password": value("shipper-password"), "authority": value("authority")}))
+
+
+def short(host):
+    return host.lower().split(".")[0]
+
+
+def missing(found, hosts):
+    datasets = {name: {short(host) for host, count in by_host.items() if count} for name, by_host in found.get("datasets", {}).items()}
+    gaps = [f"{dataset} from {host}" for dataset in EXPECTED["datasets"] for host in hosts if host not in datasets.get(dataset, set())]
+    gaps += [f"event {code}" for code in EXPECTED["codes"] if not found.get("codes", {}).get(code)]
+    return gaps
+
+
+def arrived(since, hosts, namespace="orvessa", minutes=20):
+    env = assume("build")
+    instance = server(env)
+    script = ARRIVED.replace("NAMESPACE", namespace).replace("SINCE", since)
+    deadline = time.time() + minutes * 60
+    while True:
+        line = answer(instance, script, env)
+        found = json.loads(line) if line.startswith("{") else {}
+        gaps = missing(found, hosts)
+        if not gaps:
+            for dataset in EXPECTED["datasets"]:
+                print(f"pass  {dataset} from {', '.join(hosts)}")
+            for code in EXPECTED["codes"]:
+                print(f"pass  event {code}")
+            return
+        if time.time() > deadline:
+            raise SwitchError(f"Not in Elastic Security after {minutes} minutes: " + ", ".join(gaps))
+        time.sleep(30)
+
+
 def still_on(workflows, token, repository, current):
     for workflow in workflows:
         request = urllib.request.Request(f"https://api.github.com/repos/{repository}/actions/workflows/{workflow}/runs?per_page=30",
@@ -198,6 +243,10 @@ def main(argv=None):
     sub.add_parser("variables").add_argument("--out", required=True)
     sub.add_parser("apply").add_argument("--variables", required=True)
     sub.add_parser("wait")
+    sub.add_parser("shipping").add_argument("--out", required=True)
+    logs = sub.add_parser("logs")
+    logs.add_argument("--since", required=True, help="Time the build began, as ISO 8601 in UTC")
+    logs.add_argument("--hosts", required=True, help="Short names of the servers whose logs must have arrived, comma-separated")
     off_parser = sub.add_parser("off")
     off_parser.add_argument("--unless-on", default="", help="Workflows of other zones, comma-separated; while one of them has a run under way the platform stays on")
     args = parser.parse_args(argv)
@@ -208,6 +257,10 @@ def main(argv=None):
             apply(args.variables)
         elif args.action == "wait":
             wait()
+        elif args.action == "shipping":
+            shipping(args.out)
+        elif args.action == "logs":
+            arrived(args.since, [short(host) for host in args.hosts.split(",") if host])
         else:
             off([name for name in args.unless_on.split(",") if name])
     except SwitchError as error:

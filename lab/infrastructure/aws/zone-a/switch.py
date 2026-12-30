@@ -48,7 +48,7 @@ def write_private(out, text):
 
 
 def variables(out):
-    values = {"zone_a_account_id": os.environ["AWS_ZONE_A_ACCOUNT_ID"], "image_account_id": os.environ["AWS_IMAGE_ACCOUNT_ID"]}
+    values = {"zone_a_account_id": os.environ["AWS_ZONE_A_ACCOUNT_ID"], "image_account_id": os.environ["AWS_IMAGE_ACCOUNT_ID"], "security_account_id": os.environ["AWS_SECURITY_ACCOUNT_ID"]}
     write_private(out, json.dumps(values))
 
 
@@ -229,6 +229,44 @@ def restart(inventory_file, names, minutes=20):
     print(f"{', '.join(names)} restarted and answer Session Manager after {round((time.time() - started) / 60)} minutes")
 
 
+AUDIT_POLICY = HERE.parents[2] / "directory" / "audit-policy.csv"
+AUDITED = r"""
+$ErrorActionPreference = 'Stop'
+gpupdate.exe /target:computer /force | Out-Null
+$settings = @{}
+auditpol.exe /get /category:* /r | ConvertFrom-Csv | ForEach-Object { $settings[$_.'Subcategory GUID'.ToLowerInvariant()] = $_.'Inclusion Setting' }
+$lsa = (Get-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Lsa' -Name SCENoApplyLegacyAuditPolicy -ErrorAction SilentlyContinue).SCENoApplyLegacyAuditPolicy
+$command = (Get-ItemProperty -Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit' -Name ProcessCreationIncludeCmdLine_Enabled -ErrorAction SilentlyContinue).ProcessCreationIncludeCmdLine_Enabled
+[pscustomobject]@{ subcategories = $settings; subcategories_win = ($lsa -eq 1); command_lines = ($command -eq 1); name = $env:COMPUTERNAME } | ConvertTo-Json -Compress
+"""
+
+
+def audit_policy():
+    import csv
+    with AUDIT_POLICY.open(encoding="ascii", newline="") as policy:
+        return {row["Subcategory GUID"].lower(): row["Inclusion Setting"] for row in csv.DictReader(policy)}
+
+
+def audit_gaps(found, expected):
+    gaps = [guid for guid, setting in expected.items() if found.get("subcategories", {}).get(guid) != setting]
+    gaps += [name for name in ("subcategories_win", "command_lines") if not found.get(name)]
+    return gaps
+
+
+def audited(inventory_file, minutes=15):
+    expected = audit_policy()
+    deadline = time.time() + minutes * 60
+    for name, host in controllers(inventory_file).items():
+        while True:
+            gaps = audit_gaps(probe(host["ansible_host"], AUDITED, deadline), expected)
+            if not gaps:
+                print(f"pass  {name} audits as the policy says")
+                break
+            if time.time() > deadline:
+                raise SwitchError(f"{name} does not audit as the policy says after {minutes} minutes: {len(gaps)} settings differ")
+            time.sleep(30)
+
+
 def expectations(manifest):
     users = [u for u in manifest["users"]]
     return {
@@ -319,6 +357,7 @@ def main(argv=None):
     check_parser.add_argument("--inventory", required=True)
     sub.add_parser("off").add_argument("--role", required=True)
     sub.add_parser("wait").add_argument("--inventory", required=True)
+    sub.add_parser("audited").add_argument("--inventory", required=True)
     restart_parser = sub.add_parser("restart")
     restart_parser.add_argument("--inventory", required=True)
     restart_parser.add_argument("hosts", nargs="+", choices=["dc01", "dc02"])
@@ -334,6 +373,8 @@ def main(argv=None):
             check(args.manifest, args.inventory)
         elif args.action == "wait":
             wait(args.inventory)
+        elif args.action == "audited":
+            audited(args.inventory)
         elif args.action == "restart":
             restart(args.inventory, args.hosts)
         else:

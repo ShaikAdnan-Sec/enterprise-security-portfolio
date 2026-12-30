@@ -63,8 +63,8 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r tools/requirements.txt
-      - name: The server scripts run in Windows PowerShell 5.1
-        run: python tools/checks/windows_powershell.py
+      - name: The server scripts run in Windows PowerShell 5.1, and the run-as helper, the audit policy and the agent install work as an administrator
+        run: python tools/checks/windows_powershell.py --rehearse
   customers:
     runs-on: ubuntu-latest
     steps:

@@ -184,7 +184,7 @@ def test_the_password_leaves_the_clipboard_unless_something_else_was_copied(tmp_
 def test_a_zone_that_is_off_is_named_as_such(monkeypatch, capsys):
     monkeypatch.setattr(connect.shutil, "which", lambda name: name)
     monkeypatch.setattr(connect, "sign_in", lambda role: {"production": {}, "security": {}})
-    monkeypatch.setattr(connect, "setting", lambda name, env: "certificate")
+    monkeypatch.setattr(connect, "setting", lambda name, env, prefix="/orvessa-monitoring": "certificate")
     monkeypatch.setattr(connect.switch, "aws", lambda arguments, env=None, region=None: {"Reservations": [], "NetworkInterfaces": []})
     assert connect.main(["--check"]) == 1 and "Zone C is off" in capsys.readouterr().err
 
@@ -229,7 +229,7 @@ def test_the_browser_trusts_only_the_keys_it_was_shown_and_keeps_its_own_profile
 
 
 def test_the_names_are_the_ones_terraform_gives():
-    code = "".join(path.read_text(encoding="utf-8") for folder in (ZONE_C, PLATFORM) for path in folder.glob("*.tf"))
+    code = "".join(path.read_text(encoding="utf-8") for folder in (ZONE_C, PLATFORM, ZONE_C.parent / "monitoring") for path in folder.glob("*.tf"))
     assert 'Name = "${var.name}-egress"' in code and 'name      = "orvessapay-prod"' in code and f'Name = "{connect.MONITORING}"' in code and f'"{connect.KIBANA}"' in code
     assert connect.GATEWAY == f"{connect.switch.CLUSTER}-egress"
 
@@ -239,4 +239,21 @@ def test_the_switch_on_proves_the_way_in_from_an_address_that_was_just_refused()
     assert text.index("live/check_closed.py") < text.index("connect.py --check --role build")
     assert "run: python lab/infrastructure/aws/zone-c/connect.py --check --role build\n" in text and "::warning::The way in" not in text
     assert text.index("session-manager-plugin --version") < text.index("switch.py apply")
-    assert all("snap install amazon-ssm-agent --classic" in path.read_text(encoding="utf-8") for path in (ZONE_C / "siem.yaml.tftpl", PLATFORM / "egress.yaml.tftpl"))
+    assert all("snap install amazon-ssm-agent --classic" in path.read_text(encoding="utf-8") for path in (ZONE_C.parent / "monitoring" / "siem.yaml.tftpl", PLATFORM / "egress.yaml.tftpl"))
+
+
+def test_each_host_is_verified_with_the_authority_that_signed_it(monkeypatch):
+    import contextlib
+    verified = []
+    monkeypatch.setattr(connect.shutil, "which", lambda name: name)
+    monkeypatch.setattr(connect, "sign_in", lambda role: {"production": {"account": "production"}, "security": {"account": "security"}})
+    monkeypatch.setattr(connect, "setting", lambda name, env, prefix="/orvessa-monitoring": f"{prefix} {name} of {env['account']}")
+    monkeypatch.setattr(connect, "server", lambda name, env: "i-1")
+    monkeypatch.setattr(connect, "entrance", lambda env: "10.50.0.10")
+    monkeypatch.setattr(connect, "opened", lambda tunnels: contextlib.nullcontext())
+    monkeypatch.setattr(connect.Tunnel, "open", lambda self, env: None)
+    monkeypatch.setattr(connect, "confirm", lambda port, host, path, authority: verified.append((host, authority)) or b"certificate")
+    monkeypatch.setattr(connect, "key_pin", lambda certificate: "pin")
+    assert connect.main(["--check"]) == 0
+    assert dict(verified) == {"api.orvessapay.example": "/orvessapay authority of production", "business.orvessapay.example": "/orvessapay authority of production",
+                              connect.KIBANA: "/orvessa-monitoring authority of security"}

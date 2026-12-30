@@ -5,7 +5,7 @@
     - **Standards:** CIS Controls v8.1 safeguards 8.2, 8.5, 8.9 and 8.11, NIST SP 800-92, NIST CSF 2.0 DE.CM
     - **Evidence:** [platform](compose.yaml), [first-start setup](setup.sh), [AWS collector](collector.yaml), [cluster log shipper](../applications/orvessapay/kubernetes/monitoring/agent.yaml), [arrival check](check.py), [CI run](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/blob/main/.github/workflows/monitoring.yml)
 
-Elastic Security 9.6 for the group's AWS zones. It runs on one server in the security account, separate from the accounts it watches, and is switched on and off with [Zone C](../infrastructure/aws/zone-c/README.md).
+Elastic Security 9.6 for the group's AWS zones. It runs on one server in the security account, separate from the accounts it watches, in a [stack of its own](../infrastructure/aws/monitoring/main.tf) with its own certificate authority and its own build and switch-off roles. [Zone A](../infrastructure/aws/zone-a/README.md) and [Zone C](../infrastructure/aws/zone-c/README.md) each switch it on before their own build. A zone's switch-off switches it off too, unless another zone's run is still under way, and the nightly switch-off removes it whatever runs. Each zone peers with its network, opens its port to that zone's shippers only and, where the platform pulls logs, tells it where they are in a parameter the server reads when it starts. The zones cannot reach each other through it: peering does not pass traffic on.
 
 ## What reaches it
 
@@ -17,6 +17,7 @@ Elastic Security 9.6 for the group's AWS zones. It runs on one server in the sec
 | Load balancer access logs | Log archive bucket, announced through a queue | `logs-aws.elb_logs` |
 | EKS audit, API and sign-in logs | Read from the production account's log group, from the moment this server starts, through a role that can read that group and the firewall's only | `logs-aws.cloudwatch_logs` |
 | Firewall logs, every request it allowed or blocked | Read from the production account's log group `aws-waf-logs-orvessapay-prod` in the same way | `logs-aws.waf` |
+| Zone A's domain controllers: Security, System, Application, Directory Service, DNS Server and PowerShell event logs | An Elastic Agent on DC01 and DC02, over TLS through the peering with Zone A | `logs-system.security`, `logs-system.system`, `logs-system.application`, `logs-windows.directory_service`, `logs-windows.dns_server`, `logs-windows.powershell`, `logs-windows.powershell_operational`, namespace `orvessa` |
 
 The archive in S3 keeps CloudTrail, flow and load balancer logs for a year whether this server runs or not. EKS and database logs are kept for a year as well, but in the production account itself, where an administrator of that account could delete them; database logs are not collected here yet. The server itself is rebuilt for each session, so what it holds lasts as long as the session.
 

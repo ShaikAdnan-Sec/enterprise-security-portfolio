@@ -1,0 +1,58 @@
+- name: Each domain controller sends its event logs to Elastic Security
+  hosts: controllers
+  gather_facts: false
+  vars:
+    agent_version: 9.6.0
+    agent_sha512: 8e17fb86ee129193fa61ef62cbec592a70a976612a13a5979905f5eb2ba974eeaca9b09889f917ef026b1a4f36ee4167ae0afb7ed59bacc850c6c800a49cb332
+    staging: C:\ProgramData\Orvessa\agent
+    authority_path: C:/ProgramData/Orvessa/agent/ca.pem
+  tasks:
+    - name: The platform's name points to its address over the peering
+      ansible.windows.win_hosts:
+        canonical_name: siem.orvessa.example
+        ip_address: 10.60.0.10
+        state: present
+
+    - name: A folder for the agent
+      ansible.windows.win_file:
+        path: "{{ staging }}"
+        state: directory
+
+    - name: The platform's own authority, which the agent verifies Elasticsearch with
+      ansible.windows.win_copy:
+        content: "{{ authority }}"
+        dest: "{{ staging }}\\ca.pem"
+
+    - name: Install the agent, and remove its staged settings whatever happens
+      block:
+        - name: The agent's settings
+          ansible.windows.win_template:
+            src: elastic-agent.yml.j2
+            dest: "{{ staging }}\\elastic-agent.yml"
+          no_log: true
+
+        - name: Elastic Agent as Elastic publishes it, checked against its SHA-512
+          ansible.windows.win_get_url:
+            url: "https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-{{ agent_version }}-windows-x86_64.zip"
+            dest: "{{ staging }}\\elastic-agent.zip"
+            checksum_algorithm: sha512
+            checksum: "{{ agent_sha512 }}"
+
+        - name: The install script
+          ansible.windows.win_copy:
+            src: "{{ playbook_dir }}/../install-agent.ps1"
+            dest: "{{ staging }}\\install-agent.ps1"
+
+        - name: Install the agent as a service
+          ansible.windows.win_powershell:
+            script: |
+              & C:\ProgramData\Orvessa\agent\install-agent.ps1 -Archive C:\ProgramData\Orvessa\agent\elastic-agent.zip -Sha512 {{ agent_sha512 }} -ConfigFile C:\ProgramData\Orvessa\agent\elastic-agent.yml
+
+      always:
+        - name: Remove the staged copy of the settings, which holds the shipper's password, and the archive
+          ansible.windows.win_file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ staging }}\\elastic-agent.yml"
+            - "{{ staging }}\\elastic-agent.zip"

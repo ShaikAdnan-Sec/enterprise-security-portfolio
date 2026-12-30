@@ -3,10 +3,6 @@ mock_provider "aws" {
     defaults = { id = "ami-0123456789abcdef0" }
   }
 
-  mock_data "aws_availability_zones" {
-    defaults = { names = ["ap-southeast-5a", "ap-southeast-5b", "ap-southeast-5c"] }
-  }
-
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[]}" }
   }

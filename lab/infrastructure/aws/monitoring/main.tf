@@ -1,9 +1,5 @@
 data "aws_partition" "current" {}
 
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
 locals {
   siem_address = "10.60.0.10"
   arn          = "arn:${data.aws_partition.current.partition}"
@@ -116,7 +112,7 @@ resource "aws_internet_gateway" "security" {
 
 resource "aws_subnet" "security" {
   vpc_id            = aws_vpc.security.id
-  availability_zone = data.aws_availability_zones.available.names[0]
+  availability_zone = "${var.region}a"
   cidr_block        = "10.60.0.0/26"
 
   tags = { Name = "orvessa-monitoring" }

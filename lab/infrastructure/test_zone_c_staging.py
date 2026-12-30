@@ -179,6 +179,9 @@ def steps():
 @pytest.mark.parametrize("name", ["off", "session"])
 def test_staging_ends_the_way_production_does(name):
     theirs, ours = ((WORKFLOWS / f"{zone}-{name}.yml").read_text(encoding="utf-8") for zone in ("zone-c", "zone-c-staging"))
+    monitoring = "      - name: Switch the monitoring platform off, unless another run still uses it\n"
+    assert (monitoring in theirs) == (name == "off") and monitoring not in ours
+    theirs = theirs.split(monitoring)[0]
     without_times = lambda text: re.sub(r'- cron: ".*"', "- cron", text).replace(" && vars.AWS_STAGING_ACCOUNT_ID != ''", "")
     assert without_times(staged(theirs)) == without_times(ours)
 

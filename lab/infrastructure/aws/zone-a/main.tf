@@ -1,7 +1,8 @@
 locals {
-  name    = "orvessa-zone-a"
-  network = "10.10.0.0/16"
-  hourly  = { lab-switch = "zone-a" }
+  name         = "orvessa-zone-a"
+  network      = "10.10.0.0/16"
+  siem_address = "10.60.0.10"
+  hourly       = { lab-switch = "zone-a" }
   sites = {
     cyberjaya   = { zone = "${var.region}a", cidr = "10.10.10.0/24", controller = "10.10.10.10" }
     johor-bahru = { zone = "${var.region}b", cidr = "10.10.20.0/24", controller = "10.10.20.10" }

@@ -24,3 +24,14 @@ variable "allowlist" {
     error_message = "List at least one address, each as a single IPv4 address ending in /32. Ranges and the whole internet are refused."
   }
 }
+
+variable "build_role" {
+  description = "Role in the security account the build assumes: the monitoring build role, or the account's administrator role for the one-off adoption from the laptop."
+  type        = string
+  default     = "lab-monitoring-build"
+
+  validation {
+    condition     = contains(["lab-monitoring-build", "OrganizationAccountAccessRole"], var.build_role)
+    error_message = "Use the monitoring build role, or the administrator role for the adoption."
+  }
+}

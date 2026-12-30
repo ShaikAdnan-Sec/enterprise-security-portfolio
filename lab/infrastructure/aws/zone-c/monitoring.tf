@@ -64,12 +64,19 @@ data "aws_ssm_parameter" "siem" {
   name = "/orvessa-monitoring/${each.key}"
 }
 
+resource "aws_ssm_parameter" "authority" {
+  name        = "/orvessapay/authority"
+  description = "The lab authority that signed OrvessaPay's gateway certificate, which the way in verifies it with"
+  type        = "SecureString"
+  value       = module.platform.authority
+}
+
 resource "aws_ssm_parameter" "sources" {
   provider = aws.security
 
   name        = "/orvessa-monitoring/sources/zone-c"
   description = "What the monitoring platform collects from Zone C, read when its server starts"
-  type        = "String"
+  type        = "SecureString"
   value       = jsonencode(local.sources)
 }
 

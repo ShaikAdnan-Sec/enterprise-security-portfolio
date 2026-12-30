@@ -219,8 +219,8 @@ def password_on_the_clipboard(password):
             subprocess.run(copy, input="", text=True)
 
 
-def setting(name, env):
-    return switch.aws(["ssm", "get-parameter", "--name", f"/orvessa-monitoring/{name}", "--with-decryption"], env)["Parameter"]["Value"]
+def setting(name, env, prefix="/orvessa-monitoring"):
+    return switch.aws(["ssm", "get-parameter", "--name", f"{prefix}/{name}", "--with-decryption"], env)["Parameter"]["Value"]
 
 
 def main(argv=None):
@@ -236,7 +236,7 @@ def main(argv=None):
         if shutil.which("session-manager-plugin") is None:
             raise switch.SwitchError("Install AWS's Session Manager plugin first")
         signed_in = sign_in(args.role)
-        authority = setting("authority", signed_in["security"])
+        authorities = {KIBANA_PORT: setting("authority", signed_in["security"]), PLATFORM_PORT: setting("authority", signed_in["production"], prefix="/orvessapay")}
         platform = Tunnel("production", server(GATEWAY, signed_in["production"]), entrance(signed_in["production"]), PLATFORM_PORT)
         monitoring = Tunnel("security", server(MONITORING, signed_in["security"]), None, KIBANA_PORT)
         tunnels = [platform, monitoring]
@@ -245,7 +245,7 @@ def main(argv=None):
                 tunnel.open(signed_in[tunnel.account])
             pins = set()
             for port, host, path in CHECKS:
-                pins.add(key_pin(confirm(port, host, path, authority)))
+                pins.add(key_pin(confirm(port, host, path, authorities[port])))
                 print(f"{host} answers with the lab's certificate", flush=True)
             if args.check:
                 return 0
