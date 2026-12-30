@@ -144,11 +144,11 @@ resource "aws_security_group" "platform" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "analysts" {
-  for_each = toset(nonsensitive(var.allowlist))
+  count = nonsensitive(length(var.allowlist))
 
   description       = "Kibana from the lab allowlist"
   security_group_id = aws_security_group.platform.id
-  cidr_ipv4         = each.value
+  cidr_ipv4         = var.allowlist[count.index]
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443

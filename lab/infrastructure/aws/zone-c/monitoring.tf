@@ -127,11 +127,11 @@ resource "aws_vpc_security_group_ingress_rule" "shippers" {
 
 resource "aws_vpc_security_group_ingress_rule" "runner" {
   provider = aws.security
-  for_each = toset(nonsensitive(var.runner))
+  count    = nonsensitive(length(var.runner))
 
   description       = "Kibana from the Zone C build machine while it tests"
   security_group_id = data.aws_security_group.monitoring.id
-  cidr_ipv4         = each.value
+  cidr_ipv4         = var.runner[count.index]
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
