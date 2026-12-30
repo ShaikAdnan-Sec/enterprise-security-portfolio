@@ -8,7 +8,7 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 |---|---|---|---|---|---|---|---|
 | SC-01 | A | Service accounts with SPNs and weak, non-expiring passwords | Exposure | Core | T1558.003 | 00, 12 | 06 |
 | SC-02 | A | Account with Kerberos pre-authentication disabled | Exposure | Variant | T1558.004 | 00, 12 | 06 |
-| SC-03 | A | Helpdesk group holds GenericAll over a group nested into Domain Admins | Exposure | Core | T1098 | 00, 12 | 06 |
+| SC-03 | A | Helpdesk group holds GenericAll on AdminSDHolder, so SDProp gives it control of every protected group, among them one nested into Domain Admins | Exposure | Core | T1098 | 00, 12 | 06 |
 | SC-04 | A | AD CS certificate template allowing enrollee-supplied subject with client authentication (ESC1) | Exposure | Core | T1649 | 00, 12 | 06, 10 |
 | SC-05 | A | Entra Connect Sync server managed as a Tier 1 server although its connector account has replication rights | Exposure | Core | T1003.006 | 00, 12 | 06 |
 | SC-06 | A | Server with unconstrained Kerberos delegation | Exposure | Variant | T1558 | 00, 12 | 06 |

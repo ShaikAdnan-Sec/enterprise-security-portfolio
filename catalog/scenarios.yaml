@@ -1,6 +1,6 @@
 - {id: SC-01, zones: A, mode: core, type: Exposure, ref: T1558.003, found: ["00", "12"], fixed: ["06"], condition: "Service accounts with SPNs and weak, non-expiring passwords"}
 - {id: SC-02, zones: A, mode: variant, type: Exposure, ref: T1558.004, found: ["00", "12"], fixed: ["06"], condition: "Account with Kerberos pre-authentication disabled"}
-- {id: SC-03, zones: A, mode: core, type: Exposure, ref: T1098, found: ["00", "12"], fixed: ["06"], condition: "Helpdesk group holds GenericAll over a group nested into Domain Admins"}
+- {id: SC-03, zones: A, mode: core, type: Exposure, ref: T1098, found: ["00", "12"], fixed: ["06"], condition: "Helpdesk group holds GenericAll on AdminSDHolder, so SDProp gives it control of every protected group, among them one nested into Domain Admins"}
 - {id: SC-04, zones: A, mode: core, type: Exposure, ref: T1649, found: ["00", "12"], fixed: ["06", "10"], condition: "AD CS certificate template allowing enrollee-supplied subject with client authentication (ESC1)"}
 - {id: SC-05, zones: A, mode: core, type: Exposure, ref: T1003.006, found: ["00", "12"], fixed: ["06"], condition: "Entra Connect Sync server managed as a Tier 1 server although its connector account has replication rights"}
 - {id: SC-06, zones: A, mode: variant, type: Exposure, ref: T1558, found: ["00", "12"], fixed: ["06"], condition: "Server with unconstrained Kerberos delegation"}

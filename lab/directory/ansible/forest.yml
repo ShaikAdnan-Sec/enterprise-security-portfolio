@@ -12,6 +12,15 @@
         password_never_expires: false
       no_log: true
 
+    - name: Each server takes its name before it becomes a domain controller
+      ansible.windows.win_hostname:
+        name: "{{ inventory_hostname | upper }}"
+      register: renamed
+
+    - name: The new name takes effect
+      ansible.windows.win_reboot:
+      when: renamed.reboot_required
+
 - name: DC01 founds corp.orvessa.internal in Cyberjaya
   hosts: dc01
   gather_facts: false
@@ -38,6 +47,10 @@
           }
           Get-ADReplicationSiteLink -Filter * | Set-ADReplicationSiteLink -SitesIncluded @{ Add = 'Johor-Bahru' } -ReplicationFrequencyInMinutes 15
           Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
+      register: sites
+      retries: 20
+      delay: 30
+      until: sites is succeeded
 
 - name: DC02 joins as the Johor Bahru domain controller
   hosts: dc02
@@ -61,6 +74,17 @@
         state: domain_controller
         reboot: true
       no_log: true
+
+    - name: DC02 answers directory requests and forwards what it cannot resolve
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          Get-ADDomain | Out-Null
+          Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
+      register: ready
+      retries: 20
+      delay: 30
+      until: ready is succeeded
 
 - name: Both domain controllers resolve through each other
   hosts: controllers
@@ -97,8 +121,19 @@
         script: |
           & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json
       register: applied
+      no_log: true
 
     - name: Remove the manifest, which names who the draw changed
       ansible.windows.win_file:
         path: C:\ProgramData\Orvessa\directory\manifest.json
         state: absent
+
+- name: Session Manager's own account holds no rights in the forest
+  hosts: dc01
+  gather_facts: false
+  tasks:
+    - name: The ssm-user account, a domain account once the server is a domain controller, is switched off
+      ansible.windows.win_powershell:
+        script: |
+          $user = Get-ADUser -Filter "SamAccountName -eq 'ssm-user'"
+          if ($user) { Remove-ADGroupMember -Identity 'Administrators' -Members $user -Confirm:$false -ErrorAction SilentlyContinue; Disable-ADAccount -Identity $user }

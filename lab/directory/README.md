@@ -18,15 +18,17 @@ The Group's directory is built from the [synthetic workforce](../population/READ
 | Groups and memberships | The plan's Group groups and memberships, with its access drift kept as generated |
 | Forest settings | The AD Recycle Bin is switched on |
 
-Passwords are made on the domain controller and kept nowhere, apart from the weak pattern SC-01 needs.
+Passwords are made on the domain controller and kept nowhere, apart from the weak pattern SC-01 needs. A user whose display name another person in the same unit shares is named with the account name in brackets, as administrators do, because a unit cannot hold two objects of one name. The script skips what already exists, so it can run again after an interruption; no test runs it twice yet.
+
+The Session Manager agent's local `ssm-user` becomes a domain account once a server is a domain controller; the build switches it off and removes it from Administrators when the forest is built.
 
 ## Seeded conditions
 
 | ID | How it is built | Test |
 |---|---|---|
-| SC-01 | The seven service accounts with an SPN get a password made of their application's name and a year, which never expires | `test_sc01_…` |
+| SC-01 | The seven service accounts with an SPN get a password made of their application's name and a year, which never expires. The live check proves the SPNs and that the passwords never expire; that the password follows the pattern is in the script, not proven by a test | `test_sc01_…` |
 | SC-02 (variant) | Whether one service account without an SPN has Kerberos pre-authentication switched off is decided by the sealed draw | `test_sc02_both_outcomes` |
-| SC-03 | `GG-ORV-Helpdesk-Operators` holds GenericAll over `GG-ORV-Infrastructure-Leads`, which is nested into Domain Admins | `test_sc03_…` |
+| SC-03 | `GG-ORV-Helpdesk-Operators` holds GenericAll on AdminSDHolder. SDProp copies AdminSDHolder's permissions onto every protected object within the hour, so the help desk controls `GG-ORV-Infrastructure-Leads`, which is nested into Domain Admins; the build runs SDProp at once. A permission set on the nested group itself would be reset by SDProp | `test_sc03_…` |
 | SC-07 (half) | No Group Policy switches LLMNR and NetBIOS name resolution off; SMB signing on member servers follows with them in Zone A's next piece | `test_sc07_…` |
 | SC-12 (variant) | Whether leavers stay enabled is decided by the sealed draw | `test_sc12_both_outcomes` |
 | SC-81 | The IT Service Desk's department group may create any object in `OU=Servers`, not only computers, which allows the BadSuccessor technique | `test_sc81_…` |

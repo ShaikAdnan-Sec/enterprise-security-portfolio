@@ -1,4 +1,8 @@
 mock_provider "aws" {
+  mock_data "aws_servicequotas_service_quota" {
+    defaults = { value = 16 }
+  }
+
   mock_data "aws_ami" {
     defaults = { id = "ami-00000000000000000" }
   }
@@ -86,4 +90,15 @@ run "everything_charged_by_the_hour_carries_the_switch_off_tag" {
     condition     = aws_secretsmanager_secret.forest.tags["lab-switch"] == "zone-a" && aws_secretsmanager_secret.forest.recovery_window_in_days == 0
     error_message = "The session's secret is deleted at once at switch-off."
   }
+}
+
+run "a_quota_too_small_for_the_zone_stops_the_build_before_anything_is_charged" {
+  command = plan
+
+  override_data {
+    target = data.aws_servicequotas_service_quota.vcpus
+    values = { value = 5 }
+  }
+
+  expect_failures = [aws_instance.controller]
 }

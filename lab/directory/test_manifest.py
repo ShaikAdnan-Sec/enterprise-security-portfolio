@@ -44,7 +44,7 @@ def test_sc01_service_accounts_with_an_spn_get_a_weak_password_that_never_expire
 
 def test_sc03_the_helpdesk_holds_generic_all_over_a_group_nested_into_domain_admins(plan, correct):
     assert {"group": "Domain Admins", "member": manifest.TIER_ZERO} in correct["nested"]
-    assert {"condition": "SC-03", "target": manifest.TIER_ZERO, "principal": manifest.HELPDESK, "right": "GenericAll"} in correct["acl"]
+    assert {"condition": "SC-03", "target": "AdminSDHolder", "principal": manifest.HELPDESK, "right": "GenericAll"} in correct["acl"]
     helpdesk = {m["member"] for m in correct["memberships"] if m["group"] == manifest.HELPDESK}
     directory, people = plan
     expected = {a["account"] for a in directory["admin_accounts"] if a["entity"] == "orvessa" and a["hr_status"] == "Active" and people[a["employee_id"]]["department_code"] == "ITS"}
@@ -95,3 +95,9 @@ def test_the_manifest_is_the_same_for_the_same_plan(plan, tmp_path):
         assert manifest.main(["--plan", str(directory), "--variants", str(selection), "--out", str(out)]) == 0
     assert first.read_bytes() == second.read_bytes()
     assert json.loads(first.read_text(encoding="utf-8"))["no_preauth"]
+
+
+def test_every_user_has_a_name_of_its_own_in_its_organizational_unit(correct):
+    seen = [(u["ou"], u["cn"]) for u in correct["users"]]
+    assert len(seen) == len(set(seen))
+    assert any(u["cn"] != u["name"] for u in correct["users"])

@@ -15,8 +15,8 @@
 | Gateway | A t4g.nano that forwards the sites' outbound traffic and accepts nothing from outside them, as in Zone C; it starts from Ubuntu's newest image that is at least a week old |
 | DC01, DC02 | Windows Server 2025 from the lab's [own image](../../../images/README.md), t3.medium, at 10.10.10.10 and 10.10.20.10; they answer the zone's network only |
 | Forest | `corp.orvessa.internal` (ORVESSA) at the Windows Server 2025 level, two AD sites with their subnets, DNS on both controllers, and the [directory](../../../directory/README.md) built from the workforce |
-| Secrets | The forest administrator's password is made for each session in Secrets Manager and deleted at switch-off |
-| Transfer bucket | Kept, private and TLS-only; Ansible passes its files through it over Session Manager, and it empties itself after a day |
+| Secrets | The forest administrator's password is made anew at every switch-on, kept in Secrets Manager and deleted at switch-off; it is also in the encrypted Terraform state. Only the build reads it, not the servers |
+| Transfer bucket | Kept, private and TLS-only; Ansible passes its files through it over Session Manager, and the build empties it when it ends, whether it succeeded or not |
 
 ## Switching on and off
 
@@ -24,7 +24,7 @@
 
 ## Cost
 
-While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.medium at US$0.066 each, the gateway and its address at US$0.010, and 108 GB of disks at about US$0.014. Logs go to Elastic Security once it has a switch of its own, which adds about US$0.20 an hour. While off: the transfer bucket and flow-log group cost cents a month.
+While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.medium at US$0.066 each, the gateway and its address at US$0.010, and 108 GB of disks at about US$0.014. A t3 server that runs above its baseline for long is charged up to US$0.05 per processor hour more, a few cents during the forest's build. Logs go to Elastic Security once it has a switch of its own, which adds about US$0.20 an hour. While off: the transfer bucket and flow-log group cost cents a month.
 
 ## Decisions
 
@@ -38,4 +38,4 @@ While on, about US$0.16 an hour at the price list of 2026-12-29: two Windows t3.
 
 ## Not proven yet
 
-Everything: the zone has not been switched on. The offline tests prove the network rules, the servers' settings, the switch-off and the checks' logic in both outcomes of each drawn condition.
+Everything: the zone has not been switched on. The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version. The offline tests prove the network rules, the servers' settings, the switch-off and the checks' logic in both outcomes of each drawn condition.

@@ -59,8 +59,39 @@ def terraform(arguments):
         raise SwitchError("Terraform failed: " + redact(result.stderr.strip())[-1500:])
 
 
+STATE = "aws/zone-a.tfstate"
+LOCK_MINUTES = 180
+
+
+def init():
+    account = aws(["sts", "get-caller-identity"])["Account"]
+    key = aws(["kms", "describe-key", "--key-id", "alias/orvessa-lab-tfstate"])["KeyMetadata"]["Arn"]
+    bucket = f"orvessa-lab-tfstate-{account}"
+    terraform(["init", "-input=false", "-no-color", f"-backend-config=bucket={bucket}", f"-backend-config=region={REGION}", "-backend-config=encrypt=true",
+               f"-backend-config=kms_key_id={key}", "-backend-config=use_lockfile=true"])
+    clear_stale_lock(bucket)
+
+
+def stale(lock, now=None):
+    try:
+        created = time.mktime(time.strptime(lock["Created"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (now or time.time()) - created > LOCK_MINUTES * 60
+
+
+def clear_stale_lock(bucket):
+    listed = aws(["s3api", "list-objects-v2", "--bucket", bucket, "--prefix", f"{STATE}.tflock"])
+    if not listed.get("Contents"):
+        return
+    lock = json.loads(call(["aws", "s3", "cp", f"s3://{bucket}/{STATE}.tflock", "-", "--region", REGION]))
+    if not stale(lock):
+        raise SwitchError("Another build holds the Zone A state lock; run this again when it has finished")
+    terraform(["force-unlock", "-force", lock["ID"]])
+
+
 def apply(variables_file):
-    terraform(["init", "-input=false", "-no-color", f"-backend-config={HERE.parent.parent / 'backend.hcl'}"])
+    init()
     terraform(["apply", "-auto-approve", "-input=false", "-no-color", "-compact-warnings", f"-var-file={Path(variables_file).resolve()}"])
 
 
@@ -77,7 +108,7 @@ def inventory(out, manifest):
         hosts[name] = {"ansible_host": instance, "dns_order": [partner, own]}
     document = {"controllers": {"hosts": hosts, "vars": {
         "ansible_connection": "community.aws.aws_ssm", "ansible_shell_type": "powershell", "ansible_aws_ssm_region": REGION,
-        "ansible_aws_ssm_bucket_name": found["transfer_bucket"], "aws_region": REGION, "forest_secret": found["forest_secret"],
+        "ansible_aws_ssm_bucket_name": found["transfer_bucket"], "ansible_aws_ssm_timeout": 3600, "aws_region": REGION, "forest_secret": found["forest_secret"],
         "manifest": str(Path(manifest).resolve()),
     }}}
     write_private(out, json.dumps(document))
@@ -91,6 +122,7 @@ $root = "OU=Orvessa,$($domain.DistinguishedName)"
 $aceOf = { param($dn, $principal) (Get-Acl -Path "AD:$dn").Access | Where-Object { $_.IdentityReference -eq "$($domain.NetBIOSName)\$principal" } | ForEach-Object { $_.ActiveDirectoryRights.ToString() } }
 $leads = (Get-ADGroup -Identity 'GG-ORV-Infrastructure-Leads').DistinguishedName
 $llmnr = (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows NT\DNSClient' -Name EnableMulticast -ErrorAction SilentlyContinue).EnableMulticast
+$netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter 'IPEnabled = True' | Where-Object TcpipNetbiosOptions -ne 2).Count -eq 0
 [pscustomobject]@{
   forest = (Get-ADForest).ForestMode.ToString(); domain = $domain.DomainMode.ToString()
   controllers = @(Get-ADDomainController -Filter * | ForEach-Object { $_.Name } | Sort-Object)
@@ -101,9 +133,12 @@ $llmnr = (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows NT\D
   spn_never_expires = @(Get-ADUser -Filter 'ServicePrincipalName -like "*"' -SearchBase $root -Properties PasswordNeverExpires | Where-Object PasswordNeverExpires).Count
   no_preauth = @(Get-ADUser -Filter 'DoesNotRequirePreAuth -eq $true' -SearchBase $root).Count
   leads_in_domain_admins = [bool](Get-ADGroupMember -Identity 'Domain Admins' | Where-Object Name -eq 'GG-ORV-Infrastructure-Leads')
+  helpdesk_on_adminsdholder = @(& $aceOf "CN=AdminSDHolder,CN=System,$($domain.DistinguishedName)" 'GG-ORV-Helpdesk-Operators')
   helpdesk_on_leads = @(& $aceOf $leads 'GG-ORV-Helpdesk-Operators')
   service_desk_on_servers = @(& $aceOf "OU=Servers,$root" 'GG-ORV-DEPT-ITS')
   llmnr_off = ($llmnr -eq 0)
+  netbios_off = $netbios
+  protected_users = @(Get-ADGroupMember -Identity 'Protected Users' | ForEach-Object SamAccountName | Sort-Object)
   recycle_bin = [bool](Get-ADOptionalFeature -Filter "Name -eq 'Recycle Bin Feature'").EnabledScopes
 } | ConvertTo-Json -Compress
 """
@@ -126,13 +161,31 @@ def run_on(instance, script, minutes=10):
     raise SwitchError(f"The check on {instance} gave no answer within {minutes} minutes")
 
 
+def registered(instances, minutes=20):
+    deadline = time.time() + minutes * 60
+    while time.time() < deadline:
+        found = aws(["ssm", "describe-instance-information", "--filters", f"Key=InstanceIds,Values={','.join(instances)}"])
+        online = {item["InstanceId"] for item in found.get("InstanceInformationList", []) if item.get("PingStatus") == "Online"}
+        if online >= set(instances):
+            print(f"{len(instances)} domain controllers answer Session Manager")
+            return
+        time.sleep(20)
+    raise SwitchError(f"Not every domain controller registered with Session Manager within {minutes} minutes")
+
+
+def wait(inventory_file):
+    hosts = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["controllers"]["hosts"]
+    registered([host["ansible_host"] for host in hosts.values()])
+
+
 def expectations(manifest):
     users = [u for u in manifest["users"]]
     return {
         "forest": "Windows2025Forest", "domain": "Windows2025Domain", "controllers": ["DC01", "DC02"], "replication_failures": 0,
         "users": len(users), "enabled_users": sum(1 for u in users if u["enabled"]),
         "spn_never_expires": sum(1 for s in manifest["services"] if s["spn"] and s["never_expires"]),
-        "no_preauth": len(manifest["no_preauth"]), "leads_in_domain_admins": True, "llmnr_off": False, "recycle_bin": True,
+        "no_preauth": len(manifest["no_preauth"]), "leads_in_domain_admins": True, "llmnr_off": manifest["llmnr_and_netbios_hardened"],
+        "netbios_off": manifest["llmnr_and_netbios_hardened"], "protected_users": sorted(manifest["protected_users"]), "recycle_bin": True,
     }
 
 
@@ -140,8 +193,9 @@ def judge(found, manifest):
     failures = [name for name, expected in expectations(manifest).items() if found.get(name) != expected]
     if found.get("groups", 0) < len(manifest["groups"]):
         failures.append("groups")
-    if not any("GenericAll" in right for right in found.get("helpdesk_on_leads", [])):
-        failures.append("SC-03 GenericAll of the helpdesk")
+    for place in ("helpdesk_on_adminsdholder", "helpdesk_on_leads"):
+        if not any("GenericAll" in right for right in found.get(place, [])):
+            failures.append(f"SC-03 GenericAll of the helpdesk ({place.split('_on_')[1]})")
     if not any("CreateChild" in right for right in found.get("service_desk_on_servers", [])):
         failures.append("SC-81 CreateChild of the service desk")
     return failures
@@ -206,6 +260,7 @@ def main(argv=None):
     check_parser.add_argument("--manifest", required=True)
     check_parser.add_argument("--inventory", required=True)
     sub.add_parser("off").add_argument("--role", required=True)
+    sub.add_parser("wait").add_argument("--inventory", required=True)
     args = parser.parse_args(argv)
     try:
         if args.action == "variables":
@@ -216,6 +271,8 @@ def main(argv=None):
             inventory(args.out, args.manifest)
         elif args.action == "check":
             check(args.manifest, args.inventory)
+        elif args.action == "wait":
+            wait(args.inventory)
         else:
             off(args.role)
     except SwitchError as error:

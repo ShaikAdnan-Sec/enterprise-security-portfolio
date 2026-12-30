@@ -51,7 +51,7 @@ Get-ADUser -Filter * | ForEach-Object { $accounts[$_.SamAccountName] = $true }
 foreach ($user in $manifest.users) {
     if ($accounts.ContainsKey($user.sam)) { continue }
     $properties = @{
-        Name = $user.name; SamAccountName = $user.sam; UserPrincipalName = $user.upn; GivenName = $user.given; Surname = $user.surname
+        Name = $user.cn; SamAccountName = $user.sam; UserPrincipalName = $user.upn; GivenName = $user.given; Surname = $user.surname
         DisplayName = $user.name; Title = $user.title; Department = $user.department; EmployeeID = $user.employee_id; EmailAddress = $user.mail
         Path = $user.ou; AccountPassword = (Get-RandomPassword); Enabled = [bool] $user.enabled
     }
@@ -78,11 +78,15 @@ foreach ($nest in $manifest.nested) { Add-ADGroupMember -Identity $nest.group -M
 if ($manifest.protected_users) { Add-ADGroupMember -Identity 'Protected Users' -Members $manifest.protected_users }
 
 foreach ($entry in $manifest.acl) {
-    $target = if ($entry.target -like 'OU=*') { $entry.target } else { (Get-ADGroup -Identity $entry.target).DistinguishedName }
+    $target = if ($entry.target -like 'OU=*') { $entry.target } elseif ($entry.target -eq 'AdminSDHolder') { "CN=AdminSDHolder,CN=System,$($domain.DistinguishedName)" } else { (Get-ADGroup -Identity $entry.target).DistinguishedName }
     $grant = if ($entry.right -eq 'GenericAll') { 'GA' } else { 'CC' }
     & dsacls.exe $target /G "$netbios\$($entry.principal):$grant" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Granting $($entry.right) on $target failed" }
 }
+
+$rootDse = [ADSI]'LDAP://RootDSE'
+$rootDse.Put('runProtectAdminGroupsTask', 1)
+$rootDse.SetInfo()
 
 foreach ($sam in $manifest.no_preauth) { Set-ADAccountControl -Identity $sam -DoesNotRequirePreAuth $true }
 

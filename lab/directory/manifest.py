@@ -36,12 +36,17 @@ def admin_tiers(plan, people):
 
 def build(plan, people, variants):
     leads, servers, helpdesk = admin_tiers(plan, people)
+    names = {}
+    for account in plan["accounts"]:
+        if account["entity"] == "orvessa" and account["directory"] == "active_directory":
+            names[(account["ou"], account["display_name"])] = names.get((account["ou"], account["display_name"]), 0) + 1
     users = []
     for account in sorted((a for a in plan["accounts"] if a["entity"] == "orvessa" and a["directory"] == "active_directory"), key=lambda a: a["account"]):
         person = people[account["employee_id"]]
         left = account["hr_status"] == "Terminated"
         users.append({
-            "sam": account["account"], "upn": account["upn"], "name": account["display_name"], "given": person["given_name"], "surname": person["family_name"],
+            "sam": account["account"], "upn": account["upn"], "name": account["display_name"],
+            "cn": account["display_name"] if names[(account["ou"], account["display_name"])] == 1 else f"{account['display_name']} ({account['account']})", "given": person["given_name"], "surname": person["family_name"],
             "ou": account["ou"], "title": account["title"], "department": person["department"], "employee_id": account["employee_id"], "mail": account["mail"],
             "expires": account["account_expires"], "enabled": not left or "SC-12" in variants, "left": person["termination_date"] if left else "",
         })
@@ -69,7 +74,7 @@ def build(plan, people, variants):
         "nested": [{"group": "Domain Admins", "member": TIER_ZERO}],
         "protected_users": leads,
         "acl": [
-            {"condition": "SC-03", "target": TIER_ZERO, "principal": HELPDESK, "right": "GenericAll"},
+            {"condition": "SC-03", "target": "AdminSDHolder", "principal": HELPDESK, "right": "GenericAll"},
             {"condition": "SC-81", "target": SERVERS_OU, "principal": SERVICE_DESK, "right": "CreateChild"},
         ],
         "no_preauth": [no_preauth] if "SC-02" in variants else [],

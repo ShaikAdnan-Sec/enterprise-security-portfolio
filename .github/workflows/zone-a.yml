@@ -90,30 +90,48 @@ jobs:
           python lab/infrastructure/aws/zone-a/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
       - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
           role-chaining: true
+          role-skip-session-tagging: true
           role-duration-seconds: 3600
           aws-region: ap-southeast-5
       - name: Found the forest and build the directory
         timeout-minutes: 55
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"
-        run: ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/forest.yml
+        run: |
+          python lab/infrastructure/aws/zone-a/switch.py wait --inventory "$RUNNER_TEMP/inventory.json"
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/forest.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_A_ROLE_ARN }}
+          aws-region: ap-southeast-5
       - uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_A_ACCOUNT_ID }}:role/lab-zone-a-build
           role-chaining: true
+          role-skip-session-tagging: true
           role-duration-seconds: 3600
           aws-region: ap-southeast-5
       - name: Live checks of the forest and its seeded conditions
         run: python lab/infrastructure/aws/zone-a/switch.py check --manifest "$RUNNER_TEMP/manifest.json" --inventory "$RUNNER_TEMP/inventory.json"
-      - name: Remove the private files
+      - name: Remove the private files and empty the transfer bucket
         if: always()
-        run: rm -f "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/inventory.json" "$RUNNER_TEMP/zone-a.tfvars.json"
+        run: |
+          bucket=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['controllers']['vars']['ansible_aws_ssm_bucket_name'])" "$RUNNER_TEMP/inventory.json" 2>/dev/null || true)
+          if [ -n "$bucket" ]; then aws s3 rm "s3://$bucket" --recursive --only-show-errors || true; fi
+          rm -f "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/inventory.json" "$RUNNER_TEMP/zone-a.tfvars.json"
 
   off-after-failure:
     needs: on
     if: failure() || cancelled()
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/zone-a-off.yml
 
   session:
@@ -125,4 +143,7 @@ jobs:
 
   off-after-session:
     needs: session
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/zone-a-off.yml

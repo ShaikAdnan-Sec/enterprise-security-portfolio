@@ -23,7 +23,7 @@ def plan(tmp_path_factory):
 
 def built(manifest):
     found = dict(switch.expectations(manifest))
-    found.update(groups=len(manifest["groups"]), helpdesk_on_leads=["GenericAll"], service_desk_on_servers=["CreateChild"])
+    found.update(groups=len(manifest["groups"]), helpdesk_on_adminsdholder=["GenericAll"], helpdesk_on_leads=["GenericAll"], service_desk_on_servers=["CreateChild"])
     return found
 
 
@@ -38,7 +38,8 @@ def test_a_forest_built_as_the_manifest_says_passes_in_every_outcome(plan, varia
     ({"replication_failures": 2}, "replication_failures"),
     ({"llmnr_off": True}, "llmnr_off"),
     ({"spn_never_expires": 6}, "spn_never_expires"),
-    ({"helpdesk_on_leads": ["ReadProperty"]}, "SC-03 GenericAll of the helpdesk"),
+    ({"helpdesk_on_leads": ["ReadProperty"]}, "SC-03 GenericAll of the helpdesk (leads)"),
+    ({"helpdesk_on_adminsdholder": []}, "SC-03 GenericAll of the helpdesk (adminsdholder)"),
     ({"service_desk_on_servers": []}, "SC-81 CreateChild of the service desk"),
     ({"forest": "Windows2016Forest"}, "forest"),
 ])
@@ -93,3 +94,48 @@ def test_the_switch_off_fails_when_something_stays(monkeypatch):
 
 def test_account_numbers_are_never_printed():
     assert switch.redact("arn:aws:iam::333333333333:role/x") == "arn:aws:iam::<account>:role/x"
+
+
+def test_init_finds_the_state_backend_from_the_account_and_needs_no_local_file(monkeypatch):
+    asked, ran = [], []
+    answers = {"sts": {"Account": "111111111111"}, "kms": {"KeyMetadata": {"Arn": "arn:aws:kms:ap-southeast-5:111111111111:key/k"}}, "s3api": {}}
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: asked.append(arguments[0]) or answers[arguments[0]])
+    monkeypatch.setattr(switch, "terraform", lambda arguments: ran.append(arguments))
+    switch.init()
+    assert "-backend-config=bucket=orvessa-lab-tfstate-111111111111" in ran[0] and "-backend-config=use_lockfile=true" in ran[0]
+    assert not any("backend.hcl" in part for part in ran[0])
+
+
+def test_only_an_old_lock_is_cleared():
+    assert switch.stale({"Created": "2026-01-01T00:00:00Z"}, now=time_of("2026-01-01T04:00:00"))
+    assert not switch.stale({"Created": "2026-01-01T00:00:00Z"}, now=time_of("2026-01-01T01:00:00"))
+    assert not switch.stale({})
+
+
+def time_of(text):
+    import time
+    return time.mktime(time.strptime(text, "%Y-%m-%dT%H:%M:%S")) - time.timezone
+
+
+def test_the_playbook_waits_until_both_controllers_answer_session_manager(monkeypatch):
+    answers = iter([{"InstanceInformationList": [{"InstanceId": "i-1", "PingStatus": "Online"}]},
+                    {"InstanceInformationList": [{"InstanceId": "i-1", "PingStatus": "Online"}, {"InstanceId": "i-2", "PingStatus": "Online"}]}])
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: next(answers))
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: None)
+    switch.registered(["i-1", "i-2"])
+
+
+def test_long_steps_over_session_manager_have_an_hour(tmp_path, monkeypatch):
+    monkeypatch.setattr(switch, "outputs", lambda: {"controllers": {"dc01": "i-1", "dc02": "i-2"}, "transfer_bucket": "b", "forest_secret": "s"})
+    out = tmp_path / "inventory.json"
+    switch.inventory(out, tmp_path / "manifest.json")
+    assert json.loads(out.read_text(encoding="utf-8"))["controllers"]["vars"]["ansible_aws_ssm_timeout"] == 3600
+
+
+def test_every_job_that_calls_the_switch_off_may_sign_in_to_aws():
+    import yaml
+    jobs = yaml.safe_load((HERE.parents[1] / ".github" / "workflows" / "zone-a.yml").read_text(encoding="utf-8"))["jobs"]
+    callers = [job for job in jobs.values() if job.get("uses") == "./.github/workflows/zone-a-off.yml"]
+    assert len(callers) == 2 and all(job["permissions"]["id-token"] == "write" for job in callers)
+    chained = [step for step in jobs[True]["steps"] if step.get("with", {}).get("role-chaining")]
+    assert len(chained) == 2 and all(step["with"]["role-skip-session-tagging"] for step in chained)

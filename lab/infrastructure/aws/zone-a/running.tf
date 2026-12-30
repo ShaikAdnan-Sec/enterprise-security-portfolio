@@ -8,6 +8,11 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+data "aws_servicequotas_service_quota" "vcpus" {
+  service_code = "ec2"
+  quota_code   = "L-1216C47A"
+}
+
 data "aws_ami" "windows" {
   owners      = [var.image_account_id]
   most_recent = true
@@ -150,6 +155,10 @@ resource "aws_security_group" "controllers" {
 }
 
 resource "random_password" "forest" {
+  keepers = {
+    session = plantimestamp()
+  }
+
   length           = 32
   min_upper        = 2
   min_lower        = 2
@@ -181,12 +190,6 @@ resource "aws_iam_role_policy_attachment" "controllers" {
 }
 
 data "aws_iam_policy_document" "controllers" {
-  statement {
-    sid       = "ReadTheForestPassword"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.forest.arn]
-  }
-
   statement {
     sid       = "TakeTheFilesTheBuildSends"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
@@ -231,4 +234,11 @@ resource "aws_instance" "controller" {
   tags = merge(local.hourly, { Name = upper(each.key), Site = each.value })
 
   depends_on = [aws_route.egress]
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_servicequotas_service_quota.vcpus.value >= 6
+      error_message = "Zone A needs 6 standard vCPUs: two domain controllers and the gateway. Raise the account's quota L-1216C47A first."
+    }
+  }
 }
