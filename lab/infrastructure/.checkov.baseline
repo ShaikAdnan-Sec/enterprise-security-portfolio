@@ -245,6 +245,18 @@
                     "check_ids": [
                         "CKV_AWS_356"
                     ]
+                },
+                {
+                    "resource": "module.zone_b.aws_iam_policy_document.build",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                },
+                {
+                    "resource": "module.zone_b.aws_iam_policy_document.off",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
                 }
             ]
         },
@@ -310,6 +322,88 @@
         },
         {
             "file": "/aws/zone-a/storage.tf",
+            "findings": [
+                {
+                    "resource": "aws_s3_bucket.transfer",
+                    "check_ids": [
+                        "CKV2_AWS_62",
+                        "CKV_AWS_144",
+                        "CKV_AWS_145",
+                        "CKV_AWS_18",
+                        "CKV_AWS_21"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-b-identity/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_iam_policy_document.link",
+                    "check_ids": [
+                        "CKV_AWS_356"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-b/main.tf",
+            "findings": [
+                {
+                    "resource": "aws_cloudwatch_log_group.flow",
+                    "check_ids": [
+                        "CKV_AWS_158"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-b/running.tf",
+            "findings": [
+                {
+                    "resource": "aws_instance.egress",
+                    "check_ids": [
+                        "CKV_AWS_126",
+                        "CKV_AWS_88"
+                    ]
+                },
+                {
+                    "resource": "aws_instance.sdc01",
+                    "check_ids": [
+                        "CKV_AWS_126"
+                    ]
+                },
+                {
+                    "resource": "aws_secretsmanager_secret.session[\"forest\"]",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
+                },
+                {
+                    "resource": "aws_secretsmanager_secret.session[\"local-administrator\"]",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
+                },
+                {
+                    "resource": "aws_secretsmanager_secret.session[\"trust\"]",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
+                },
+                {
+                    "resource": "aws_security_group.egress",
+                    "check_ids": [
+                        "CKV_AWS_382"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/aws/zone-b/storage.tf",
             "findings": [
                 {
                     "resource": "aws_s3_bucket.transfer",

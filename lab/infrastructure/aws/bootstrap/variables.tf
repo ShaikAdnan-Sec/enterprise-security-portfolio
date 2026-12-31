@@ -114,3 +114,14 @@ variable "zone_a_environment" {
     error_message = "Zone A gets a build environment of its own, so that its jobs cannot take another zone's role."
   }
 }
+
+variable "zone_b_environment" {
+  description = "GitHub environment whose jobs build Zone B. It requires a reviewer."
+  type        = string
+  default     = "zone-b-apply"
+
+  validation {
+    condition     = !contains([var.apply_environment, var.zone_c_environment, var.zone_c_off_environment, var.assistant_environment, var.zone_d_environment, var.images_environment, var.zone_a_environment], var.zone_b_environment)
+    error_message = "Zone B gets a build environment of its own, so that its jobs cannot take another zone's role."
+  }
+}

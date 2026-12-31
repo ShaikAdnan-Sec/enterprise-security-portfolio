@@ -23,6 +23,7 @@ STACKS = {
     "aws-zone-c-identity": ROOT / "aws" / "zone-c-identity",
     "aws-images-identity": ROOT / "aws" / "images-identity",
     "aws-zone-a-identity": ROOT / "aws" / "zone-a-identity",
+    "aws-zone-b-identity": ROOT / "aws" / "zone-b-identity",
     "aws-monitoring-identity": ROOT / "aws" / "monitoring-identity",
     "azure-foundation": ROOT / "azure" / "foundation",
     "azure-europe-identity": ROOT / "azure" / "europe-identity",
@@ -256,6 +257,7 @@ def parse_args(argv):
 
     zone_c = sub.add_parser("aws-zone-c-identity", help="Build and switch-off roles in the accounts of Zone C")
     zone_a = sub.add_parser("aws-zone-a-identity", help="Build and switch-off roles in the account of Zone A")
+    zone_b = sub.add_parser("aws-zone-b-identity", help="Build and switch-off roles in the account of Zone B, and its link role in Zone A's")
     monitoring = sub.add_parser("aws-monitoring-identity", help="Build and switch-off roles of the monitoring platform in the security account, for both zones")
     images = sub.add_parser("aws-images-identity", help="The role the images workflow builds with in the shared-services account, and its build instance profile")
 
@@ -270,7 +272,7 @@ def parse_args(argv):
     identity.add_argument("--contractor-reader", required=True, help="Contractor account invited as a guest with Reader")
     identity.add_argument("--open-contractor-sign-in", action="store_true", help="Let the guests sign in for an exercise; run again without it afterwards")
 
-    for stack_parser in (bootstrap, organization, seeding, zone_c, zone_a, monitoring, images, azure, identity):
+    for stack_parser in (bootstrap, organization, seeding, zone_c, zone_a, zone_b, monitoring, images, azure, identity):
         stack_parser.add_argument("--plan-only", action="store_true", help="Show the plan without applying it")
 
     return parser.parse_args(argv)
@@ -283,6 +285,7 @@ HANDLERS = {
     "aws-zone-c-identity": deploy_identity,
     "aws-images-identity": deploy_identity,
     "aws-zone-a-identity": deploy_identity,
+    "aws-zone-b-identity": deploy_identity,
     "aws-monitoring-identity": deploy_identity,
     "azure-foundation": deploy_azure_foundation,
     "azure-europe-identity": deploy_europe_identity,

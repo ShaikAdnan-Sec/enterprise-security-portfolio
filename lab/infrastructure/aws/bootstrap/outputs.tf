@@ -48,3 +48,8 @@ output "zone_a_role_arns" {
   description = "Roles GitHub Actions assumes to build Zone A and to switch it off."
   value       = { for key, role in aws_iam_role.zone_a : key => role.arn }
 }
+
+output "zone_b_role_arns" {
+  description = "Roles GitHub Actions assumes to build Zone B and to switch it off."
+  value       = { for key, role in aws_iam_role.zone_b : key => role.arn }
+}

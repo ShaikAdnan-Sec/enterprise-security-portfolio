@@ -31,7 +31,7 @@ data "aws_iam_policy_document" "state_key" {
 
     principals {
       type        = "AWS"
-      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn, aws_iam_role.zone_c["build"].arn, aws_iam_role.zone_a["build"].arn]
+      identifiers = [aws_iam_role.plan.arn, aws_iam_role.apply.arn, aws_iam_role.zone_d.arn, aws_iam_role.zone_c["build"].arn, aws_iam_role.zone_a["build"].arn, aws_iam_role.zone_b["build"].arn]
     }
   }
 }
@@ -639,4 +639,124 @@ resource "aws_iam_role_policy" "zone_a_state" {
   name   = "zone-a-builds"
   role   = aws_iam_role.zone_a["build"].id
   policy = data.aws_iam_policy_document.zone_a_state.json
+}
+
+locals {
+  zone_b_state = "aws/zone-b.tfstate"
+  zone_b_roles = {
+    build = {
+      name        = "lab-github-zone-b"
+      environment = var.zone_b_environment
+      description = "Holds the Zone B state, reads the sealed draw, builds Zone B in its account and takes the link into Zone A's"
+      assumes     = ["lab-zone-b-build", "lab-zone-a-sendera-link"]
+    }
+    off = {
+      name        = "lab-github-zone-b-off"
+      environment = var.zone_c_off_environment
+      description = "Switches Zone B off without a reviewer and can do nothing else"
+      assumes     = ["lab-zone-b-off"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "zone_b_trust" {
+  for_each = local.zone_b_roles
+
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_sub}:environment:${each.value.environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "zone_b" {
+  for_each = local.zone_b_roles
+
+  name                 = each.value.name
+  description          = each.value.description
+  assume_role_policy   = data.aws_iam_policy_document.zone_b_trust[each.key].json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "zone_b_account" {
+  for_each = local.zone_b_roles
+
+  statement {
+    sid       = "ActInTheZoneAccounts"
+    actions   = ["sts:AssumeRole"]
+    resources = [for role in each.value.assumes : "arn:${data.aws_partition.current.partition}:iam::*:role/${role}"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceOrgID"
+      values   = [data.aws_organizations_organization.current.id]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "zone_b_account" {
+  for_each = local.zone_b_roles
+
+  name   = "zone-b-account"
+  role   = aws_iam_role.zone_b[each.key].id
+  policy = data.aws_iam_policy_document.zone_b_account[each.key].json
+}
+
+data "aws_iam_policy_document" "zone_b_state" {
+  statement {
+    sid       = "ListZoneBState"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.zone_b_state}*"]
+    }
+  }
+
+  statement {
+    sid       = "KeepZoneBState"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_b_state}"]
+  }
+
+  statement {
+    sid       = "LockZoneBState"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.state.arn}/${local.zone_b_state}.tflock"]
+  }
+
+  statement {
+    sid       = "UseStateKey"
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+    resources = [aws_kms_key.state.arn]
+  }
+
+  statement {
+    sid       = "ReadTheSealedDraw"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:${data.aws_partition.current.partition}:iam::${local.account_id}:role/lab-seed-reader"]
+  }
+}
+
+resource "aws_iam_role_policy" "zone_b_state" {
+  name   = "zone-b-builds"
+  role   = aws_iam_role.zone_b["build"].id
+  policy = data.aws_iam_policy_document.zone_b_state.json
 }

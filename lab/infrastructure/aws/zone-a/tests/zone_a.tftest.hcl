@@ -79,8 +79,13 @@ run "nothing_outside_the_zone_reaches_it" {
   command = apply
 
   assert {
-    condition     = alltrue([for rule in aws_security_group.controllers.ingress : toset(rule.cidr_blocks) == toset(["10.10.0.0/16"])])
-    error_message = "The domain controllers answer the zone's own network only."
+    condition     = alltrue([for rule in aws_security_group.controllers.ingress : toset(rule.cidr_blocks) == toset(["10.10.0.0/16"]) || (toset(rule.cidr_blocks) == toset(["10.20.10.0/24"]) && (contains([for port in values(local.trust_ports) : "${port[0]}/${port[1]}"], "${rule.from_port}/${rule.protocol}") || (rule.from_port == 49152 && rule.to_port == 65535)))])
+    error_message = "The domain controllers answer the zone's own network, and Sendera's head office only on the forest trust's ports."
+  }
+
+  assert {
+    condition     = length([for rule in aws_security_group.controllers.ingress : rule if contains(rule.cidr_blocks, "10.20.10.0/24") && contains([9389, 123, 3389], rule.from_port)]) == 0
+    error_message = "Sendera reaches neither Active Directory Web Services, time nor Remote Desktop on the corp domain controllers."
   }
 
   assert {

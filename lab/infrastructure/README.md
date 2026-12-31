@@ -30,9 +30,11 @@ This is why the organization has no organisation-wide CloudTrail, GuardDuty or S
 | [AWS Zone C identity](aws/zone-c-identity/main.tf) | A build role and a switch-off role for production, staging and the sandbox, each in its own account and in the security account | The author, from the laptop | `aws/zone-c-identity.tfstate` |
 | [AWS images identity](aws/images-identity/main.tf) | The role the images workflow builds with in the shared-services account, and the build instances' profile | The author, from the laptop | `aws/images-identity.tfstate` |
 | [AWS Zone A identity](aws/zone-a-identity/main.tf) | A build role and a switch-off role in Zone A's account | The author, from the laptop | `aws/zone-a-identity.tfstate` |
+| [AWS Zone B identity](aws/zone-b-identity/main.tf) | A build role and a switch-off role in Zone B's account, and the link role in Zone A's account through which Zone B's build joins the networks and makes corp's side of the trust | The author, from the laptop | `aws/zone-b-identity.tfstate` |
 | [AWS monitoring identity](aws/monitoring-identity/main.tf) | A build role and a switch-off role of the monitoring platform in the security account, which both Zone A's and Zone C's GitHub roles may take | The author, from the laptop | `aws/monitoring-identity.tfstate` |
 | [Monitoring](aws/monitoring/main.tf) | Elastic Security's network, server, role, certificate authority and settings in the security account, which every AWS zone peers with | The Zone A on and Zone C on workflows, before their own build | `aws/monitoring.tfstate` |
 | [Zone A](aws/zone-a/README.md) | The Group's data centre: network, gateway and the two domain controllers of `corp.orvessa.internal`, and its peering with the monitoring platform | The Zone A on workflow | `aws/zone-a.tfstate` |
+| [Zone B](aws/zone-b/README.md) | Sendera Microlend: its network, gateway, SDC01 and the forest `sendera.local`, and its peering with Zone A's domain controllers | The Zone B on workflow | `aws/zone-b.tfstate` |
 | [Zone C](aws/zone-c/README.md) | OrvessaPay's production environment, the log archive in the security account, and what the monitoring platform collects from them | The Zone C on workflow | `aws/zone-c.tfstate` |
 | [Zone C staging](aws/zone-c-staging/README.md) | OrvessaPay's staging environment, from the same modules as production | The Zone C staging on workflow | `aws/zone-c-staging.tfstate` |
 | [Zone C sandbox](aws/zone-c-sandbox/README.md) | The account OrvessaPay's engineers experimented in, with what the sealed draw decides for SC-32, and its log archive in the security account | The Zone C sandbox workflow | `aws/zone-c-sandbox.tfstate` |
@@ -105,6 +107,7 @@ python lab/infrastructure/deploy.py aws-organization --owner-email you@example.c
 python lab/infrastructure/deploy.py aws-zone-c-identity
 python lab/infrastructure/deploy.py aws-images-identity
 python lab/infrastructure/deploy.py aws-zone-a-identity
+python lab/infrastructure/deploy.py aws-zone-b-identity
 python lab/infrastructure/deploy.py aws-monitoring-identity
 python lab/infrastructure/deploy.py azure-foundation --subscription-id <subscription-guid> --budget 100 --alert-email you@example.com
 python lab/infrastructure/deploy.py azure-europe-identity --subscription-id <subscription-guid> --contractor-owner joris@contractor.example --contractor-reader nadia@contractor.example

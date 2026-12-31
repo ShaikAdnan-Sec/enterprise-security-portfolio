@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)] [string] $Folder)
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.DirectoryServices
+Add-Type -AssemblyName System.DirectoryServices, System.DirectoryServices.Protocols
 $failures = [System.Collections.Generic.List[string]]::new()
 "Windows PowerShell $($PSVersionTable.PSVersion)"
 
@@ -40,6 +40,17 @@ try {
     "Passwords made in Windows PowerShell 5.1 were checked against AD's complexity rule"
 }
 catch { $failures.Add("The password functions fail in Windows PowerShell 5.1: $($_.Exception.Message)") }
+
+try {
+    . (Join-Path $Folder 'sendera-gpp.ps1')
+    foreach ($plain in 'Aa1!' + [guid]::NewGuid().ToString('N'), 'Sendera#2023', 'x') {
+        $cpassword = ConvertTo-GppPassword $plain
+        if ($cpassword.EndsWith('=') -or $cpassword -notmatch '^[A-Za-z0-9+/]+$') { $failures.Add("ConvertTo-GppPassword made a cpassword Group Policy cannot read: $cpassword") }
+        if ((ConvertFrom-GppPassword $cpassword) -cne $plain) { $failures.Add('A Group Policy Preferences password does not decrypt to what was encrypted') }
+    }
+    "Group Policy Preferences passwords made in Windows PowerShell 5.1 decrypt to what was encrypted"
+}
+catch { $failures.Add("The Group Policy Preferences functions fail in Windows PowerShell 5.1: $($_.Exception.Message)") }
 
 if ($failures.Count) {
     $failures | ForEach-Object { "FAIL  $_" }

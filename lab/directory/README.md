@@ -35,9 +35,24 @@ The Session Manager agent's local `ssm-user` becomes a domain account in Adminis
 
 The manifest of either outcome differs from the other only in what the draw decides, which a test holds; nothing prints which outcome was built.
 
+## sendera.local
+
+`python lab/directory/manifest.py --entity sendera` builds Sendera's directory for [Zone B](../infrastructure/aws/zone-b/README.md) from the same workforce, and the same script imports it on SDC01:
+
+| Part | Contents |
+|---|---|
+| Organizational units | `OU=Sendera` with Staff, Groups, Servers and Computers |
+| People | All 180 Sendera people in one flat staff OU, `initial+surname` with a `sendera.local` UPN; the 6 leavers disabled |
+| Administrators | None of their own: Sendera's two IT staff are Domain Admins with their everyday accounts (SC-100) |
+| Service accounts | The 4 from the plan, in the staff OU, with random passwords that expire; `svc-lms` carries `HTTP/lms01.sendera.local` |
+| Groups and memberships | Sendera's 71 groups and their memberships, as generated |
+| Drawn condition | Whether the desktops' GPO makes Domain Users local administrators and leaves LSASS protection off (SC-56), carried in the manifest so that only SDC01 learns it |
+
+The GPOs that Sendera's earlier IT made are written by [sendera-policy.ps1](sendera-policy.ps1), and the trust by [sendera-trust.ps1](sendera-trust.ps1) on each side; both run as that forest's administrator through [invoke-as.ps1](invoke-as.ps1).
+
 ## Tests
 
-`python -m pytest -q lab/directory` generates the population and checks the manifest: every Group person imported and no one else, each condition above, both outcomes of each variant, tier 0 and its protection, and that the same plan gives the same manifest. CI also runs PSScriptAnalyzer on the script.
+`python -m pytest -q lab/directory` generates the population and checks both manifests: every Group person imported and no one else, each condition above, both outcomes of each variant, tier 0 and its protection, and that the same plan gives the same manifest. CI also runs PSScriptAnalyzer on the script.
 
 ## Not proven yet
 

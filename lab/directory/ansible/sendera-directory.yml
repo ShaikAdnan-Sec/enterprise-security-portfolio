@@ -1,0 +1,121 @@
+- name: The build's folder on SDC01 is for SYSTEM and administrators only
+  hosts: sdc01
+  gather_facts: false
+  tasks:
+    - name: C:\ProgramData\Orvessa, closed to everyone else before anything is staged in it
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:ProgramData 'Orvessa'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls ended with code $LASTEXITCODE" }
+
+- name: SDC01 resolves through its own DNS server, which forwards the rest
+  hosts: sdc01
+  gather_facts: false
+  tasks:
+    - name: SDC01 asks itself for names
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        dns_servers: [10.20.10.10]
+
+- name: Sendera's directory, its Group Policy and its site
+  hosts: sdc01
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+    local_password: "{{ lookup('amazon.aws.secretsmanager_secret', local_admin_secret, region=aws_region) }}"
+    steps: C:\ProgramData\Orvessa\directory
+  tasks:
+    - name: Kuching is the forest's one site, and names outside it are forwarded
+      ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: SENDERA\Administrator
+            password: "{{ forest_password }}"
+        script: |
+          param([pscredential] $Credential)
+          $ErrorActionPreference = 'Stop'
+          $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
+          if (-not (Get-ADReplicationSite -Filter "Name -eq 'Kuching'")) { Get-ADReplicationSite -Identity 'Default-First-Site-Name' | Rename-ADObject -NewName 'Kuching' }
+          if (-not (Get-ADReplicationSubnet -Filter "Name -eq '10.20.10.0/24'")) { New-ADReplicationSubnet -Name '10.20.10.0/24' -Site 'Kuching' }
+          Add-DnsServerForwarder -IPAddress 169.254.169.253 -ErrorAction SilentlyContinue
+      register: site
+      retries: 20
+      delay: 30
+      until: site is succeeded
+
+    - name: The forest and domain run at the Windows Server 2025 level
+      ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: SENDERA\Administrator
+            password: "{{ forest_password }}"
+        script: |
+          param([pscredential] $Credential)
+          $ErrorActionPreference = 'Stop'
+          $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
+          $domain = Get-ADDomain
+          if ($domain.DomainMode -ne 'Windows2025Domain') { Set-ADDomainMode -Identity $domain -DomainMode Windows2025Domain -Confirm:$false }
+          $forest = Get-ADForest
+          if ($forest.ForestMode -ne 'Windows2025Forest') { Set-ADForestMode -Identity $forest -ForestMode Windows2025Forest -Confirm:$false }
+
+    - name: Import the directory and make the GPOs, and remove the manifest whatever happens
+      block:
+        - name: The manifest and the scripts that apply it
+          ansible.windows.win_copy:
+            src: "{{ item }}"
+            dest: "{{ steps }}\\"
+          loop:
+            - "{{ manifest }}"
+            - "{{ playbook_dir }}/../apply-manifest.ps1"
+            - "{{ playbook_dir }}/../sendera-gpp.ps1"
+            - "{{ playbook_dir }}/../sendera-policy.ps1"
+            - "{{ playbook_dir }}/../invoke-as.ps1"
+
+        - name: Apply the manifest
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Credential
+                username: SENDERA\Administrator
+                password: "{{ forest_password }}"
+            script: |
+              param([pscredential] $Credential)
+              & C:\ProgramData\Orvessa\directory\apply-manifest.ps1 -ManifestPath C:\ProgramData\Orvessa\directory\manifest.json -Credential $Credential
+          register: applied
+          no_log: true
+
+        - name: The GPOs Sendera's earlier IT made, by the forest administrator
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Credential
+                username: SENDERA\Administrator
+                password: "{{ forest_password }}"
+              - name: LocalAdministrator
+                username: Administrator
+                password: "{{ local_password }}"
+            script: |
+              param([pscredential] $Credential, [pscredential] $LocalAdministrator)
+              $ErrorActionPreference = 'Stop'
+              . C:\ProgramData\Orvessa\directory\sendera-gpp.ps1
+              $cpassword = ConvertTo-GppPassword $LocalAdministrator.GetNetworkCredential().Password
+              $manifest = Get-Content -Raw -Path C:\ProgramData\Orvessa\directory\manifest.json | ConvertFrom-Json
+              $desktop = if ($manifest.desktop_users_are_local_admins) { 'yes' } else { 'no' }
+              & C:\ProgramData\Orvessa\directory\invoke-as.ps1 -Credential $Credential -ScriptPath C:\ProgramData\Orvessa\directory\sendera-policy.ps1 -Arguments @($cpassword, $desktop)
+          register: policy
+          no_log: true
+
+        - name: The three GPOs exist and carry settings
+          ansible.builtin.assert:
+            that:
+              - (policy.output | last | from_json).gpos | length == 3
+              - (policy.output | last | from_json).versions | min > 0
+            fail_msg: Sendera's GPOs are not all in place
+            quiet: true
+
+      always:
+        - name: Remove the manifest, which says what the draw decided
+          ansible.windows.win_file:
+            path: C:\ProgramData\Orvessa\directory\manifest.json
+            state: absent

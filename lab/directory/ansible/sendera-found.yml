@@ -1,0 +1,13 @@
+- name: SDC01 founds sendera.local in Kuching
+  hosts: sdc01
+  gather_facts: false
+  vars:
+    forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+  tasks:
+    - name: A new forest
+      microsoft.ad.domain:
+        dns_domain_name: sendera.local
+        domain_netbios_name: SENDERA
+        safe_mode_password: "{{ forest_password }}"
+        install_dns: true
+        reboot: false

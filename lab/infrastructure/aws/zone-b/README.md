@@ -1,0 +1,85 @@
+# Zone B: Sendera Microlend on AWS
+
+!!! abstract "What this demonstrates"
+    - **Skills:** a second Active Directory forest built from code, a two-way forest trust made from both sides with each forest's own credential and proven with Kerberos across it, Group Policy and Group Policy Preferences written as an acquired company's earlier IT left them, cross-account VPC peering through a role that reaches one server, switching a Windows estate on and off by tag
+    - **Standards:** IMDSv2 only, encrypted disks, no inbound access from the internet, flow logs, per-session secrets, least-privilege cross-account access
+    - **Evidence:** [network](main.tf), [link to Zone A](link.tf), [servers](running.tf), [switch](switch.py), [its tests](../../test_zone_b.py), [Terraform tests](tests/zone_b.tftest.hcl), [the forest playbooks](../../../directory/ansible/sendera-found.yml), [the directory and its GPOs](../../../directory/ansible/sendera-directory.yml), [the trust](../../../directory/ansible/sendera-trust.yml)
+
+**Status:** piece B1 (the network, SDC01, Sendera's directory and the trust with `corp.orvessa.internal`) is built and tested offline, and its server scripts pass Windows PowerShell 5.1. It has not run on AWS yet: the trust is rehearsed first on two Windows Server 2025 evaluation machines on the laptop, then proven by one paid run with Zone A on. LMS01 with the [loan system](../../../applications/loan-system/README.md) follows in B2, and RAS01 and NAS01 in B3.
+
+Sendera Microlend is the Kuching micro-lender Orvessa bought in August 2026. Its two-person IT team runs one forest, `sendera.local`, which trusts the Group's forest both ways for the migration, as the [company profile](../../../../company/it-environment.md) describes.
+
+## What is built
+
+| Part | What it is |
+|---|---|
+| Network | VPC `10.20.0.0/16` in Malaysia, with Kuching head office (`10.20.10.0/24`) and a public subnet for the gateway. Every flow is recorded, as the lab's own safety record; nothing ships it to a SIEM, so it is not Sendera's telemetry |
+| Gateway | A t4g.nano that forwards head office's outbound traffic and accepts nothing from outside it, as in Zone A |
+| SDC01 | Windows Server 2025, t3.medium, at `10.20.10.10`, from the lab's image of 2026-12-29, which Sendera's servers never move on from (SC-25). It answers head office, and the corp domain controllers on the trust's ports only |
+| Forest | `sendera.local` (SENDERA) at the Windows Server 2025 level, one site, Kuching, and the [directory](../../../directory/README.md) built from the workforce: 180 people and 4 service accounts in one flat staff OU, 71 groups, leavers disabled, the AD Recycle Bin on |
+| Group Policy | `Sendera Update Settings` at the domain switches automatic updates off; `Sendera Machine Settings` on the servers' and desktops' OUs sets one local Administrator password through a Group Policy Preferences file and tells member servers not to require SMB signing; `Sendera Desktop Settings` on the desktops' OU, with what the sealed draw decides for SC-56 |
+| Link to Zone A | A peering between Kuching head office and the two corp sites, routed both ways for those subnets only. Zone A's domain controllers admit head office on the trust's ports only: DNS, Kerberos, the RPC endpoint mapper and its dynamic range, LDAP, LDAPS, the global catalog, SMB and Kerberos password change |
+| Trust | A two-way forest trust between `sendera.local` and `corp.orvessa.internal`, made at every switch-on by each forest's own administrator with a trust password made for the session, with a conditional forwarder for the other forest on each side |
+| Secrets | The forest administrator's password, the trust password and the shared local Administrator password are made anew at every switch-on, kept in Secrets Manager and deleted at switch-off |
+| Transfer bucket | Kept, private and TLS-only; Ansible passes its files to SDC01 through it over Session Manager, and the build empties it, and Zone A's, when it ends |
+
+## What proves the trust
+
+| Proof | How |
+|---|---|
+| A forest trust both ways, on both sides | `Get-ADTrust` on SDC01 and on DC01: two-way, forest-transitive |
+| The trust works | Each forest's administrator verifies the outgoing trust with `VerifyOutboundTrustRelationship`, and `nltest /sc_verify` answers, from both sides |
+| Names resolve across it | Each forest's conditional forwarder answers for the other's `_ldap._tcp.dc._msdcs` records |
+| Kerberos crosses it both ways | Corp's administrator binds to SDC01's LDAP with Kerberos only, and Sendera's to DC01's; each domain controller's answer to LDAP's "Who am I" names the visitor from the other forest |
+| SC-22 | Corp's side of the trust carries `TREAT_AS_EXTERNAL`, so SID history from `sendera.local` is honoured, and is not quarantined |
+
+## Switching on and off
+
+**Zone B on** requires the owner's approval in `zone-b-apply`, refuses a commit on which any check has not passed, the Windows PowerShell 5.1 check among them, and refuses unless Zone A is on and DC01 answers Session Manager. It reads the sealed draw without showing it and builds Sendera's manifest. Then it applies Terraform, which refuses if the account's vCPU quota is below the 10 the whole zone needs. It names SDC01, founds the forest, builds the directory and the GPOs, makes the trust, and runs the live checks through Session Manager Run Command. After five hours the `zone-b-session` environment's wait timer switches the zone off. **Zone B off** also runs after a failed build, twice every night, and from every **Zone A off**, since Sendera's trust means nothing without the Group's forest. It deletes everything tagged `lab-switch = zone-b` with a role that can do nothing else. The network, the peering and its routes stay, as Zone A's do; they cost nothing.
+
+## Seeded conditions
+
+| ID | How it is built in B1 | Held by |
+|---|---|---|
+| SC-07 (Zone B half) | No GPO switches LLMNR or NetBIOS name resolution off; `Sendera Machine Settings` tells member servers not to require SMB signing | Live check on SDC01 and of the GPO; the member servers' own setting is checked when they join in B2 and B3 |
+| SC-22 | Corp's side of the forest trust lets SID history through (`SetSidFilteringStatus` off) | Live check of the trust attributes on DC01; `test_sc22_…` |
+| SC-23 | One local Administrator password for every member machine, set by Group Policy Preferences; no LAPS policy and no LAPS password in the directory | Live check of the GPO and of LAPS; that two servers share the password is checked when LMS01 and RAS01 join |
+| SC-24 | The password above sits in `Groups.xml` in SYSVOL as a `cpassword`, readable by every signed-in user | Live check: the file is there, readable, and decrypts with Microsoft's published key to the session's shared password, compared by SHA-256 |
+| SC-25 | Sendera's servers start from the lab's Windows Server 2025 image of 2026-12-29 and never from a newer one; automatic updates are off by GPO and no update server is set. The gap grows with every month's updates the image misses | Terraform test (the image filter cannot be widened) and live check |
+| SC-27 | No agent, no event forwarding, no peering with the security account; logs stay on SDC01 | Terraform test and live check |
+| SC-56 (variant) | `Sendera Desktop Settings` makes Domain Users local administrators of the desktops and leaves LSASS protection off, or not, as the sealed draw decides; its effect shows on a desktop when SWS01 joins | `test_sc56_both_outcomes_…`; live check against the draw, printing the same line either way |
+| SC-100 | Sendera's two IT staff are Domain Admins with their everyday accounts; there are no separate admin accounts | Live check and `test_sc100_…` |
+
+SC-55, SC-94, SC-95, SC-96 and SC-58 arrive with LMS01 in B2, and SC-28 with NAS01 in B3. SC-57 and SC-77 are processes Sendera lacks and have nothing to build. SC-26 is deferred by the owner's decision and SC-80 belongs to the intrusion of case study CS-01; neither is built here.
+
+## Cost
+
+While on, about US$0.08 an hour for B1 at the price list of 2026-12-29: SDC01 as a Windows t3.medium at US$0.066, the gateway and its address at US$0.010, and 58 GB of disks at about US$0.008. Zone A must be on as well, at about US$0.16 an hour, and the monitoring platform it switches on at about US$0.20. With LMS01, RAS01 and NAS01 the whole zone comes to about US$0.28 an hour. While off: the transfer bucket and the flow-log group cost cents a month, and the kept image of 2026-12-29 about US$1.50 in shared-services.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| The trust is made from both sides, each with its own forest's administrator and one trust password | `CreateLocalSideOfTrustRelationship` needs only the local forest's rights, so neither build step holds the other forest's administrator for the trust itself; the password lives for the session |
+| Zone B's build reaches DC01 through `lab-zone-a-sendera-link`, which may accept peerings asked for from Zone B's account, route Zone A's sites to head office, read corp's forest password, and open sessions and run commands on DC01 only | Corp's side of a trust needs corp's administrator. Whoever controls Zone B's pipeline can therefore act as corp's administrator on DC01, as whoever controls Zone A's can; only Zone B's build identity, in the reviewed `zone-b-apply` environment, may take the role, and it changes nothing in IAM |
+| The inventory holds the link role's credentials for an hour, in a file only the runner's user can read, deleted when the job ends | The Session Manager connection to DC01 and the lookup of corp's password need credentials other than the job's own; an assumed role's session cannot last longer than an hour, so each step writes a fresh one |
+| The trust password reaches the trust script as a file in the build's folder, which the script deletes as soon as it has read it | DC01 records process command lines and ships them to Elastic Security; a password in a command line would land there |
+| The `cpassword` passes to the GPO script as an argument | It is written to SYSVOL for every signed-in user to read, which is SC-24 itself, and SDC01 records no command lines (SC-27) |
+| Sendera's servers use the image of 2026-12-29, named in a variable whose filter cannot match another day | AWS images can only be current or frozen; leaving an image behind is how a two-person team without update management falls months behind, which the catalogue describes. Nothing about the missing updates is researched or published |
+| The trust's proof binds with Kerberos only and asks LDAP who it is | A bind that may fall back to NTLM would not show that tickets cross the trust; the server's own answer names the visitor's forest |
+| Flow logs are kept in Zone B's account and shipped nowhere | They are the lab's own safety record for a zone that will hold an internet-facing gateway; shipping them would give Sendera central logging it does not have |
+| SDC01's disk tags and secrets carry `lab-switch = zone-b`, the network does not | The same split as Zone A: the switch-off removes everything charged by the hour and keeps what is free |
+
+## Tests
+
+| Layer | What runs |
+|---|---|
+| Terraform (`tests/zone_b.tftest.hcl`) | SDC01's place, size, image and disk; nothing but head office and the corp domain controllers reaches it, and the corp side only on the trust's ports; no route or port to the monitoring platform; the peering's routes; the switch-off tag on everything charged by the hour; a quota below 10 vCPUs, a wider image filter or a Zone A network elsewhere stop the build |
+| Identity (`zone-b-identity/tests`) | Zone B's build and off roles in its own account; the link role taken only by Zone B's build identity, reaching DC01 only, reading corp's forest password and no other secret, with no IAM rights and no wildcard over a service |
+| Switch and plays (`test_zone_b.py`) | The live check's judgement in both outcomes of SC-56 and for every way the forest or the trust can differ, SC-22's attribute test, the inventory's credentials, the order of the workflow, the draw read without showing it, every directory change carrying a forest administrator's credential, the manifest and trust password removed whatever happens, and Zone A off taking Zone B off |
+| Directory (`lab/directory/test_manifest.py`) | Sendera's manifest: every Sendera person and only them in one flat OU, leavers disabled, SC-100, service accounts, and SC-56 in both outcomes with nothing else differing |
+| Windows PowerShell 5.1 | `python tools/checks/windows_powershell.py` parses every Sendera script and play and both live checks in 5.1, checks their static .NET calls, and encrypts and decrypts Group Policy Preferences passwords |
+
+## Not proven yet
+
+Nothing in B1 has run on AWS or on a domain controller. A GitHub runner cannot promote a domain controller, because promotion restarts the machine, so the forest, the GPOs and the trust are rehearsed on two Windows Server 2025 evaluation machines on the laptop before the paid run. That rehearsal is still to do. Whether `SetSidFilteringStatus` sets `TREAT_AS_EXTERNAL` on a forest trust, and whether each side can be made before the other exists, are first shown there. The Kerberos sign-ins across the trust are not yet looked for in Elastic Security, though DC01 ships the events. SC-56's effect on a desktop waits for SWS01, and SC-07's and SC-23's effects on member servers wait for LMS01 and RAS01.

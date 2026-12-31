@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLAYBOOKS = ROOT / "lab" / "directory" / "ansible"
 SWITCH = ROOT / "lab" / "infrastructure" / "aws" / "zone-a" / "switch.py"
 CONNECT = ROOT / "lab" / "infrastructure" / "aws" / "zone-a" / "connect.py"
+SENDERA_SWITCH = ROOT / "lab" / "infrastructure" / "aws" / "zone-b" / "switch.py"
 RUNNER = Path(__file__).resolve().parent / "windows-powershell.ps1"
 
 
@@ -35,6 +36,11 @@ def server_scripts():
     scripts["zone-a-certificates.ps1"] = connect.CERTIFICATES
     scripts["zone-a-shut.ps1"] = connect.SHUT
     scripts["zone-a-audited.ps1"] = switch.AUDITED
+    spec = importlib.util.spec_from_file_location("zone_b_switch", SENDERA_SWITCH)
+    sendera = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sendera)
+    scripts["zone-b-sendera-check.ps1"] = sendera.SENDERA_CHECK
+    scripts["zone-b-corp-check.ps1"] = sendera.CORP_CHECK
     for playbook in sorted(PLAYBOOKS.glob("*.yml")):
         if playbook.stem.startswith("requirements"):
             continue

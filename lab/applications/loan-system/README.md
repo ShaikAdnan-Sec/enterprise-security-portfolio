@@ -124,7 +124,7 @@ Outside the seeded conditions, each of these is held by the tests named:
 |---|---|
 | ASP.NET Core and SQL Server rather than the Python and Go of OrvessaPay | A vendor loan system bought by a small Sarawak lender is typically a Microsoft-stack product on Windows Server, and the architecture already places LMS01 on Windows Server 2025 with an `HTTP/lms01.sendera.local` SPN; it also brings C# and SQL Server into the portfolio |
 | Developer edition of SQL Server | Free for non-production use, which this is; the edition does not change any security behaviour shown |
-| The application keeps its own user store | Vendor products of this kind ship with one; Kerberos sign-in against SDC01 is added when the application moves onto LMS01 in the Zone B build |
+| The application keeps its own user store | Vendor products of this kind ship with one; Kerberos sign-in against SDC01 gets its own plan once the application runs on LMS01, since it can only be tested against a domain |
 | The gateway reaches the application over HTTP inside the stack | On LMS01 IIS and the application run on the same server; every connection that leaves a server is encrypted |
 | The loader and tests use TDS 7.4 encryption, the application TDS 8 strict | The Python driver does not support TDS 8; both encrypt and verify the server certificate |
 | Signing out ends all of a user's sessions | Rotating the security stamp is how the application revokes sessions server-side; branch staff use one workstation at a time |

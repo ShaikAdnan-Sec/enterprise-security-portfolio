@@ -1,0 +1,245 @@
+name: Zone B on
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: zone-b-on
+
+jobs:
+  approval:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Every check on this commit has passed, the Windows PowerShell 5.1 check among them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name | test("^(approval|on|session|off|sendera)$|^off-after") | not) | "\(.name)=\(.conclusion)"')
+          for required in windows-powershell directory; do
+            if ! grep -qx "$required=success" <<<"$runs"; then echo "Wait until the $required check has passed on this commit before switching Zone B on"; exit 1; fi
+          done
+          if grep -v '=success$' <<<"$runs" | grep -v '=skipped$' | grep -v '=neutral$' | grep -q .; then
+            grep -v '=success$' <<<"$runs" | grep -v '=skipped$' | grep -v '=neutral$'
+            echo "Every check on this commit has to pass before Zone B is switched on"
+            exit 1
+          fi
+      - name: The build environment requires a reviewer and accepts main only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for environment in zone-b-apply zone-b-session; do
+            branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
+            if [ "$branches" != "main" ]; then echo "Limit the $environment environment to main before switching Zone B on"; exit 1; fi
+          done
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-b-apply" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$count" -eq 0 ]; then echo "Add a required reviewer to the zone-b-apply environment before switching Zone B on"; exit 1; fi
+          minutes=$(gh api "repos/$GITHUB_REPOSITORY/environments/zone-b-session" --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | first // 0')
+          if [ "$minutes" -lt 30 ] || [ "$minutes" -gt 360 ]; then echo "Give the zone-b-session environment a wait timer of 30 to 360 minutes"; exit 1; fi
+      - name: A draw is sealed
+        run: |
+          if ! ls lab/seeding/records/draw-*.json >/dev/null 2>&1; then
+            echo "Seal the first draw with the Seeding workflow before switching Zone B on"
+            exit 1
+          fi
+      - name: The account is set up
+        env:
+          READY: ${{ vars.AWS_ZONE_B_ROLE_ARN && vars.AWS_ZONE_B_OFF_ROLE_ARN && vars.AWS_ZONE_B_ACCOUNT_ID && vars.AWS_ZONE_A_ACCOUNT_ID && vars.AWS_IMAGE_ACCOUNT_ID && 'yes' }}
+        run: test "$READY" = yes
+
+  on:
+    needs: approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: zone-b-apply
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_ZONE_B_ACCOUNT_ID: ${{ vars.AWS_ZONE_B_ACCOUNT_ID }}
+      AWS_ZONE_A_ACCOUNT_ID: ${{ vars.AWS_ZONE_A_ACCOUNT_ID }}
+      AWS_IMAGE_ACCOUNT_ID: ${{ vars.AWS_IMAGE_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install -r lab/infrastructure/requirements-test.txt -r lab/seeding/requirements.txt -r lab/directory/ansible/requirements.txt
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Session Manager plugin and the Ansible collections
+        run: |
+          curl -fsSLo /tmp/session-manager-plugin.deb https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+          sudo dpkg -i /tmp/session-manager-plugin.deb
+          ansible-galaxy collection install --no-deps -r lab/directory/ansible/requirements.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Zone A is on, so that its forest can be trusted
+        run: python lab/infrastructure/aws/zone-b/switch.py corp
+      - name: Read the sealed draw without showing it and build Sendera's manifest
+        run: |
+          umask 077
+          python lab/seeding/seed.py select --zone B --out "$RUNNER_TEMP/selection.json"
+          python lab/population/generate.py --out "$RUNNER_TEMP/population" >/dev/null
+          python lab/directory/manifest.py --entity sendera --plan "$RUNNER_TEMP/population" --variants "$RUNNER_TEMP/selection.json" --out "$RUNNER_TEMP/manifest.json"
+          rm "$RUNNER_TEMP/selection.json"
+          python lab/infrastructure/aws/zone-b/switch.py variables --out "$RUNNER_TEMP/zone-b.tfvars.json"
+      - name: Build Zone B
+        run: python lab/infrastructure/aws/zone-b/switch.py apply --variables "$RUNNER_TEMP/zone-b.tfvars.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: A fresh inventory, with an hour's credentials for DC01
+        run: python lab/infrastructure/aws/zone-b/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_B_ACCOUNT_ID }}:role/lab-zone-b-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: Name SDC01 and restart it
+        timeout-minutes: 40
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          python lab/infrastructure/aws/zone-b/switch.py wait --inventory "$RUNNER_TEMP/inventory.json"
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" --limit sdc01 lab/directory/ansible/rename.yml
+          python lab/infrastructure/aws/zone-b/switch.py restart --inventory "$RUNNER_TEMP/inventory.json" sdc01
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: A fresh inventory, with an hour's credentials for DC01
+        run: python lab/infrastructure/aws/zone-b/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_B_ACCOUNT_ID }}:role/lab-zone-b-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: SDC01 founds sendera.local and restarts
+        timeout-minutes: 40
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/sendera-found.yml
+          python lab/infrastructure/aws/zone-b/switch.py restart --inventory "$RUNNER_TEMP/inventory.json" sdc01
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: A fresh inventory, with an hour's credentials for DC01
+        run: python lab/infrastructure/aws/zone-b/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_B_ACCOUNT_ID }}:role/lab-zone-b-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: Sendera's site, directory and Group Policy
+        timeout-minutes: 40
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/sendera-directory.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: A fresh inventory, with an hour's credentials for DC01
+        run: python lab/infrastructure/aws/zone-b/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ZONE_B_ACCOUNT_ID }}:role/lab-zone-b-build
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-duration-seconds: 3600
+          aws-region: ap-southeast-5
+      - name: The two-way forest trust with corp.orvessa.internal, verified from both sides and crossed with Kerberos both ways
+        timeout-minutes: 40
+        env:
+          ANSIBLE_HOST_KEY_CHECKING: "false"
+        run: |
+          ansible-playbook -i "$RUNNER_TEMP/inventory.json" lab/directory/ansible/sendera-trust.yml
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: A fresh inventory, with an hour's credentials for DC01
+        run: python lab/infrastructure/aws/zone-b/switch.py inventory --out "$RUNNER_TEMP/inventory.json" --manifest "$RUNNER_TEMP/manifest.json"
+      - name: Live checks of sendera.local, the trust and their seeded conditions
+        run: python lab/infrastructure/aws/zone-b/switch.py check --manifest "$RUNNER_TEMP/manifest.json" --inventory "$RUNNER_TEMP/inventory.json"
+      - name: Sign in to empty the transfer buckets, whatever happened
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ZONE_B_ROLE_ARN }}
+          aws-region: ap-southeast-5
+      - name: Remove the private files and empty both transfer buckets
+        if: always()
+        run: |
+          python - "$RUNNER_TEMP/inventory.json" <<'PY' || true
+          import json, os, subprocess, sys
+          try:
+              document = json.load(open(sys.argv[1]))
+          except OSError:
+              sys.exit(0)
+          for group in ("sendera", "corp"):
+              for host in document[group]["hosts"].values():
+                  env = dict(os.environ)
+                  if "ansible_aws_ssm_access_key_id" in host:
+                      env.update(AWS_ACCESS_KEY_ID=host["ansible_aws_ssm_access_key_id"], AWS_SECRET_ACCESS_KEY=host["ansible_aws_ssm_secret_access_key"], AWS_SESSION_TOKEN=host["ansible_aws_ssm_session_token"])
+                  else:
+                      role = subprocess.run(["aws", "sts", "assume-role", "--role-arn", f"arn:aws:iam::{os.environ['AWS_ZONE_B_ACCOUNT_ID']}:role/lab-zone-b-build", "--role-session-name", "zone-b-clean", "--output", "json"], capture_output=True, text=True)
+                      if role.returncode:
+                          continue
+                      keys = json.loads(role.stdout)["Credentials"]
+                      env.update(AWS_ACCESS_KEY_ID=keys["AccessKeyId"], AWS_SECRET_ACCESS_KEY=keys["SecretAccessKey"], AWS_SESSION_TOKEN=keys["SessionToken"])
+                  subprocess.run(["aws", "s3", "rm", f"s3://{host['ansible_aws_ssm_bucket_name']}", "--recursive", "--only-show-errors", "--region", "ap-southeast-5"], env=env)
+          PY
+          rm -f "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/inventory.json" "$RUNNER_TEMP/zone-b.tfvars.json"
+
+  off-after-failure:
+    needs: on
+    if: failure() || cancelled()
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zone-b-off.yml
+
+  session:
+    needs: on
+    runs-on: ubuntu-latest
+    environment: zone-b-session
+    steps:
+      - run: echo "The session's time is up"
+
+  off-after-session:
+    needs: session
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/zone-b-off.yml

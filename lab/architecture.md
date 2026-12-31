@@ -95,9 +95,10 @@ graph LR
 | APP01, DB01 — [card payment switch](applications/payment-switch/README.md) (jPOS), HSM and card network simulators | Zone A | t3.small each | CDE, PCI DSS and resilience phases |
 | BMS01 — BACnet and Modbus simulator | Zone A | t3.micro | OT/IoT phase |
 | NSM01 — Zeek and Suricata fed by VPC Traffic Mirroring | Zone A | t3.large | Detection, IR and OT phases |
-| SDC01 — Windows Server 2025 DC, left unpatched by the scenario | Zone B | t3.medium | Any Zone B work |
-| LMS01 — [Sendera loan management system](applications/loan-system/README.md) (ASP.NET Core 10 with SQL Server 2025 on the same server, as Sendera runs it) | Zone B | t3.medium | Zone B work |
-| RAS01 — remote access gateway | Zone B | t3.micro | Assessment and offensive phases |
+| SDC01 — Windows Server 2025 DC, kept on the image of 2026-12-29 by the scenario | Zone B | t3.medium | Any Zone B work |
+| LMS01 — [Sendera loan management system](applications/loan-system/README.md) (ASP.NET Core 10 with SQL Server 2025 on the same server, as Sendera runs it) | Zone B | t3.large, for SQL Server's memory beside IIS | Zone B work |
+| RAS01 — remote access gateway: Windows Server 2025 Routing and Remote Access, IKEv2 only, fully patched | Zone B | t3.small, as Windows Server 2025 needs 2 GB | Assessment and offensive phases |
+| NAS01 — head office NAS for the weekly backups (Samba on Ubuntu 26.04) | Zone B | t4g.micro | Zone B work |
 | [EKS cluster](infrastructure/aws/zone-c/README.md) with OrvessaPay's services and Keycloak | Zone C | 2 × t3.large nodes | Cloud, AppSec, mobile, fraud and AI phases only |
 | RDS, S3, support assistant | Zone C | db.t4g.micro, S3, Claude Sonnet 5 on Amazon Bedrock in Singapore, on 2026-12-29 the only Claude model Bedrock served there on demand | Same as EKS; the model is charged per question |
 | Merchant dashboard and staff back-office console (TypeScript) | Zone C | Served from EKS | Application security, fraud and insider risk phases |

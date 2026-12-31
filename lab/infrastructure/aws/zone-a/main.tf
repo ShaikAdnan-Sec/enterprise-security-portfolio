@@ -3,6 +3,8 @@ locals {
   network      = "10.10.0.0/16"
   siem_address = "10.60.0.10"
   hourly       = { lab-switch = "zone-a" }
+  sendera      = "10.20.10.0/24"
+  trust_ports  = { dns-tcp = [53, "tcp"], dns-udp = [53, "udp"], kerberos-tcp = [88, "tcp"], kerberos-udp = [88, "udp"], rpc = [135, "tcp"], ldap-tcp = [389, "tcp"], ldap-udp = [389, "udp"], smb = [445, "tcp"], kpasswd-tcp = [464, "tcp"], kpasswd-udp = [464, "udp"], ldaps = [636, "tcp"], gc = [3268, "tcp"], gcs = [3269, "tcp"] }
   sites = {
     cyberjaya   = { zone = "${var.region}a", cidr = "10.10.10.0/24", controller = "10.10.10.10" }
     johor-bahru = { zone = "${var.region}b", cidr = "10.10.20.0/24", controller = "10.10.20.10" }

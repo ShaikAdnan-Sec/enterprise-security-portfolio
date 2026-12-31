@@ -107,6 +107,6 @@ if ($manifest.recycle_bin -and -not (Get-ADOptionalFeature -Filter "Name -eq 'Re
 }
 
 [pscustomobject]@{
-    users = (Get-ADUser -Filter * -SearchBase "OU=Orvessa,$($domain.DistinguishedName)").Count
-    groups = (Get-ADGroup -Filter * -SearchBase "OU=Orvessa,$($domain.DistinguishedName)").Count
+    users = (Get-ADUser -Filter * -SearchBase $manifest.root_ou).Count
+    groups = (Get-ADGroup -Filter * -SearchBase $manifest.root_ou).Count
 } | ConvertTo-Json -Compress

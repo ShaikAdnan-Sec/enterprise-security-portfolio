@@ -2,7 +2,7 @@
 
 Generated from `catalog/scenarios.yaml`. How the catalogue is used, including blind seeding, is explained in [scenario design](scenario-design.md).
 
-99 conditions: 81 core, 18 variant.
+100 conditions: 82 core, 18 variant.
 
 | ID | Zone | Condition | Type | Mode | ATT&CK / ATLAS / OWASP | Found by | Fixed by |
 |---|---|---|---|---|---|---|---|
@@ -105,3 +105,4 @@ Generated from `catalog/scenarios.yaml`. How the catalogue is used, including bl
 | SC-97 | D | Payment-signing and data protection keys in Key Vault have no expiry date and no rotation policy | Exposure | Core | — | 00, 10 | 10 |
 | SC-98 | C | OrvessaPay's private repository has no protected branch and requires no review, so one engineer can change main and have it deployed to staging without anyone else seeing it | Process | Core | CICD-SEC-1:2022 Insufficient Flow Control Mechanisms | 09, 08 | 09 |
 | SC-99 | C | Staging and its delivery pipeline are not monitored: staging's audit, flow and load balancer logs reach only an archive that nothing reads, its container logs are kept nowhere, and nothing collects the pipeline's runs | Visibility | Core | — | 00, 13 | 13 |
+| SC-100 | B | Sendera's IT administrators use their everyday accounts as Domain Admins, with no separate admin accounts | Exposure | Core | T1078.002 | 00, 12 | 06 |

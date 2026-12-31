@@ -133,12 +133,52 @@ resource "aws_security_group" "controllers" {
     cidr_blocks = [local.network]
   }
 
+  dynamic "ingress" {
+    for_each = local.trust_ports
+
+    content {
+      description = "Forest trust from the Sendera domain controller: ${ingress.key}"
+      from_port   = ingress.value[0]
+      to_port     = ingress.value[0]
+      protocol    = ingress.value[1]
+      cidr_blocks = [local.sendera]
+    }
+  }
+
+  ingress {
+    description = "RPC dynamic ports from the Sendera domain controller, for the forest trust"
+    from_port   = 49152
+    to_port     = 65535
+    protocol    = "tcp"
+    cidr_blocks = [local.sendera]
+  }
+
   egress {
     description = "Replication and directory traffic inside the zone"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = [local.network]
+  }
+
+  dynamic "egress" {
+    for_each = local.trust_ports
+
+    content {
+      description = "Forest trust to the Sendera domain controller: ${egress.key}"
+      from_port   = egress.value[0]
+      to_port     = egress.value[0]
+      protocol    = egress.value[1]
+      cidr_blocks = [local.sendera]
+    }
+  }
+
+  egress {
+    description = "RPC dynamic ports to the Sendera domain controller, for the forest trust"
+    from_port   = 49152
+    to_port     = 65535
+    protocol    = "tcp"
+    cidr_blocks = [local.sendera]
   }
 
   egress {

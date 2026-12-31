@@ -1,0 +1,122 @@
+- name: Each forest makes its side of the two-way forest trust
+  hosts: trust
+  gather_facts: false
+  vars:
+    trust_password: "{{ lookup('amazon.aws.secretsmanager_secret', trust_secret, region=aws_region) }}"
+    steps: C:\ProgramData\Orvessa\trust
+  tasks:
+    - name: C:\ProgramData\Orvessa, closed to everyone else before anything is staged in it
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:ProgramData 'Orvessa'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls ended with code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path (Join-Path $folder 'trust') | Out-Null
+
+    - name: The trust's scripts and the helper that runs them as the forest administrator
+      ansible.windows.win_copy:
+        src: "{{ item }}"
+        dest: "{{ steps }}\\"
+      loop:
+        - "{{ playbook_dir }}/../sendera-trust.ps1"
+        - "{{ playbook_dir }}/../sendera-verify.ps1"
+        - "{{ playbook_dir }}/../invoke-as.ps1"
+
+    - name: The trust's side of this forest, and remove the trust password whatever happens
+      block:
+        - name: The session's trust password, for the step only
+          ansible.windows.win_copy:
+            content: "{{ trust_password }}"
+            dest: "{{ steps }}\\trust.key"
+          no_log: true
+
+        - name: The conditional forwarder to the other forest and this forest's side of the trust
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Credential
+                username: "{{ admin_user }}"
+                password: "{{ admin_password }}"
+            script: |
+              param([pscredential] $Credential, [string] $Remote, [string] $Masters, [string] $SidHistory)
+              $ErrorActionPreference = 'Stop'
+              & C:\ProgramData\Orvessa\trust\invoke-as.ps1 -Credential $Credential -ScriptPath C:\ProgramData\Orvessa\trust\sendera-trust.ps1 -Arguments @($Remote, 'C:\ProgramData\Orvessa\trust\trust.key', $Masters, $SidHistory)
+            parameters:
+              Remote: "{{ remote_forest }}"
+              Masters: "{{ remote_masters }}"
+              SidHistory: "{{ sid_history }}"
+          register: side
+
+        - name: The side is a two-way forest trust
+          ansible.builtin.assert:
+            that:
+              - (side.output | last | from_json).direction == 'BiDirectional'
+              - (((side.output | last | from_json).attributes | int) // 8) % 2 == 1
+            fail_msg: "{{ inventory_hostname }} did not make a two-way forest trust with {{ remote_forest }}"
+
+      always:
+        - name: Remove the trust password
+          ansible.windows.win_file:
+            path: "{{ steps }}\\trust.key"
+            state: absent
+
+- name: Each forest verifies the trust, once both sides exist
+  hosts: trust
+  gather_facts: false
+  tasks:
+    - name: The outgoing trust verifies and the secure channel answers
+      ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Credential
+            username: "{{ admin_user }}"
+            password: "{{ admin_password }}"
+        script: |
+          param([pscredential] $Credential, [string] $Remote)
+          $ErrorActionPreference = 'Stop'
+          & C:\ProgramData\Orvessa\trust\invoke-as.ps1 -Credential $Credential -ScriptPath C:\ProgramData\Orvessa\trust\sendera-verify.ps1 -Arguments @($Remote) -Minutes 10
+        parameters:
+          Remote: "{{ remote_forest }}"
+      register: verified
+
+    - name: The trust is verified from this side
+      ansible.builtin.assert:
+        that:
+          - (verified.output | last | from_json).verified
+          - (verified.output | last | from_json).secure_channel
+        fail_msg: "{{ inventory_hostname }} cannot verify its trust with {{ remote_forest }}"
+
+- name: Each forest's administrator signs in to the other forest's domain controller with Kerberos
+  hosts: trust
+  gather_facts: false
+  tasks:
+    - name: A Kerberos LDAP bind across the trust, which tells who it is
+      ansible.windows.win_powershell:
+        sensitive_parameters:
+          - name: Visitor
+            username: "{{ visitor_user }}"
+            password: "{{ visitor_password }}"
+        script: |
+          param([pscredential] $Visitor)
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.DirectoryServices.Protocols
+          $server = "$env:COMPUTERNAME.$((Get-CimInstance Win32_ComputerSystem).Domain)"
+          $user, $domain = $Visitor.UserName -split '@', 2
+          $connection = [System.DirectoryServices.Protocols.LdapConnection]::new([System.DirectoryServices.Protocols.LdapDirectoryIdentifier]::new($server, 389))
+          $connection.AuthType = [System.DirectoryServices.Protocols.AuthType]::Kerberos
+          $connection.SessionOptions.Sealing = $true
+          $connection.SessionOptions.Signing = $true
+          $connection.Bind([System.Net.NetworkCredential]::new($user, $Visitor.GetNetworkCredential().Password, $domain))
+          $answer = $connection.SendRequest([System.DirectoryServices.Protocols.ExtendedRequest]::new('1.3.6.1.4.1.4203.1.11.3'))
+          $connection.Dispose()
+          [pscustomobject]@{ server = $server; who = [System.Text.Encoding]::UTF8.GetString($answer.ResponseValue) } | ConvertTo-Json -Compress
+      register: bind
+      retries: 5
+      delay: 30
+      until: bind is succeeded
+
+    - name: The visitor from the other forest is who the domain controller saw
+      ansible.builtin.assert:
+        that:
+          - ((bind.output | last | from_json).who | lower) == ('u:' ~ visitor_netbios ~ '\\administrator') | lower
+        fail_msg: "{{ inventory_hostname }} did not see {{ visitor_netbios }}\\Administrator sign in across the trust"
