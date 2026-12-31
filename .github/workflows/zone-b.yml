@@ -27,7 +27,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name | test("^(approval|on|session|off|sendera)$|^off-after") | not) | "\(.name)=\(.conclusion)"')
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name | test("^(approval|on|session|off)$|^(off-after|sendera)") | not) | "\(.name)=\(.conclusion)"')
           for required in windows-powershell directory; do
             if ! grep -qx "$required=success" <<<"$runs"; then echo "Wait until the $required check has passed on this commit before switching Zone B on"; exit 1; fi
           done

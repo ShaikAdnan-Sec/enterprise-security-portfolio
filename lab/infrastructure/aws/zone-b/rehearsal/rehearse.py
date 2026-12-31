@@ -41,9 +41,9 @@ def password():
 
 def passwords(folder):
     path = folder / "secrets.json"
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    values = {name: password() for name in ("admin", "corp", "sendera", "trust", "local")}
+    values = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for name in ("admin", "corp", "sendera", "trust", "local", "probe"):
+        values.setdefault(name, password())
     path.write_text(json.dumps(values), encoding="utf-8")
     return values
 
@@ -90,9 +90,13 @@ def address(folder, name, minutes=20):
 
 def up():
     folder = place()
+    recorded = folder / "out" / "addresses.json"
     found = {}
     for name in HOSTS:
         run([VMRUN, "-T", "ws", "start", vmx(folder, f"rehearsal-{name}"), "nogui"])
+    if recorded.exists():
+        print("The machines keep their NAT leases, so the recorded addresses stand")
+        return json.loads(recorded.read_text(encoding="utf-8"))
     for name in HOSTS:
         found[name] = address(folder, f"rehearsal-{name}")
         print(f"rehearsal-{name} is up")
@@ -110,12 +114,12 @@ def inventory(folder, values, addresses, domain_users, secure=True):
             return {"ansible_user": "Administrator", "ansible_password": values[forest]}
         return {"ansible_user": "orvessa-rehearsal", "ansible_password": values["admin"]}
     sdc01 = {"ansible_host": addresses["sdc01"], "lab_address": HOSTS["sdc01"], **login("sdc01", "sendera"),
-             "admin_user": "SENDERA\\Administrator", "admin_password": values["sendera"], "visitor_user": "Administrator@corp.orvessa.internal", "visitor_password": values["corp"],
+             "admin_user": "SENDERA\\Administrator", "admin_password": values["sendera"], "visitor_user": "trust-probe@corp.orvessa.internal", "visitor_password": values["probe"],
              "visitor_netbios": "ORVESSA", "remote_forest": "corp.orvessa.internal", "remote_masters": HOSTS["dc01"], "sid_history": "no", "dns_order": [HOSTS["sdc01"]]}
     dc01 = {"ansible_host": addresses["dc01"], "lab_address": HOSTS["dc01"], **login("dc01", "corp"),
-            "admin_user": "ORVESSA\\Administrator", "admin_password": values["corp"], "visitor_user": "Administrator@sendera.local", "visitor_password": values["sendera"],
+            "admin_user": "ORVESSA\\Administrator", "admin_password": values["corp"], "visitor_user": "trust-probe@sendera.local", "visitor_password": values["probe"],
             "visitor_netbios": "SENDERA", "remote_forest": "sendera.local", "remote_masters": HOSTS["sdc01"], "sid_history": "yes", "dns_order": [HOSTS["dc01"]]}
-    document = {"all": {"vars": {**common, "aws_region": "rehearsal", "manifest": "/out/manifest.json"}},
+    document = {"all": {"vars": {**common, "aws_region": "rehearsal", "manifest": "/out/manifest.json", "probe_account": "trust-probe", "probe_password": values["probe"]}},
                 "sendera": {"hosts": {"sdc01": sdc01}}, "corp": {"hosts": {"dc01": dc01}},
                 "controllers": {"hosts": {"sdc01": {}, "dc01": {}}}, "trust": {"hosts": {"sdc01": {}, "dc01": {}}}}
     (folder / "out" / "inventory.json").write_text(json.dumps(document), encoding="utf-8")
@@ -171,6 +175,18 @@ def manifest(folder, drawn=False):
     run([sys.executable, ROOT / "lab" / "directory" / "manifest.py", "--entity", "sendera", "--plan", population, *outcome, "--out", out / "manifest.json"], quiet=True)
     shutil.rmtree(population, ignore_errors=True)
     (out / "outcome.json").unlink(missing_ok=True)
+
+
+def again():
+    folder = place()
+    values = passwords(folder)
+    addresses = json.loads((folder / "out" / "addresses.json").read_text(encoding="utf-8"))
+    container()
+    manifest(folder)
+    inventory(folder, values, addresses, domain_users=True)
+    ansible(folder, "/repo/lab/directory/ansible/sendera-directory.yml", extra={"forest_password": values["sendera"], "local_password": values["local"]})
+    ansible(folder, "/repo/lab/directory/ansible/sendera-trust.yml", extra={"trust_password": values["trust"]})
+    check(folder, values)
 
 
 def other_outcome():
@@ -267,6 +283,7 @@ def main(argv=None):
     sub.add_parser("rehearse")
     sub.add_parser("check")
     sub.add_parser("other-outcome")
+    sub.add_parser("again")
     sub.add_parser("down")
     sub.add_parser("destroy")
     args = parser.parse_args(argv)
@@ -281,6 +298,8 @@ def main(argv=None):
             check(place(), passwords(place()))
         elif args.action == "other-outcome":
             other_outcome()
+        elif args.action == "again":
+            again()
         elif args.action == "down":
             down()
         else:

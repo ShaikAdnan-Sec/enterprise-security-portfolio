@@ -11,15 +11,6 @@
           & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "icacls ended with code $LASTEXITCODE" }
 
-- name: SDC01 resolves through its own DNS server, which forwards the rest
-  hosts: sdc01
-  gather_facts: false
-  tasks:
-    - name: SDC01 asks itself for names
-      ansible.windows.win_dns_client:
-        adapter_names: "*"
-        dns_servers: [10.20.10.10]
-
 - name: Sendera's directory, its Group Policy and its site
   hosts: sdc01
   gather_facts: false
@@ -45,6 +36,11 @@
       retries: 20
       delay: 30
       until: site is succeeded
+
+    - name: SDC01 asks itself for names, now that its DNS server forwards the rest
+      ansible.windows.win_dns_client:
+        adapter_names: "*"
+        dns_servers: [10.20.10.10]
 
     - name: The forest and domain run at the Windows Server 2025 level
       ansible.windows.win_powershell:

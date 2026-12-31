@@ -37,7 +37,7 @@ resource "aws_vpc_peering_connection_accepter" "corp" {
 }
 
 resource "aws_route" "to_corp" {
-  for_each = toset(local.corp.controllers)
+  for_each = toset(local.corp.sites)
 
   route_table_id            = aws_route_table.site.id
   destination_cidr_block    = each.value

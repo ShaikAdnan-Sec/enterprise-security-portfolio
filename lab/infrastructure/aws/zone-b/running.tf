@@ -192,7 +192,7 @@ resource "aws_security_group" "controller" {
 }
 
 resource "random_password" "session" {
-  for_each = toset(["forest", "trust", "local-administrator"])
+  for_each = toset(["forest", "trust", "local-administrator", "probe"])
 
   keepers = {
     session = plantimestamp()
@@ -211,6 +211,7 @@ resource "aws_secretsmanager_secret" "session" {
     forest              = "Password of sendera.local's built-in administrator and its Directory Services Restore Mode, made for this session"
     trust               = "Password both forests give their side of the trust between sendera.local and corp.orvessa.internal, made for this session"
     local-administrator = "The one local Administrator password Sendera sets on every member machine and in a Group Policy Preferences file (SC-23, SC-24), made for this session"
+    probe               = "Password of the unprivileged trust-probe account each forest holds only while the build proves Kerberos across the trust, made for this session"
   }
 
   name                    = "${local.name}/${each.key}"

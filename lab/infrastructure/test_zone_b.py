@@ -135,7 +135,7 @@ def test_a_dc01_that_does_not_answer_stops_the_build(monkeypatch):
 def fake_inventory(tmp_path, monkeypatch):
     monkeypatch.setenv("AWS_ZONE_A_ACCOUNT_ID", "333333333333")
     monkeypatch.setattr(switch, "outputs", lambda: {"sdc01": "i-sdc01", "transfer_bucket": "orvessa-zone-b-transfer-1",
-                                                     "secrets": {"forest": "orvessa-zone-b/forest", "trust": "orvessa-zone-b/trust", "local-administrator": "orvessa-zone-b/local-administrator"}})
+                                                     "secrets": {"forest": "orvessa-zone-b/forest", "trust": "orvessa-zone-b/trust", "local-administrator": "orvessa-zone-b/local-administrator", "probe": "orvessa-zone-b/probe"}})
     monkeypatch.setattr(switch, "credentials_of", lambda role, name: {"AccessKeyId": "ASIA", "SecretAccessKey": "secret", "SessionToken": "token"})
     monkeypatch.setattr(switch, "corp", lambda env=None: {"dc01": "i-dc01", "bucket": "orvessa-zone-a-transfer-1"})
     out = tmp_path / "inventory.json"
@@ -152,6 +152,9 @@ def test_the_inventory_reaches_sdc01_with_zone_bs_role_and_dc01_through_the_link
     assert set(document["trust"]["hosts"]) == {"sdc01", "dc01"} and set(document["controllers"]["hosts"]) == {"sdc01"}
     assert (sdc01["sid_history"], dc01["sid_history"]) == ("no", "yes")
     assert "link_access_key" in dc01["admin_password"] and "link_access_key" not in sdc01["admin_password"]
+    assert all("corp_secret" not in str(value) for value in sdc01.values())
+    assert sdc01["visitor_user"] == "trust-probe@corp.orvessa.internal" and dc01["visitor_user"] == "trust-probe@sendera.local"
+    assert "probe_secret" in sdc01["visitor_password"] and "probe_secret" in dc01["visitor_password"]
     assert PASSWORD not in out.read_text(encoding="utf-8")
 
 
@@ -186,7 +189,7 @@ def test_no_playbook_restarts_a_server_from_inside_its_session():
 def test_every_change_to_a_directory_carries_that_forests_administrator():
     writers = [task for name in ("sendera-directory", "sendera-trust") for play in plays(f"{name}.yml") for task in tasks_of(play["tasks"])
                if "ansible.windows.win_powershell" in task and "Credential" in task["ansible.windows.win_powershell"]["script"].split("\n")[0]]
-    assert len(writers) == 6
+    assert len(writers) == 8
     for task in writers:
         credential = next(p for p in task["ansible.windows.win_powershell"]["sensitive_parameters"] if p["name"] == "Credential")
         assert credential["username"] in ("SENDERA\\Administrator", "{{ admin_user }}")
@@ -214,11 +217,53 @@ def test_only_corp_lets_sid_history_through():
     assert "if ($SidHistory -eq 'yes') { $forest.SetSidFilteringStatus($RemoteForest, $false) }" in text
 
 
-def test_the_trust_is_crossed_with_kerberos_both_ways_and_names_the_visitor():
+def test_the_trust_is_crossed_with_kerberos_both_ways_by_a_probe_that_is_removed_whatever_happens():
     proof = plays("sendera-trust.yml")[2]
-    script = proof["tasks"][0]["ansible.windows.win_powershell"]["script"]
+    made, block = proof["tasks"][0], proof["tasks"][1]
+    assert "New-ADUser" in made["ansible.windows.win_powershell"]["script"] and "Add-ADGroupMember" not in made["ansible.windows.win_powershell"]["script"]
+    script = block["block"][0]["ansible.windows.win_powershell"]["script"]
     assert "AuthType]::Kerberos" in script and "1.3.6.1.4.1.4203.1.11.3" in script and "Negotiate" not in script
+    assert "Remove-ADUser" in block["always"][0]["ansible.windows.win_powershell"]["script"]
+    assert "probe_account" in block["block"][1]["ansible.builtin.assert"]["that"][0]
     assert proof["hosts"] == "trust"
+
+
+def test_no_administrator_password_leaves_its_forest():
+    text = (HERE / "aws" / "zone-b" / "switch.py").read_text(encoding="utf-8")
+    assert '"visitor_user": "Administrator' not in text and "visitor_password\": corp_password" not in text.replace(" ", "")
+
+
+@pytest.mark.parametrize("workflow", ["zone-a.yml", "zone-b.yml"])
+def test_the_gates_leave_out_zone_a_offs_call_of_zone_b_off(workflow):
+    import re
+    gate = yaml.safe_load((WORKFLOWS / workflow).read_text(encoding="utf-8"))["jobs"]["approval"]["steps"][1]["run"]
+    pattern = re.search(r'test\("([^"]+)"\)', gate)[1]
+    for name in ("sendera / off", "off-after-failure / sendera / off", "off", "off-after-session / off"):
+        assert re.search(pattern, name)
+    for name in ("windows-powershell", "directory", "validate (aws/zone-b)"):
+        assert not re.search(pattern, name)
+
+
+def test_zone_b_refuses_a_zone_a_switched_on_before_it_admitted_sdc01(monkeypatch):
+    def answers(arguments, env=None):
+        if arguments[1] == "describe-instances":
+            return {"Reservations": [{"Instances": [{"InstanceId": "i-dc01"}]}]}
+        if arguments[1] == "describe-security-groups":
+            return {"SecurityGroups": [{"IpPermissions": [{"FromPort": 88, "IpRanges": [{"CidrIp": "10.10.0.0/16"}]}]}]}
+        return {"Buckets": [{"Name": "orvessa-zone-a-transfer-1"}]}
+    monkeypatch.setattr(switch, "aws", answers)
+    monkeypatch.setattr(switch, "probe", lambda instance, script, deadline, env=None: {"up": True})
+    with pytest.raises(switch.SwitchError, match="do not admit SDC01"):
+        switch.corp(env={})
+
+
+def test_the_image_is_read_from_sdc01_itself(monkeypatch):
+    def answers(arguments, env=None):
+        if arguments[1] == "describe-instances":
+            return {"Reservations": [{"Instances": [{"ImageId": "ami-frozen"}]}]}
+        return {"Images": [{"Name": IMAGE}]}
+    monkeypatch.setattr(switch, "aws", answers)
+    assert switch.image_of("i-sdc01", {}) == IMAGE
 
 
 def test_switch_on_refuses_a_commit_whose_checks_have_not_all_passed_and_needs_zone_a():

@@ -86,37 +86,71 @@
           - (verified.output | last | from_json).secure_channel
         fail_msg: "{{ inventory_hostname }} cannot verify its trust with {{ remote_forest }}"
 
-- name: Each forest's administrator signs in to the other forest's domain controller with Kerberos
+- name: An unprivileged probe from each forest signs in to the other forest's domain controller with Kerberos
   hosts: trust
   gather_facts: false
   tasks:
-    - name: A Kerberos LDAP bind across the trust, which tells who it is
+    - name: This forest's probe, an ordinary user that lives only for the proof
       ansible.windows.win_powershell:
         sensitive_parameters:
-          - name: Visitor
-            username: "{{ visitor_user }}"
-            password: "{{ visitor_password }}"
+          - name: Credential
+            username: "{{ admin_user }}"
+            password: "{{ admin_password }}"
+          - name: Probe
+            username: "{{ probe_account }}"
+            password: "{{ probe_password }}"
         script: |
-          param([pscredential] $Visitor)
+          param([pscredential] $Credential, [pscredential] $Probe)
           $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.DirectoryServices.Protocols
-          $server = "$env:COMPUTERNAME.$((Get-CimInstance Win32_ComputerSystem).Domain)"
-          $user, $domain = $Visitor.UserName -split '@', 2
-          $connection = [System.DirectoryServices.Protocols.LdapConnection]::new([System.DirectoryServices.Protocols.LdapDirectoryIdentifier]::new($server, 389))
-          $connection.AuthType = [System.DirectoryServices.Protocols.AuthType]::Kerberos
-          $connection.SessionOptions.Sealing = $true
-          $connection.SessionOptions.Signing = $true
-          $connection.Bind([System.Net.NetworkCredential]::new($user, $Visitor.GetNetworkCredential().Password, $domain))
-          $answer = $connection.SendRequest([System.DirectoryServices.Protocols.ExtendedRequest]::new('1.3.6.1.4.1.4203.1.11.3'))
-          $connection.Dispose()
-          [pscustomobject]@{ server = $server; who = [System.Text.Encoding]::UTF8.GetString($answer.ResponseValue) } | ConvertTo-Json -Compress
-      register: bind
-      retries: 5
-      delay: 30
-      until: bind is succeeded
+          $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
+          $existing = Get-ADUser -Filter "SamAccountName -eq '$($Probe.UserName)'"
+          if ($existing) { Remove-ADUser -Identity $existing -Confirm:$false }
+          New-ADUser -Name $Probe.UserName -SamAccountName $Probe.UserName -Description 'Proves Kerberos across the forest trust during a build; deleted straight after' -AccountPassword $Probe.Password -Enabled $true
 
-    - name: The visitor from the other forest is who the domain controller saw
-      ansible.builtin.assert:
-        that:
-          - ((bind.output | last | from_json).who | lower) == ('u:' ~ visitor_netbios ~ '\\administrator') | lower
-        fail_msg: "{{ inventory_hostname }} did not see {{ visitor_netbios }}\\Administrator sign in across the trust"
+    - name: The cross-forest sign-in, and remove the probe whatever happens
+      block:
+        - name: A Kerberos LDAP bind across the trust, which tells who it is
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Visitor
+                username: "{{ visitor_user }}"
+                password: "{{ visitor_password }}"
+            script: |
+              param([pscredential] $Visitor)
+              $ErrorActionPreference = 'Stop'
+              Add-Type -AssemblyName System.DirectoryServices.Protocols
+              $server = "$env:COMPUTERNAME.$((Get-CimInstance Win32_ComputerSystem).Domain)"
+              $user, $domain = $Visitor.UserName -split '@', 2
+              $connection = [System.DirectoryServices.Protocols.LdapConnection]::new([System.DirectoryServices.Protocols.LdapDirectoryIdentifier]::new($server, 389))
+              $connection.AuthType = [System.DirectoryServices.Protocols.AuthType]::Kerberos
+              $connection.SessionOptions.Sealing = $true
+              $connection.SessionOptions.Signing = $true
+              $connection.Bind([System.Net.NetworkCredential]::new($user, $Visitor.GetNetworkCredential().Password, $domain))
+              $answer = $connection.SendRequest([System.DirectoryServices.Protocols.ExtendedRequest]::new('1.3.6.1.4.1.4203.1.11.3'))
+              $connection.Dispose()
+              [pscustomobject]@{ server = $server; who = [System.Text.Encoding]::UTF8.GetString($answer.ResponseValue) } | ConvertTo-Json -Compress
+          register: bind
+          retries: 5
+          delay: 30
+          until: bind is succeeded
+
+        - name: The visitor from the other forest is who the domain controller saw
+          ansible.builtin.assert:
+            that:
+              - ((bind.output | last | from_json).who | lower) == ('u:' ~ visitor_netbios ~ '\\' ~ probe_account) | lower
+            fail_msg: "{{ inventory_hostname }} did not see {{ visitor_netbios }}\\{{ probe_account }} sign in across the trust"
+
+      always:
+        - name: Remove this forest's probe
+          ansible.windows.win_powershell:
+            sensitive_parameters:
+              - name: Credential
+                username: "{{ admin_user }}"
+                password: "{{ admin_password }}"
+            script: |
+              param([pscredential] $Credential, [string] $Account)
+              $ErrorActionPreference = 'Stop'
+              $PSDefaultParameterValues['*-AD*:Credential'] = $Credential
+              Get-ADUser -Filter "SamAccountName -eq '$Account'" | Remove-ADUser -Confirm:$false
+            parameters:
+              Account: "{{ probe_account }}"

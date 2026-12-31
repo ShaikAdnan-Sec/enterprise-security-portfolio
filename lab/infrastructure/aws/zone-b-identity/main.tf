@@ -58,7 +58,7 @@ data "aws_iam_policy_document" "link" {
   statement {
     sid       = "AcceptOnlyZoneBsPeering"
     actions   = ["ec2:AcceptVpcPeeringConnection", "ec2:CreateTags", "ec2:DeleteTags"]
-    resources = ["arn:aws:ec2:${var.region}:${local.zone_a}:vpc-peering-connection/*"]
+    resources = ["arn:aws:ec2:${var.region}:*:vpc-peering-connection/*"]
 
     condition {
       test     = "ArnLike"
@@ -81,7 +81,7 @@ data "aws_iam_policy_document" "link" {
 
   statement {
     sid       = "RouteTheSitesToSendera"
-    actions   = ["ec2:CreateRoute", "ec2:ReplaceRoute", "ec2:DeleteRoute"]
+    actions   = ["ec2:CreateRoute", "ec2:DeleteRoute"]
     resources = ["arn:aws:ec2:${var.region}:${local.zone_a}:route-table/*"]
 
     condition {
@@ -94,7 +94,7 @@ data "aws_iam_policy_document" "link" {
   statement {
     sid       = "ReadTheCorpForestPassword"
     actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-    resources = ["arn:aws:secretsmanager:${var.region}:${local.zone_a}:secret:orvessa-zone-a/forest-administrator-*"]
+    resources = ["arn:aws:secretsmanager:${var.region}:${local.zone_a}:secret:orvessa-zone-a/forest-administrator-??????"]
   }
 
   statement {

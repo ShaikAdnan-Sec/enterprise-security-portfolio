@@ -85,12 +85,12 @@ run "nothing_outside_head_office_and_the_corp_domain_controllers_reaches_sdc01" 
   command = apply
 
   assert {
-    condition     = alltrue([for rule in aws_security_group.controller.ingress : alltrue([for cidr in rule.cidr_blocks : contains(["10.20.0.0/16", "10.10.10.0/24", "10.10.20.0/24"], cidr)])])
+    condition     = alltrue([for rule in aws_security_group.controller.ingress : alltrue([for cidr in rule.cidr_blocks : contains(["10.20.0.0/16", "10.10.10.10/32", "10.10.20.10/32"], cidr)])])
     error_message = "SDC01 answers head office and the corp domain controllers only."
   }
 
   assert {
-    condition     = length([for rule in aws_security_group.controller.ingress : rule if contains(rule.cidr_blocks, "10.10.10.0/24") && contains([9389, 123, 3389], rule.from_port)]) == 0
+    condition     = length([for rule in aws_security_group.controller.ingress : rule if contains(rule.cidr_blocks, "10.10.10.10/32") && contains([9389, 123, 3389], rule.from_port)]) == 0
     error_message = "The corp side reaches SDC01 on the forest trust's ports only."
   }
 
@@ -163,8 +163,8 @@ run "everything_charged_by_the_hour_carries_the_switch_off_tag" {
   }
 
   assert {
-    condition     = toset(keys(aws_secretsmanager_secret.session)) == toset(["forest", "trust", "local-administrator"])
-    error_message = "Each session makes the forest's, the trust's and the shared local administrator's password."
+    condition     = toset(keys(aws_secretsmanager_secret.session)) == toset(["forest", "trust", "local-administrator", "probe"])
+    error_message = "Each session makes the forest's, the trust's, the shared local administrator's and the trust probe's password."
   }
 }
 

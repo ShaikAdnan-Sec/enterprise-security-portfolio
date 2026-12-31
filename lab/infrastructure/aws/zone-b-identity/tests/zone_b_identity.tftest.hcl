@@ -55,6 +55,11 @@ run "zone_b_is_built_and_switched_off_in_its_own_account_by_its_own_roles" {
 run "the_link_is_taken_by_zone_bs_build_only_and_reaches_dc01_only" {
   command = apply
 
+  override_data {
+    target = data.aws_iam_role.github["off"]
+    values = { arn = "arn:aws:iam::111111111111:role/lab-github-zone-b-off" }
+  }
+
   assert {
     condition     = aws_iam_role.link.name == "lab-zone-a-sendera-link" && aws_iam_role.link.max_session_duration == 3600
     error_message = "The link role has the lab's prefix, which the guardrail protects, and one hour sessions."
@@ -76,7 +81,7 @@ run "the_link_is_taken_by_zone_bs_build_only_and_reaches_dc01_only" {
   }
 
   assert {
-    condition     = one([for s in data.aws_iam_policy_document.link.statement : s.resources if s.sid == "ReadTheCorpForestPassword"]) == toset(["arn:aws:secretsmanager:ap-southeast-5:333333333333:secret:orvessa-zone-a/forest-administrator-*"])
+    condition     = one([for s in data.aws_iam_policy_document.link.statement : s.resources if s.sid == "ReadTheCorpForestPassword"]) == toset(["arn:aws:secretsmanager:ap-southeast-5:333333333333:secret:orvessa-zone-a/forest-administrator-??????"])
     error_message = "The link reads the corp forest's password and no other secret."
   }
 

@@ -5,7 +5,8 @@ locals {
   kuching = { zone = "${var.region}a", cidr = "10.20.10.0/24", controller = "10.20.10.10" }
   corp = {
     network     = "10.10.0.0/16"
-    controllers = ["10.10.10.0/24", "10.10.20.0/24"]
+    sites       = ["10.10.10.0/24", "10.10.20.0/24"]
+    controllers = ["10.10.10.10/32", "10.10.20.10/32"]
   }
 }
 

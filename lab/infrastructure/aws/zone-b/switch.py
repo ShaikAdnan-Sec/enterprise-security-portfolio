@@ -19,6 +19,8 @@ LINK_ROLE = "lab-zone-a-sendera-link"
 CORP_SECRET = "orvessa-zone-a/forest-administrator"
 CORP_BUCKET = "orvessa-zone-a-transfer-"
 FROZEN_IMAGE = "orvessa-windows-server-2025-20261229"
+SDC01 = "10.20.10.10/32"
+PROBE = "trust-probe"
 
 
 class SwitchError(Exception):
@@ -173,6 +175,10 @@ def corp(env=None):
         probe(instances[0], UP, time.time() + 5 * 60, env=env)
     except SwitchError as error:
         raise SwitchError("DC01 does not answer Session Manager: switch Zone A on first, and Zone B while it runs") from error
+    groups = aws(["ec2", "describe-security-groups", "--filters", "Name=group-name,Values=orvessa-zone-a-controllers"], env=env).get("SecurityGroups", [])
+    admitted = [rule for group in groups for rule in group.get("IpPermissions", []) if rule.get("FromPort") == 88 and any(r.get("CidrIp") == SDC01 for r in rule.get("IpRanges", []))]
+    if not admitted:
+        raise SwitchError("Zone A's domain controllers do not admit SDC01: switch Zone A on again from this commit first")
     buckets = [b["Name"] for b in aws(["s3api", "list-buckets", "--prefix", CORP_BUCKET], env=env).get("Buckets", [])]
     if len(buckets) != 1:
         raise SwitchError("Zone A's transfer bucket was not found")
@@ -191,17 +197,18 @@ def inventory(out, manifest):
     keys = {"link_access_key": credentials["AccessKeyId"], "link_secret_key": credentials["SecretAccessKey"], "link_session_token": credentials["SessionToken"]}
     corp_password = "{{ lookup('amazon.aws.secretsmanager_secret', corp_secret, region=aws_region, access_key=link_access_key, secret_key=link_secret_key, session_token=link_session_token) }}"
     sendera_password = "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
+    probe_password = "{{ lookup('amazon.aws.secretsmanager_secret', probe_secret, region=aws_region) }}"
     ssm = {"ansible_connection": "community.aws.aws_ssm", "ansible_shell_type": "powershell", "ansible_aws_ssm_region": REGION, "ansible_aws_ssm_timeout": 3600}
     sdc01 = {**ssm, "ansible_host": found["sdc01"], "ansible_aws_ssm_bucket_name": found["transfer_bucket"],
-             "admin_user": "SENDERA\\Administrator", "admin_password": sendera_password, "visitor_user": "Administrator@corp.orvessa.internal", "visitor_password": corp_password,
+             "admin_user": "SENDERA\\Administrator", "admin_password": sendera_password, "visitor_user": f"{PROBE}@corp.orvessa.internal", "visitor_password": probe_password,
              "visitor_netbios": "ORVESSA", "remote_forest": "corp.orvessa.internal", "remote_masters": "10.10.10.10,10.10.20.10", "sid_history": "no"}
     dc01 = {**ssm, "ansible_host": link["dc01"], "ansible_aws_ssm_bucket_name": link["bucket"], "ansible_aws_ssm_access_key_id": credentials["AccessKeyId"],
             "ansible_aws_ssm_secret_access_key": credentials["SecretAccessKey"], "ansible_aws_ssm_session_token": credentials["SessionToken"],
-            "admin_user": "ORVESSA\\Administrator", "admin_password": corp_password, "visitor_user": "Administrator@sendera.local", "visitor_password": sendera_password,
+            "admin_user": "ORVESSA\\Administrator", "admin_password": corp_password, "visitor_user": f"{PROBE}@sendera.local", "visitor_password": probe_password,
             "visitor_netbios": "SENDERA", "remote_forest": "sendera.local", "remote_masters": "10.20.10.10", "sid_history": "yes"}
     document = {
         "all": {"vars": {"aws_region": REGION, "forest_secret": found["secrets"]["forest"], "trust_secret": found["secrets"]["trust"],
-                         "local_admin_secret": found["secrets"]["local-administrator"], "corp_secret": CORP_SECRET, "manifest": str(Path(manifest).resolve()), **keys}},
+                         "local_admin_secret": found["secrets"]["local-administrator"], "probe_secret": found["secrets"]["probe"], "probe_account": PROBE, "probe_password": probe_password, "corp_secret": CORP_SECRET, "manifest": str(Path(manifest).resolve()), **keys}},
         "sendera": {"hosts": {"sdc01": sdc01}},
         "corp": {"hosts": {"dc01": dc01}},
         "controllers": {"hosts": {"sdc01": {}}},
@@ -275,6 +282,8 @@ $readers = @(Get-ChildItem -Path $policies -Recurse -Filter Groups.xml | ForEach
 $desktop = Get-GPO -Name 'Sendera Desktop Settings'
 $desktopFile = "$policies\{$($desktop.Id)}\Machine\Preferences\Groups\Groups.xml"
 $desktopAdmins = (Test-Path $desktopFile) -and ((Get-Content -Raw -Path $desktopFile) -match 'Domain Users')
+$machine = Get-GPO -Name 'Sendera Machine Settings'
+$extensions = [string] (Get-ADObject -Identity "CN={$($machine.Id)},CN=Policies,CN=System,$($domain.DistinguishedName)" -Properties gPCMachineExtensionNames).gPCMachineExtensionNames
 $lsa = (Get-GPRegistryValue -Name 'Sendera Desktop Settings' -Key 'HKLM\System\CurrentControlSet\Control\Lsa' -ValueName RunAsPPL -ErrorAction SilentlyContinue).Value
 $signing = (Get-GPRegistryValue -Name 'Sendera Machine Settings' -Key 'HKLM\System\CurrentControlSet\Services\LanmanServer\Parameters' -ValueName RequireSecuritySignature -ErrorAction SilentlyContinue).Value
 $lapsPolicy = @(Get-ChildItem -Path $policies -Recurse -Filter Registry.pol | Where-Object { (Select-String -Path $_.FullName -Pattern 'LAPS|AdmPwd' -Encoding Unicode -Quiet) }).Count
@@ -300,7 +309,7 @@ $netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filte
   build = "$($version.CurrentBuild).$($version.UBR)"
   agents = @(Get-Service -Name 'Elastic Agent', 'elastic-agent', 'Sysmon', 'Sysmon64', 'SplunkForwarder', 'WinCollect', 'CSFalconService', 'Sense' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count
   forwarding = [bool] (Get-Item -Path 'HKLM:\Software\Policies\Microsoft\Windows\EventLog\EventForwarding\SubscriptionManager' -ErrorAction SilentlyContinue)
-  gpp_passwords = $gpp.Count; gpp_digests = @($gpp | ForEach-Object { Get-Digest $_.Properties.cpassword } | Sort-Object -Unique); gpp_readable = ($readers -gt 0)
+  gpp_extension = ($extensions -match '17D89FEC-5C44-4972-B12D-241CAEF74509'); gpp_passwords = $gpp.Count; gpp_digests = @($gpp | ForEach-Object { Get-Digest $_.Properties.cpassword } | Sort-Object -Unique); gpp_readable = ($readers -gt 0)
   desktop_admins = [bool] $desktopAdmins; lsa_protection = $lsa
   smb_signing_required = $signing
   laps_policies = $lapsPolicy; laps_passwords = $lapsValues
@@ -334,7 +343,7 @@ def expectations(manifest):
         "forest": "Windows2025Forest", "domain": "Windows2025Domain", "dns": "sendera.local", "netbios_name": "SENDERA", "controllers": ["SDC01"],
         "users": len(users) + len(manifest["services"]), "enabled_users": sum(1 for u in users if u["enabled"]) + len(manifest["services"]),
         "domain_admins": sorted(manifest["domain_admins"]), "separate_admins": 0, "trust_direction": "BiDirectional", "corp_located": True,
-        "no_auto_update": True, "update_policy": True, "update_server": False, "agents": 0, "forwarding": False, "gpp_passwords": 1, "gpp_readable": True,
+        "no_auto_update": True, "update_policy": True, "update_server": False, "agents": 0, "forwarding": False, "gpp_extension": True, "gpp_passwords": 1, "gpp_readable": True,
         "smb_signing_required": 0, "laps_policies": 0, "laps_passwords": 0, "llmnr_off": manifest["llmnr_and_netbios_hardened"],
         "netbios_off": manifest["llmnr_and_netbios_hardened"], "recycle_bin": True,
     }
@@ -349,7 +358,7 @@ LINES = {
     "corp_forest": "the trust is a forest trust on corp's side", "sendera_located": "DC01 finds Sendera's domain controller through its conditional forwarder",
     "sc22": "SC-22 corp's side lets SID history from sendera.local through and is not quarantined", "image": "SC-25 SDC01 runs the frozen image of 2026-12-29",
     "no_auto_update": "SC-25 automatic updates are off on SDC01", "update_policy": "SC-25 the domain's GPO switches automatic updates off", "update_server": "SC-25 no update server is set", "agents": "SC-27 no agent collects SDC01's logs",
-    "forwarding": "SC-27 no event forwarding", "gpp_passwords": "SC-24 one password in a Group Policy Preferences file", "gpp_readable": "SC-24 every signed-in user can read it",
+    "forwarding": "SC-27 no event forwarding", "gpp_extension": "SC-24 the machines' GPO carries the Preferences extension that applies it", "gpp_passwords": "SC-24 one password in a Group Policy Preferences file", "gpp_readable": "SC-24 every signed-in user can read it",
     "gpp_digest": "SC-23 SC-24 it is the shared local administrator password", "smb_signing_required": "SC-07 member servers are told not to require SMB signing",
     "laps_policies": "SC-23 no LAPS policy", "laps_passwords": "SC-23 no LAPS password in the directory", "llmnr_off": "SC-07 LLMNR is not switched off",
     "netbios_off": "SC-07 NetBIOS name resolution is not switched off", "recycle_bin": "the AD Recycle Bin is on", "sc56": "SC-56 the desktops' settings are as the sealed draw decides",
@@ -385,6 +394,13 @@ def secret_value(name, env=None):
     return aws(["secretsmanager", "get-secret-value", "--secret-id", name, "--query", "{SecretString: SecretString}"], env=env)["SecretString"]
 
 
+def image_of(instance, env):
+    found = aws(["ec2", "describe-instances", "--instance-ids", instance], env=env)
+    image = found["Reservations"][0]["Instances"][0]["ImageId"]
+    images = aws(["ec2", "describe-images", "--image-ids", image], env=env).get("Images", [])
+    return images[0]["Name"] if images else image
+
+
 def check(manifest_file, inventory_file):
     manifest = json.loads(Path(manifest_file).read_text(encoding="utf-8"))
     known = hosts(inventory_file)
@@ -392,7 +408,7 @@ def check(manifest_file, inventory_file):
     env = zone_env()
     found = run_on(known["sdc01"]["ansible_host"], SENDERA_CHECK, minutes=15, env=env)
     corp_found = run_on(known["dc01"]["ansible_host"], CORP_CHECK, minutes=10, env=assume(link_role(), "zone-b-link"))
-    failures = judge(found, corp_found, manifest, secret_value(found_outputs["secrets"]["local-administrator"], env=env), found_outputs["image"])
+    failures = judge(found, corp_found, manifest, secret_value(found_outputs["secrets"]["local-administrator"], env=env), image_of(known["sdc01"]["ansible_host"], env))
     for name, line in LINES.items():
         print(f"{'FAIL' if name in failures else 'pass'}  {line}")
     print(f"SDC01 runs Windows build {found.get('build', 'unknown')}")

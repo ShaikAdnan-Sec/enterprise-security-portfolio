@@ -55,6 +55,9 @@ if ($DesktopAdmins -eq 'yes') {
     $group = '<?xml version="1.0" encoding="utf-8"?><Groups clsid="{3125E937-EB16-4b4c-9934-544FC6D24D26}"><Group clsid="{6D4A79E4-529C-4481-ABD0-F5BD7EA93BA7}" name="Administrators (built-in)" image="2" changed="2022-02-08 15:06:51" uid="{C41E7B0D-2F6A-4E83-9D5B-6A0F1C8E2B37}"><Properties action="U" newName="" description="" deleteAllUsers="0" deleteAllGroups="0" removeAccounts="0" groupSid="S-1-5-32-544" groupName="Administrators (built-in)"><Members><Member name="SENDERA\Domain Users" action="ADD" sid="' + $users + '"/></Members></Properties></Group></Groups>'
     Write-SenderaPreference $desktop $group
 }
+else {
+    Remove-Item -Path "\\$server\SYSVOL\$($domain.DNSRoot)\Policies\{$($desktop.Id)}\Machine\Preferences\Groups\Groups.xml" -Force -ErrorAction SilentlyContinue
+}
 Set-GPRegistryValue -Guid $desktop.Id -Key 'HKLM\System\CurrentControlSet\Control\Lsa' -ValueName RunAsPPL -Type DWord -Value ([int]($DesktopAdmins -ne 'yes')) -Server $server | Out-Null
 Add-SenderaLink $desktop $desktops
 
