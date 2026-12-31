@@ -92,6 +92,15 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'aws-actions/configure-aws-credentials@v6.3.3'
         - 'hashicorp/setup-terraform@v4.0.1'
+    '.github/workflows/zone-b-off.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.3'
+    '.github/workflows/zone-b.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.3'
+        - 'hashicorp/setup-terraform@v4.0.1'
     '.github/workflows/zone-c-off.yml':
         - 'actions/checkout@v7.0.1'
         - 'aws-actions/configure-aws-credentials@v6.3.3'
