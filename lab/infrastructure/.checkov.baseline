@@ -388,6 +388,13 @@
                     ]
                 },
                 {
+                    "resource": "aws_secretsmanager_secret.session[\"probe\"]",
+                    "check_ids": [
+                        "CKV2_AWS_57",
+                        "CKV_AWS_149"
+                    ]
+                },
+                {
                     "resource": "aws_secretsmanager_secret.session[\"trust\"]",
                     "check_ids": [
                         "CKV2_AWS_57",
