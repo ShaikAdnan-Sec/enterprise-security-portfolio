@@ -23,10 +23,10 @@ function ConvertTo-GppPassword([string] $Text) {
 
 function ConvertFrom-GppPassword([string] $Cipher) {
     $padded = $Cipher + ('=' * ((4 - $Cipher.Length % 4) % 4))
-    $cipher = [System.Convert]::FromBase64String($padded)
+    $bytes = [System.Convert]::FromBase64String($padded)
     $aes = Get-GppCipher
     try {
-        $plain = $aes.CreateDecryptor().TransformFinalBlock($cipher, 0, $cipher.Length)
+        $plain = $aes.CreateDecryptor().TransformFinalBlock($bytes, 0, $bytes.Length)
         [System.Text.Encoding]::Unicode.GetString($plain)
     }
     finally { $aes.Dispose() }
