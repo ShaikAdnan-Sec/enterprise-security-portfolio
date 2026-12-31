@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)] [string] $Cpassword,
+    [Parameter(Mandatory, Position = 0)] [string] $Cipher,
     [Parameter(Mandatory, Position = 1)] [ValidateSet('yes', 'no')] [string] $DesktopAdmins
 )
 
@@ -23,12 +23,12 @@ function Get-SenderaGpo([string] $Name, [string] $Comment) {
     $gpo
 }
 
-function Set-SenderaLink($Gpo, [string] $Target) {
+function Add-SenderaLink($Gpo, [string] $Target) {
     $links = (Get-GPInheritance -Target $Target -Server $server).GpoLinks
     if (-not ($links | Where-Object GpoId -eq $Gpo.Id)) { New-GPLink -Guid $Gpo.Id -Target $Target -LinkEnabled Yes -Server $server | Out-Null }
 }
 
-function Set-SenderaPreferences($Gpo, [string] $Xml) {
+function Write-SenderaPreference($Gpo, [string] $Xml) {
     $folder = "\\$server\SYSVOL\$($domain.DNSRoot)\Policies\{$($Gpo.Id)}\Machine\Preferences\Groups"
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $folder 'Groups.xml'), $Xml, [System.Text.UTF8Encoding]::new($false))
@@ -40,23 +40,23 @@ function Set-SenderaPreferences($Gpo, [string] $Xml) {
 
 $updates = Get-SenderaGpo 'Sendera Update Settings' 'Automatic updates off: they restarted the loan server during business hours'
 Set-GPRegistryValue -Guid $updates.Id -Key 'HKLM\Software\Policies\Microsoft\Windows\WindowsUpdate\AU' -ValueName NoAutoUpdate -Type DWord -Value 1 -Server $server | Out-Null
-Set-SenderaLink $updates $domain.DistinguishedName
+Add-SenderaLink $updates $domain.DistinguishedName
 
 $machines = Get-SenderaGpo 'Sendera Machine Settings' 'Local administrator and file sharing settings for every member machine'
-$user = '<?xml version="1.0" encoding="utf-8"?><Groups clsid="{3125E937-EB16-4b4c-9934-544FC6D24D26}"><User clsid="{DF5F1855-51E5-4d24-8B1A-D9BDE98BA1D1}" name="Administrator (built-in)" image="2" changed="2023-05-17 10:42:18" uid="{7A3C1E52-9B4D-4F0E-A1C6-3D2E8F5B9A14}"><Properties action="U" newName="" fullName="" description="" cpassword="' + $Cpassword + '" changeLogon="0" noChange="0" neverExpires="1" acctDisabled="0" subAuthority="RID_ADMIN" userName="Administrator (built-in)"/></User></Groups>'
-Set-SenderaPreferences $machines $user
+$user = '<?xml version="1.0" encoding="utf-8"?><Groups clsid="{3125E937-EB16-4b4c-9934-544FC6D24D26}"><User clsid="{DF5F1855-51E5-4d24-8B1A-D9BDE98BA1D1}" name="Administrator (built-in)" image="2" changed="2023-05-17 10:42:18" uid="{7A3C1E52-9B4D-4F0E-A1C6-3D2E8F5B9A14}"><Properties action="U" newName="" fullName="" description="" cpassword="' + $Cipher + '" changeLogon="0" noChange="0" neverExpires="1" acctDisabled="0" subAuthority="RID_ADMIN" userName="Administrator (built-in)"/></User></Groups>'
+Write-SenderaPreference $machines $user
 Set-GPRegistryValue -Guid $machines.Id -Key 'HKLM\System\CurrentControlSet\Services\LanmanServer\Parameters' -ValueName RequireSecuritySignature -Type DWord -Value 0 -Server $server | Out-Null
-Set-SenderaLink $machines $servers
-Set-SenderaLink $machines $desktops
+Add-SenderaLink $machines $servers
+Add-SenderaLink $machines $desktops
 
 $desktop = Get-SenderaGpo 'Sendera Desktop Settings' 'Settings for the branch and head office desktops'
 if ($DesktopAdmins -eq 'yes') {
     $users = (Get-ADGroup -Identity 'Domain Users' -Server $server).SID.Value
     $group = '<?xml version="1.0" encoding="utf-8"?><Groups clsid="{3125E937-EB16-4b4c-9934-544FC6D24D26}"><Group clsid="{6D4A79E4-529C-4481-ABD0-F5BD7EA93BA7}" name="Administrators (built-in)" image="2" changed="2022-02-08 15:06:51" uid="{C41E7B0D-2F6A-4E83-9D5B-6A0F1C8E2B37}"><Properties action="U" newName="" description="" deleteAllUsers="0" deleteAllGroups="0" removeAccounts="0" groupSid="S-1-5-32-544" groupName="Administrators (built-in)"><Members><Member name="SENDERA\Domain Users" action="ADD" sid="' + $users + '"/></Members></Properties></Group></Groups>'
-    Set-SenderaPreferences $desktop $group
+    Write-SenderaPreference $desktop $group
 }
 Set-GPRegistryValue -Guid $desktop.Id -Key 'HKLM\System\CurrentControlSet\Control\Lsa' -ValueName RunAsPPL -Type DWord -Value ([int]($DesktopAdmins -ne 'yes')) -Server $server | Out-Null
-Set-SenderaLink $desktop $desktops
+Add-SenderaLink $desktop $desktops
 
 [pscustomobject]@{
     gpos = @(Get-GPO -All -Server $server | Where-Object DisplayName -like 'Sendera *' | ForEach-Object { $_.DisplayName } | Sort-Object)
