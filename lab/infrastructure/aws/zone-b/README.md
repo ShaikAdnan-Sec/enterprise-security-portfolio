@@ -5,7 +5,7 @@
     - **Standards:** IMDSv2 only, encrypted disks, no inbound access from the internet, flow logs, per-session secrets, least-privilege cross-account access
     - **Evidence:** [network](main.tf), [link to Zone A](link.tf), [servers](running.tf), [switch](switch.py), [its tests](../../test_zone_b.py), [Terraform tests](tests/zone_b.tftest.hcl), [the forest playbooks](../../../directory/ansible/sendera-found.yml), [the directory and its GPOs](../../../directory/ansible/sendera-directory.yml), [the trust](../../../directory/ansible/sendera-trust.yml)
 
-**Status:** piece B1 (the network, SDC01, Sendera's directory and the trust with `corp.orvessa.internal`) is built, tested offline, and [rehearsed](#rehearsed-on-the-laptop) on 2026-12-31 on two Windows Server 2025 evaluation machines, where every live check passed in both outcomes of SC-56. It has not run on AWS yet: one paid run with Zone A on proves it there. LMS01 with the [loan system](../../../applications/loan-system/README.md) follows in B2, and RAS01 and NAS01 in B3.
+**Status:** piece B1 (the network, SDC01, Sendera's directory and the trust with `corp.orvessa.internal`) is built, tested offline, [rehearsed](#rehearsed-on-the-laptop) on two Windows Server 2025 evaluation machines, and [proven on AWS](#proven-on-aws) on 2026-12-31 by [run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52958331936), where every live check passed with Zone A on; switched off after it, and switched on only while used. LMS01 with the [loan system](../../../applications/loan-system/README.md) follows in B2, and RAS01 and NAS01 in B3.
 
 Sendera Microlend is the Kuching micro-lender Orvessa bought in August 2026. Its two-person IT team runs one forest, `sendera.local`, which trusts the Group's forest both ways for the migration, as the [company profile](../../../../company/it-environment.md) describes.
 
@@ -83,6 +83,26 @@ While on, about US$0.08 an hour for B1 at the price list of 2026-12-29: SDC01 as
 | Directory (`lab/directory/test_manifest.py`) | Sendera's manifest: every Sendera person and only them in one flat OU, leavers disabled, SC-100, service accounts, and SC-56 in both outcomes with nothing else differing |
 | Windows PowerShell 5.1 | `python tools/checks/windows_powershell.py` parses every Sendera script and play and both live checks in 5.1, checks their static .NET calls, and encrypts and decrypts Group Policy Preferences passwords |
 
+## Proven on AWS
+
+[Run 2](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52958331936) on 2026-12-31, at commit `d272692` and with Zone A on from [its run 10](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52940875568), built B1 from code in 27 minutes: Terraform in a minute, with the peering accepted and routed on Zone A's side through the link role; SDC01 named and restarted in 4 minutes; `sendera.local` founded and SDC01 back in 12; the site, directory and GPOs in 4; the trust in 3. Every live check passed, the image's date among them, and SDC01 answered Session Manager after the first restart each time:
+
+| Check | Proven |
+|---|---|
+| Forest | `sendera.local` (SENDERA) at the Windows Server 2025 level, SDC01 its one domain controller, the AD Recycle Bin on |
+| Directory | Every Sendera person and service account in the flat staff OU, leavers disabled and nobody else, all 71 groups |
+| Trust | Two-way and forest-transitive on both sides; each forest's conditional forwarder finds the other's domain controllers; each side verified its outgoing trust and the secure channel; each forest's unprivileged `trust-probe` signed in to the other forest's domain controller with Kerberos alone, was named by LDAP's "Who am I", and was deleted |
+| SC-22 | Corp's side carries `TREAT_AS_EXTERNAL` and is not quarantined |
+| SC-23, SC-24 | One `cpassword` in SYSVOL, readable by every signed-in user, applied by the machines' GPO, decrypting to the session's shared local administrator password; no LAPS policy and no LAPS password |
+| SC-25 | SDC01 runs the image of 2026-12-29, read from EC2, at build 26100.34034; the domain's GPO switches automatic updates off and no update server is set |
+| SC-27 | No agent collects SDC01's logs and nothing forwards them |
+| SC-07 | LLMNR and NetBIOS name resolution are not switched off; member servers are told not to require SMB signing |
+| SC-56 | The desktops' GPO matches the sealed draw, printed the same way in either outcome |
+| SC-100 | The two IT staff are Domain Admins with their everyday accounts, and there are no separate admin accounts |
+| Gate | Zone B on started only after Zone A was on and its domain controllers admitted SDC01, and after every check on its commit had passed |
+
+[Run 1](https://github.com/ShaikAdnan-Sec/enterprise-security-portfolio/actions/runs/52948548169) before it got as far as founding the forest: SDC01 booted again as a domain controller, and CloudTrail shows its Session Manager agent starting over every five minutes without ever taking a command, while the flow logs show its traffic leaving and returning through the gateway. Nothing in the run said why, so run 2 adds the second restart and the serial-console checks recorded in the decisions; neither was needed, as SDC01 answered at the first restart. Run 1 switched itself off. **Zone A off** then switched Zone B, Zone A and the monitoring platform off together, and a count by hand in the Zone A, Zone B and security accounts found no instance, volume, address, NAT gateway, interface endpoint, load balancer or secret. Zone B's two runs cost about US$0.15; Zone A's side is in [its README](../zone-a/README.md#proven-on-aws).
+
 ## Rehearsed on the laptop
 
 A GitHub runner cannot promote a domain controller, because promotion restarts the machine, so B1 is rehearsed on the laptop with [rehearse.py](rehearsal/rehearse.py), for free and with the plays the paid run uses:
@@ -107,4 +127,4 @@ What the rehearsal does not show: Session Manager itself, AWS's network and secu
 
 ## Not proven yet
 
-Nothing in B1 has run on AWS: Session Manager, the peering, the security groups and the link role are first used by the paid run. The frozen image of 2026-12-29 has no deregistration protection yet, which the owner can switch on in shared-services; until then it is kept by convention, as the images workflow never removes an image. The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version, as in Zone A. The Kerberos sign-ins across the trust are not yet looked for in Elastic Security, though DC01 ships the events. SC-56's effect on a desktop waits for SWS01, and SC-07's and SC-23's effects on member servers wait for LMS01 and RAS01.
+Why SDC01's agent stayed away in run 1 is not known; the serial-console checks are there to show it if it happens again. The frozen image of 2026-12-29 has no deregistration protection yet, which the owner can switch on in shared-services; until then it is kept by convention, as the images workflow never removes an image. The Session Manager plugin the build installs is the newest AWS publishes, not a pinned version, as in Zone A. The Kerberos sign-ins across the trust are not yet looked for in Elastic Security, though DC01 ships the events. SC-56's effect on a desktop waits for SWS01, and SC-07's and SC-23's effects on member servers wait for LMS01 and RAS01.
