@@ -63,6 +63,7 @@ def test_a_forest_built_as_the_manifest_says_passes_in_both_outcomes(plan, varia
     ({"corp_located": False}, "corp_located"),
     ({"no_auto_update": False}, "no_auto_update"),
     ({"update_server": True}, "update_server"),
+    ({"update_policy": False}, "update_policy"),
     ({"agents": 1}, "agents"),
     ({"forwarding": True}, "forwarding"),
     ({"gpp_passwords": 0}, "gpp_passwords"),
@@ -259,3 +260,14 @@ def test_every_job_that_calls_the_switch_off_may_sign_in_and_zone_a_off_takes_zo
 def test_the_live_check_and_the_server_scripts_are_rehearsed_in_windows_powershell():
     text = (ROOT / "tools" / "checks" / "windows_powershell.py").read_text(encoding="utf-8")
     assert "zone-b-sendera-check.ps1" in text and "zone-b-corp-check.ps1" in text
+
+
+def test_the_rehearsal_runs_zone_bs_plays_in_the_order_the_paid_run_does():
+    import re
+    rehearsal = (HERE / "aws" / "zone-b" / "rehearsal" / "rehearse.py").read_text(encoding="utf-8")
+    workflow = (WORKFLOWS / "zone-b.yml").read_text(encoding="utf-8")
+    def sendera(text):
+        names = [name for name in re.findall(r"lab/directory/ansible/([a-z-]+)\.yml", text) if name == "rename" or name.startswith("sendera-")]
+        return [name for index, name in enumerate(names) if index == 0 or names[index - 1] != name]
+    assert sendera(rehearsal.split("def rehearse():")[1].split("\ndef ")[0]) == sendera(workflow)
+    assert "ansible_become_user\": \"SYSTEM\"" in rehearsal

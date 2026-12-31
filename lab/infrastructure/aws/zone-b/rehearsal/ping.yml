@@ -1,0 +1,6 @@
+- name: The machine answers WinRM
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ping
+      ansible.windows.win_ping:

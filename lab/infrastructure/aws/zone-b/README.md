@@ -5,7 +5,7 @@
     - **Standards:** IMDSv2 only, encrypted disks, no inbound access from the internet, flow logs, per-session secrets, least-privilege cross-account access
     - **Evidence:** [network](main.tf), [link to Zone A](link.tf), [servers](running.tf), [switch](switch.py), [its tests](../../test_zone_b.py), [Terraform tests](tests/zone_b.tftest.hcl), [the forest playbooks](../../../directory/ansible/sendera-found.yml), [the directory and its GPOs](../../../directory/ansible/sendera-directory.yml), [the trust](../../../directory/ansible/sendera-trust.yml)
 
-**Status:** piece B1 (the network, SDC01, Sendera's directory and the trust with `corp.orvessa.internal`) is built and tested offline, and its server scripts pass Windows PowerShell 5.1. It has not run on AWS yet: the trust is rehearsed first on two Windows Server 2025 evaluation machines on the laptop, then proven by one paid run with Zone A on. LMS01 with the [loan system](../../../applications/loan-system/README.md) follows in B2, and RAS01 and NAS01 in B3.
+**Status:** piece B1 (the network, SDC01, Sendera's directory and the trust with `corp.orvessa.internal`) is built, tested offline, and [rehearsed](#rehearsed-on-the-laptop) on 2026-12-31 on two Windows Server 2025 evaluation machines, where every live check passed in both outcomes of SC-56. It has not run on AWS yet: one paid run with Zone A on proves it there. LMS01 with the [loan system](../../../applications/loan-system/README.md) follows in B2, and RAS01 and NAS01 in B3.
 
 Sendera Microlend is the Kuching micro-lender Orvessa bought in August 2026. Its two-person IT team runs one forest, `sendera.local`, which trusts the Group's forest both ways for the migration, as the [company profile](../../../../company/it-environment.md) describes.
 
@@ -80,6 +80,28 @@ While on, about US$0.08 an hour for B1 at the price list of 2026-12-29: SDC01 as
 | Directory (`lab/directory/test_manifest.py`) | Sendera's manifest: every Sendera person and only them in one flat OU, leavers disabled, SC-100, service accounts, and SC-56 in both outcomes with nothing else differing |
 | Windows PowerShell 5.1 | `python tools/checks/windows_powershell.py` parses every Sendera script and play and both live checks in 5.1, checks their static .NET calls, and encrypts and decrypts Group Policy Preferences passwords |
 
+## Rehearsed on the laptop
+
+A GitHub runner cannot promote a domain controller, because promotion restarts the machine, so B1 is rehearsed on the laptop with [rehearse.py](rehearsal/rehearse.py), for free and with the plays the paid run uses:
+
+```
+python lab/infrastructure/aws/zone-b/rehearsal/rehearse.py build --iso C:\ISO\windows-server-2025-eval.iso
+python lab/infrastructure/aws/zone-b/rehearsal/rehearse.py up
+python lab/infrastructure/aws/zone-b/rehearsal/rehearse.py rehearse
+python lab/infrastructure/aws/zone-b/rehearsal/rehearse.py other-outcome
+python lab/infrastructure/aws/zone-b/rehearsal/rehearse.py down
+```
+
+| Step | What it does |
+|---|---|
+| Machines | Packer builds two Windows Server 2025 Datacenter evaluation machines with the Desktop Experience on VMware Workstation from Microsoft's evaluation ISO, 2 vCPUs and 2.5 GB each, one at a time. Each has a NAT adapter for WinRM and a second adapter on a private segment with its server's address on AWS, DC01's or SDC01's. Passwords are made for the rehearsal and kept outside the repository |
+| Plays | Ansible runs in a Linux container and reaches the machines over WinRM, as SYSTEM through `runas`, which stands in for Session Manager's SYSTEM: Zone A's `rename`, `found` and `sites` plays build a stand-in for `corp.orvessa.internal` on one machine, and `rename`, `sendera-found`, `sendera-directory` and `sendera-trust` build Sendera on the other, in the paid run's order, with restarts in between |
+| Checks | Zone B's own live checks run on both machines as SYSTEM, and `switch.py`'s judgement decides |
+
+The rehearsal of 2026-12-31 on build 26100.32230 passed every live check but the image's date, which only AWS can show. Each forest made its side of the trust, verified it, and each forest's administrator signed in to the other forest's domain controller with Kerberos alone. Corp's trust attributes came back as 72: forest-transitive and `TREAT_AS_EXTERNAL`, so `SetSidFilteringStatus` does what SC-22 needs, and each side can be made before the other exists. SDC01 held 184 accounts, 178 enabled, 71 groups and the two IT staff in Domain Admins. Running `sendera-directory` a second time, with the other outcome of SC-56, changed only the desktops' GPO and passed again, which also shows the play can run twice on a built forest.
+
+What the rehearsal does not show: Session Manager itself, AWS's network and security groups, the link role, DC02 as a second master for the conditional forwarder, and the image of 2026-12-29. On this ISO's build, WinRM refused NTLM sign-ins while Basic worked, so the rehearsal signs in with Basic once over HTTP, sets up an HTTPS listener and uses HTTPS from then on; why NTLM was refused was not looked into.
+
 ## Not proven yet
 
-Nothing in B1 has run on AWS or on a domain controller. A GitHub runner cannot promote a domain controller, because promotion restarts the machine, so the forest, the GPOs and the trust are rehearsed on two Windows Server 2025 evaluation machines on the laptop before the paid run. That rehearsal is still to do. Whether `SetSidFilteringStatus` sets `TREAT_AS_EXTERNAL` on a forest trust, and whether each side can be made before the other exists, are first shown there. The Kerberos sign-ins across the trust are not yet looked for in Elastic Security, though DC01 ships the events. SC-56's effect on a desktop waits for SWS01, and SC-07's and SC-23's effects on member servers wait for LMS01 and RAS01.
+Nothing in B1 has run on AWS: Session Manager, the peering, the security groups and the link role are first used by the paid run. The Kerberos sign-ins across the trust are not yet looked for in Elastic Security, though DC01 ships the events. SC-56's effect on a desktop waits for SWS01, and SC-07's and SC-23's effects on member servers wait for LMS01 and RAS01.

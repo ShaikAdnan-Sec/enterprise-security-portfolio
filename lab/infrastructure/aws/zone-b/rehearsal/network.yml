@@ -1,0 +1,30 @@
+- name: Each rehearsal machine answers WinRM over HTTPS, then takes its address in the zone on the second adapter, as its server has on AWS
+  hosts: trust
+  gather_facts: false
+  tasks:
+    - name: An HTTPS listener with a certificate of the machine's own, which the rehearsal uses from then on
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-ChildItem -Path WSMan:\localhost\Listener | Where-Object { $_.Keys -contains 'Transport=HTTPS' })) {
+            $certificate = New-SelfSignedCertificate -DnsName $env:COMPUTERNAME -CertStoreLocation Cert:\LocalMachine\My -KeyAlgorithm RSA -KeyLength 3072 -NotAfter (Get-Date).AddDays(30)
+            New-Item -Path WSMan:\localhost\Listener -Transport HTTPS -Address * -CertificateThumbPrint $certificate.Thumbprint -Force | Out-Null
+          }
+          if (-not (Get-NetFirewallRule -Name 'orvessa-rehearsal-winrm-https' -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -Name 'orvessa-rehearsal-winrm-https' -DisplayName 'WinRM over HTTPS for the rehearsal' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5986 | Out-Null
+          }
+
+    - name: The lab address on the adapter without a lease, and DNS from the domain controller itself
+      ansible.windows.win_powershell:
+        script: |
+          param([string] $Address)
+          $ErrorActionPreference = 'Stop'
+          $lan = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and -not (Get-NetIPConfiguration -InterfaceIndex $_.ifIndex).IPv4DefaultGateway } | Select-Object -First 1
+          if (-not (Get-NetIPAddress -InterfaceIndex $lan.ifIndex -IPAddress $Address -ErrorAction SilentlyContinue)) {
+            Set-NetIPInterface -InterfaceIndex $lan.ifIndex -Dhcp Disabled
+            New-NetIPAddress -InterfaceIndex $lan.ifIndex -IPAddress $Address -PrefixLength 8 | Out-Null
+          }
+          Get-NetFirewallProfile | Set-NetFirewallProfile -Enabled True
+          [pscustomobject]@{ adapter = $lan.Name; address = $Address } | ConvertTo-Json -Compress
+        parameters:
+          Address: "{{ lab_address }}"

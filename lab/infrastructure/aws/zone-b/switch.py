@@ -295,6 +295,7 @@ $netbios = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filte
   trust_direction = [string] $trust.Direction; trust_attributes = [int] $trust.trustAttributes
   corp_located = @(Resolve-DnsName -Name '_ldap._tcp.dc._msdcs.corp.orvessa.internal' -Type SRV -DnsOnly -ErrorAction SilentlyContinue | Where-Object QueryType -eq 'SRV').Count -gt 0
   no_auto_update = ((Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows\WindowsUpdate\AU' -Name NoAutoUpdate -ErrorAction SilentlyContinue).NoAutoUpdate -eq 1)
+  update_policy = ((Get-GPRegistryValue -Name 'Sendera Update Settings' -Key 'HKLM\Software\Policies\Microsoft\Windows\WindowsUpdate\AU' -ValueName NoAutoUpdate -ErrorAction SilentlyContinue).Value -eq 1) -and [bool] (Get-GPInheritance -Target $domain.DistinguishedName).GpoLinks.Where({ $_.DisplayName -eq 'Sendera Update Settings' })
   update_server = [bool] (Get-ItemProperty -Path 'HKLM:\Software\Policies\Microsoft\Windows\WindowsUpdate' -Name WUServer -ErrorAction SilentlyContinue).WUServer
   build = "$($version.CurrentBuild).$($version.UBR)"
   agents = @(Get-Service -Name 'Elastic Agent', 'elastic-agent', 'Sysmon', 'Sysmon64', 'SplunkForwarder', 'WinCollect', 'CSFalconService', 'Sense' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running').Count
@@ -333,7 +334,7 @@ def expectations(manifest):
         "forest": "Windows2025Forest", "domain": "Windows2025Domain", "dns": "sendera.local", "netbios_name": "SENDERA", "controllers": ["SDC01"],
         "users": len(users) + len(manifest["services"]), "enabled_users": sum(1 for u in users if u["enabled"]) + len(manifest["services"]),
         "domain_admins": sorted(manifest["domain_admins"]), "separate_admins": 0, "trust_direction": "BiDirectional", "corp_located": True,
-        "no_auto_update": True, "update_server": False, "agents": 0, "forwarding": False, "gpp_passwords": 1, "gpp_readable": True,
+        "no_auto_update": True, "update_policy": True, "update_server": False, "agents": 0, "forwarding": False, "gpp_passwords": 1, "gpp_readable": True,
         "smb_signing_required": 0, "laps_policies": 0, "laps_passwords": 0, "llmnr_off": manifest["llmnr_and_netbios_hardened"],
         "netbios_off": manifest["llmnr_and_netbios_hardened"], "recycle_bin": True,
     }
@@ -347,7 +348,7 @@ LINES = {
     "corp_located": "SDC01 finds corp's domain controllers through its conditional forwarder", "corp_direction": "corp.orvessa.internal trusts sendera.local both ways",
     "corp_forest": "the trust is a forest trust on corp's side", "sendera_located": "DC01 finds Sendera's domain controller through its conditional forwarder",
     "sc22": "SC-22 corp's side lets SID history from sendera.local through and is not quarantined", "image": "SC-25 SDC01 runs the frozen image of 2026-12-29",
-    "no_auto_update": "SC-25 automatic updates are off by Group Policy", "update_server": "SC-25 no update server is set", "agents": "SC-27 no agent collects SDC01's logs",
+    "no_auto_update": "SC-25 automatic updates are off on SDC01", "update_policy": "SC-25 the domain's GPO switches automatic updates off", "update_server": "SC-25 no update server is set", "agents": "SC-27 no agent collects SDC01's logs",
     "forwarding": "SC-27 no event forwarding", "gpp_passwords": "SC-24 one password in a Group Policy Preferences file", "gpp_readable": "SC-24 every signed-in user can read it",
     "gpp_digest": "SC-23 SC-24 it is the shared local administrator password", "smb_signing_required": "SC-07 member servers are told not to require SMB signing",
     "laps_policies": "SC-23 no LAPS policy", "laps_passwords": "SC-23 no LAPS password in the directory", "llmnr_off": "SC-07 LLMNR is not switched off",
