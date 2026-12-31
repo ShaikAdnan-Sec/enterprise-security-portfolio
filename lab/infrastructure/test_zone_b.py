@@ -316,3 +316,73 @@ def test_the_rehearsal_runs_zone_bs_plays_in_the_order_the_paid_run_does():
         return [name for index, name in enumerate(names) if index == 0 or names[index - 1] != name]
     assert sendera(rehearsal.split("def rehearse():")[1].split("\ndef ")[0]) == sendera(workflow)
     assert "ansible_become_user\": \"SYSTEM\"" in rehearsal
+
+
+def restart_inventory(tmp_path):
+    out = tmp_path / "inventory.json"
+    out.write_text(json.dumps({"sendera": {"hosts": {"sdc01": {"ansible_host": "i-sdc01"}}}, "corp": {"hosts": {}}}), encoding="utf-8")
+    return out
+
+
+def fake_clock(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(switch.time, "time", lambda: now[0])
+    monkeypatch.setattr(switch.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
+    monkeypatch.setattr(switch, "zone_env", lambda: {})
+    return now
+
+
+def test_a_server_that_comes_back_needs_one_restart(tmp_path, monkeypatch):
+    now = fake_clock(monkeypatch)
+    reboots = []
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: reboots.append(arguments[1]) or {})
+    monkeypatch.setattr(switch, "probe", lambda instance, script, deadline, env=None: {"booted": 1 if not reboots else now[0]})
+    switch.restart(restart_inventory(tmp_path), ["sdc01"])
+    assert reboots == ["reboot-instances"]
+
+
+def test_a_server_whose_agent_stays_away_is_restarted_once_more_and_then_reads_its_console(tmp_path, monkeypatch, capsys):
+    now = fake_clock(monkeypatch)
+    calls = []
+    def answers(arguments, env=None):
+        calls.append(arguments[1])
+        if arguments[1] == "get-console-output":
+            return {"Output": "boot\n2026/12/31 orvessa-diag 10:58:00 round=1 agent=Running imds=True dns=False\nother"}
+        return {}
+    monkeypatch.setattr(switch, "aws", answers)
+    def probe(instance, script, deadline, env=None):
+        if "reboot-instances" not in calls:
+            return {"booted": 1}
+        now[0] = deadline + 1
+        raise switch.SwitchError("The check on i-sdc01 gave no answer within 5 minutes")
+    monkeypatch.setattr(switch, "probe", probe)
+    with pytest.raises(switch.SwitchError, match="did not come back from 2 restarts"):
+        switch.restart(restart_inventory(tmp_path), ["sdc01"])
+    assert calls.count("reboot-instances") == 2 and calls[-1] == "get-console-output"
+    printed = capsys.readouterr().out
+    assert "round=1 agent=Running imds=True dns=False" in printed and "other" not in printed
+
+
+def test_a_second_restart_that_works_lets_the_build_go_on(tmp_path, monkeypatch):
+    now = fake_clock(monkeypatch)
+    reboots = []
+    monkeypatch.setattr(switch, "aws", lambda arguments, env=None: reboots.append(arguments[1]) or {})
+    def probe(instance, script, deadline, env=None):
+        if not reboots:
+            return {"booted": 1}
+        if len(reboots) == 1:
+            now[0] = deadline + 1
+            raise switch.SwitchError("The check on i-sdc01 gave no answer within 5 minutes")
+        return {"booted": now[0]}
+    monkeypatch.setattr(switch, "probe", probe)
+    switch.restart(restart_inventory(tmp_path), ["sdc01"])
+    assert reboots == ["reboot-instances", "reboot-instances"]
+
+
+def test_the_diagnostics_task_is_made_before_the_forest_and_removed_by_the_directory_play():
+    found = [task["name"] for task in plays("sendera-found.yml")[0]["tasks"]]
+    assert found[-1] == "A new forest" and any("start-up task" in name for name in found)
+    first = plays("sendera-directory.yml")[0]["tasks"][0]["ansible.windows.win_powershell"]["script"]
+    assert "Unregister-ScheduledTask -TaskName 'Orvessa build diagnostics'" in first
+    script = (HERE.parent / "directory" / "sendera-diagnostics.ps1").read_text(encoding="utf-8")
+    assert "<address>" in script and "<account>" in script and "Password" not in script and "secret" not in script.lower()

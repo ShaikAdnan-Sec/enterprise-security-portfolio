@@ -138,7 +138,7 @@ jobs:
           role-duration-seconds: 3600
           aws-region: ap-southeast-5
       - name: SDC01 founds sendera.local and restarts
-        timeout-minutes: 40
+        timeout-minutes: 50
         env:
           ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |

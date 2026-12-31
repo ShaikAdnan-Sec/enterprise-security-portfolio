@@ -4,6 +4,27 @@
   vars:
     forest_password: "{{ lookup('amazon.aws.secretsmanager_secret', forest_secret, region=aws_region) }}"
   tasks:
+    - name: C:\ProgramData\Orvessa, closed to everyone but SYSTEM and administrators
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $folder = Join-Path $env:ProgramData 'Orvessa'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls ended with code $LASTEXITCODE" }
+
+    - name: A start-up task that writes yes-or-no checks of Session Manager's path to the serial console for the next boot, removed by the directory play
+      ansible.windows.win_copy:
+        src: "{{ playbook_dir }}/../sendera-diagnostics.ps1"
+        dest: C:\ProgramData\Orvessa\sendera-diagnostics.ps1
+
+    - name: The task runs as SYSTEM at start-up
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\ProgramData\Orvessa\sendera-diagnostics.ps1'
+          Register-ScheduledTask -TaskName 'Orvessa build diagnostics' -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'NT AUTHORITY\SYSTEM' -RunLevel Highest -Force | Out-Null
+
     - name: A new forest
       microsoft.ad.domain:
         dns_domain_name: sendera.local
@@ -11,3 +32,4 @@
         safe_mode_password: "{{ forest_password }}"
         install_dns: true
         reboot: false
+

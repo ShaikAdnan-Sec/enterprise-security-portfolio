@@ -235,29 +235,49 @@ def wait(inventory_file):
     registered([host["ansible_host"] for host in json.loads(Path(inventory_file).read_text(encoding="utf-8"))["sendera"]["hosts"].values()], env=zone_env())
 
 
-def restart(inventory_file, names, minutes=20):
+def came_back(instance, before, requested, deadline, env):
+    while time.time() < deadline:
+        time.sleep(30)
+        try:
+            booted = probe(instance, BOOTED, deadline, env=env)["booted"]
+        except SwitchError as error:
+            if transient(error):
+                return False
+            raise
+        if booted != before and booted >= requested - 120:
+            return True
+    return False
+
+
+def diagnostics(instance, env):
+    try:
+        output = aws(["ec2", "get-console-output", "--instance-id", instance, "--latest"], env=env).get("Output", "")
+    except SwitchError as error:
+        print(f"no console output: {error}")
+        return
+    lines = [line.strip() for line in output.splitlines() if "orvessa-diag" in line]
+    print(f"{instance}'s own checks from its serial console, newest last:")
+    for line in lines[-20:] or ["none were written"]:
+        print("  " + redact(re.sub(r"\b\d{1,3}(\.\d{1,3}){3}\b", "<address>", line)))
+
+
+def restart(inventory_file, names, minutes=12, attempts=2):
     known = json.loads(Path(inventory_file).read_text(encoding="utf-8"))["sendera"]["hosts"]
-    instances = [known[name]["ansible_host"] for name in names]
+    pending = [known[name]["ansible_host"] for name in names]
     env = zone_env()
     started = time.time()
-    deadline = started + minutes * 60
-    before = {instance: probe(instance, BOOTED, deadline, env=env)["booted"] for instance in instances}
-    requested = time.time()
-    aws(["ec2", "reboot-instances", "--instance-ids", *instances], env=env)
-    for instance in instances:
-        while True:
-            time.sleep(30)
-            try:
-                booted = probe(instance, BOOTED, deadline, env=env)["booted"]
-            except SwitchError as error:
-                if transient(error):
-                    raise SwitchError(f"{instance} did not come back from its restart within {minutes} minutes") from error
-                raise
-            if booted != before[instance] and booted >= requested - 120:
-                break
-            if time.time() > deadline:
-                raise SwitchError(f"{instance} did not come back from its restart within {minutes} minutes")
-    print(f"{', '.join(names)} restarted and answer Session Manager after {round((time.time() - started) / 60)} minutes")
+    before = {instance: probe(instance, BOOTED, started + minutes * 60, env=env)["booted"] for instance in pending}
+    for attempt in range(1, attempts + 1):
+        requested = time.time()
+        aws(["ec2", "reboot-instances", "--instance-ids", *pending], env=env)
+        pending = [instance for instance in pending if not came_back(instance, before[instance], requested, requested + minutes * 60, env)]
+        if not pending:
+            print(f"{', '.join(names)} restarted and answer Session Manager after {round((time.time() - started) / 60)} minutes")
+            return
+        print(f"{len(pending)} server(s) did not answer Session Manager {minutes} minutes after restart {attempt} of {attempts}")
+    for instance in pending:
+        diagnostics(instance, env)
+    raise SwitchError(f"{', '.join(pending)} did not come back from {attempts} restarts of {minutes} minutes each")
 
 
 SENDERA_CHECK = r"""
